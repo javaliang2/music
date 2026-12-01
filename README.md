@@ -54,15 +54,14 @@ sudo systemctl enable --now docker
 只需在服务器上选择一个固定目录（例如 `/opt/xinghai-fm`），把您的 GitHub 仓库克隆进去即可：
 
 ```bash
-# 1. 创建并进入父目录
-sudo mkdir -p /opt
+# 1. 进入父目录
 cd /opt
 
 # 2. 克隆您的 GitHub 仓库（将下面地址替换为您的实际仓库地址）
 git clone https://github.com/lje02/music.git
 
 # 3. 进入项目目录
-cd /opt/xinghai-fm
+cd /opt/music
 ```
 
 > **如果是私有仓库（Private）**：
@@ -75,7 +74,7 @@ cd /opt/xinghai-fm
 
 ### 方式 A：Docker Compose 一键启动（推荐）
 
-在 `/opt/xinghai-fm` 目录下执行：
+在 `/opt/music` 目录下执行：
 
 ```bash
 docker compose up -d --build
@@ -99,7 +98,7 @@ docker compose up -d --build
 ### 方式 B：不使用 Docker，直接用 Node.js 22+ 启动
 
 ```bash
-cd /opt/xinghai-fm
+cd /opt/music
 npm install
 npm run build
 npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
@@ -125,7 +124,7 @@ NODE_ENV=production PORT=3000 node server.mjs
 ### 1. 仅拉取 GitHub 最新代码并重建启动（Docker）
 
 ```bash
-cd /opt/xinghai-fm
+cd /opt/music
 git pull
 docker compose up -d --build
 ```
@@ -135,7 +134,7 @@ docker compose up -d --build
 使用 `--pull` 参数重新构建，可在拉取项目代码的同时自动获取 `node:22-alpine` 的最新安全补丁与小版本：
 
 ```bash
-cd /opt/xinghai-fm
+cd /opt/music
 git pull
 docker compose build --pull
 docker compose up -d
@@ -152,7 +151,7 @@ docker image prune -f
 ### 3. 纯 Node.js + pm2 部署方式的更新命令
 
 ```bash
-cd /opt/xinghai-fm
+cd /opt/music
 git pull
 npm install
 npm run build
