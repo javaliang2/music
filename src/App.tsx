@@ -34,7 +34,9 @@ const REGION_FILTERS: { id: RegionCode; label: string }[] = [
   { id: 'hongkong', label: '香港' },
   { id: 'taiwan', label: '台湾' },
   { id: 'macau', label: '澳门' },
-  { id: 'overseas', label: '新加坡 / 海外华语' },
+  { id: 'southeast_asia', label: '新马华语' },
+  { id: 'americas_oceania', label: '北美澳新' },
+  { id: 'global_net', label: '全球网络' },
 ];
 
 const GENRE_FILTERS: { id: GenreCategory; label: string }[] = [
@@ -260,7 +262,9 @@ export default function App() {
       hongkong: 0,
       taiwan: 0,
       macau: 0,
-      overseas: 0,
+      southeast_asia: 0,
+      americas_oceania: 0,
+      global_net: 0,
     };
     for (const s of stations) {
       map[s.region] = (map[s.region] || 0) + 1;
@@ -361,7 +365,7 @@ export default function App() {
 
                     <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#9CA3AF]">
                       {activeStation?.description ||
-                        '汇集中国大陆、香港、台湾、澳门及海外华语优质音乐广播频率，随手调谐跨地域的城市夜间声景与经典华语现场。'}
+                        '汇集中国大陆、港澳台、新马、北美、澳新及全球高清华语音乐广播频率，随手调谐跨时区的城市夜间声景与经典华语现场。'}
                     </p>
 
                     {/* Primary & Secondary Actions */}
@@ -537,9 +541,9 @@ export default function App() {
                   </div>
                 </div>
                 <div className="py-4 sm:px-5">
-                  <div className="text-xs text-[#9CA3AF]">覆盖中华地域</div>
+                  <div className="text-xs text-[#9CA3AF]">覆盖全球华语</div>
                   <div className="mt-1 text-sm font-medium text-[#F5F2EB]">
-                    大陆 · 港 · 澳 · 台 · 新加坡
+                    中港澳台 · 新马 · 北美 · 澳新
                   </div>
                 </div>
                 <div className="py-4 sm:px-5">
@@ -715,12 +719,12 @@ export default function App() {
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
                   <div>
                     <h2 className="font-serif-editorial text-2xl font-bold text-[#F5F2EB]">
-                      {activeNav === 'favorites' ? '我的收藏电台' : '中华区音乐广播目录'}
+                      {activeNav === 'favorites' ? '我的收藏电台' : '全球华语音乐广播目录'}
                     </h2>
                     <p className="mt-1 text-sm text-[#9CA3AF]">
                       {activeNav === 'favorites'
                         ? '已收藏的电台保存在本地浏览器，随时一键直达收听'
-                        : '按地区或音乐流派筛选实时在线华语广播电台'}
+                        : '按地区频段或音乐流派筛选实时在线全球华语广播电台'}
                     </p>
                   </div>
 
@@ -844,7 +848,7 @@ export default function App() {
                       className="mt-5 flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 text-xs font-medium text-[#F5F2EB] hover:bg-white/10"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>浏览全部中华区电台</span>
+                      <span>浏览全部华语电台</span>
                     </button>
                   </div>
                 ) : (
@@ -969,7 +973,7 @@ export default function App() {
         {/* Quiet Editorial Footer */}
         <footer className="border-t border-white/10 py-8 text-xs text-[#6B7280]">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <p>声屿调频 · 中华区音乐广播与个人 WebDAV 曲库收听平台</p>
+            <p>声屿调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
             <div className="flex flex-wrap items-center gap-5">
               <button
                 type="button"
@@ -1004,12 +1008,22 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setRegionFilter('macau');
+                  setRegionFilter('southeast_asia');
                   handleSelectNav('regions');
                 }}
                 className="hover:text-[#D1D5DB]"
               >
-                澳门
+                新马华语
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRegionFilter('americas_oceania');
+                  handleSelectNav('regions');
+                }}
+                className="hover:text-[#D1D5DB]"
+              >
+                北美澳新
               </button>
               <button
                 type="button"

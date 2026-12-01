@@ -57,7 +57,7 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
         {/* Station markers on dial */}
         <div className="relative h-5 w-full">
           <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" />
-          {stations.slice(0, 18).map((s) => {
+          {stations.slice(0, 32).map((s) => {
             const clamped = Math.min(MAX_FREQ, Math.max(MIN_FREQ, s.frequencyNum));
             const leftPct = ((clamped - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
             const isCurrent = s.id === activeStation?.id;

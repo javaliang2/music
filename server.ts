@@ -14,7 +14,7 @@ import type { GenreCategory, RadioStation, RegionCode } from './src/types/radio.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const CACHE_TTL_MS = 20 * 60 * 1000;
 
 interface RadioBrowserRaw {
@@ -43,28 +43,41 @@ let cache: StationCache = {
 };
 
 const REGION_MAP: Record<string, { region: Exclude<RegionCode, 'all'>; label: string; defaultCity: string }> = {
-  CN: { region: 'mainland', label: '中国大陆', defaultCity: '北京 / 全国' },
+  CN: { region: 'mainland', label: '中国大陆', defaultCity: '中国' },
   HK: { region: 'hongkong', label: '香港', defaultCity: '香港' },
   TW: { region: 'taiwan', label: '台湾', defaultCity: '台北' },
   MO: { region: 'macau', label: '澳门', defaultCity: '澳门' },
-  SG: { region: 'overseas', label: '新加坡 / 海外华语', defaultCity: '新加坡' },
+  SG: { region: 'southeast_asia', label: '新马华语', defaultCity: '新加坡' },
+  MY: { region: 'southeast_asia', label: '新马华语', defaultCity: '吉隆坡 · 马来西亚' },
+  CA: { region: 'americas_oceania', label: '北美澳新', defaultCity: '加拿大' },
+  US: { region: 'americas_oceania', label: '北美澳新', defaultCity: '美国' },
+  AU: { region: 'americas_oceania', label: '北美澳新', defaultCity: '澳大利亚' },
+  NZ: { region: 'americas_oceania', label: '北美澳新', defaultCity: '新西兰' },
+};
+
+const CITY_COUNTRY_SUFFIX: Record<string, string> = {
+  MY: '马来西亚',
+  CA: '加拿大',
+  US: '美国',
+  AU: '澳洲',
+  NZ: '新西兰',
 };
 
 function classifyGenre(name: string, tags: string): { genre: Exclude<GenreCategory, 'all'>; label: string } {
   const combined = `${name} ${tags}`.toLowerCase();
-  if (/cantopop|粤语|香港|港乐/.test(combined)) {
+  if (/cantopop|cantonese|粤语|粵語|香港|港乐|港樂/.test(combined)) {
     return { genre: 'cantopop', label: '粤语金曲' };
   }
-  if (/classical|guzheng|guqin|folk|traditional|民乐|国风|丝竹|古琴|戏曲/.test(combined)) {
+  if (/guzheng|guqin|traditional|民乐|民樂|国风|國風|丝竹|絲竹|古琴|戏曲|戲曲|chinese music world/.test(combined)) {
     return { genre: 'guofeng', label: '国风民乐' };
   }
-  if (/jazz|blues|lounge|chill|soul|爵士|蓝调/.test(combined)) {
+  if (/classical|jazz|blues|lounge|chill|soul|爵士|蓝调|古典/.test(combined)) {
     return { genre: 'jazz', label: '都市爵士' };
   }
-  if (/indie|acoustic|folk|rock|民谣|独立|摇滚/.test(combined)) {
+  if (/indie|acoustic|folk|rock|民谣|民謠|独立|獨立|摇滚/.test(combined)) {
     return { genre: 'indie', label: '民谣独立' };
   }
-  if (/classic|oldies|retro|80s|90s|怀旧|经典|老歌/.test(combined)) {
+  if (/classic|oldies|retro|80s|90s|怀旧|懷舊|经典|經典|老歌|melody/.test(combined)) {
     return { genre: 'classic', label: '怀旧金曲' };
   }
   return { genre: 'pop', label: '华语流行' };
@@ -82,15 +95,55 @@ function extractFrequency(name: string, tags: string, index: number): { label: s
   return { label: `FM ${pseudo.toFixed(1)}`, num: pseudo };
 }
 
+function isChineseStationCandidate(raw: RadioBrowserRaw): boolean {
+  const text = `${raw.name} ${raw.language} ${raw.tags}`.toLowerCase();
+  const hasCjk = /[\u4e00-\u9fff]/.test(raw.name);
+  const coreChineseRegion = raw.countrycode === 'CN' || raw.countrycode === 'HK' || raw.countrycode === 'TW' || raw.countrycode === 'MO';
+
+  if (coreChineseRegion) {
+    return true;
+  }
+
+  if (raw.countrycode === 'SG') {
+    return (
+      hasCjk ||
+      /chinese|mandarin|cantonese|yes\s*933|love\s*972|ufm|963|883|958|hao|jia|mandopop|cantopop/.test(text)
+    );
+  }
+
+  if (raw.countrycode === 'MY') {
+    return (
+      hasCjk ||
+      /chinese|mandarin|cantonese|988|melody|my\s*fm|ai\s*fm|eight|goxuan|cityplus|afo.*chinese|red\s*fm|mandopop|cantopop/.test(text)
+    );
+  }
+
+  return (
+    hasCjk ||
+    /chinese|mandarin|cantonese|mandopop|cantopop|cpop|c-pop|fairchild|popasia/.test(text)
+  );
+}
+
 function isMusicRelevant(raw: RadioBrowserRaw): boolean {
-  const text = `${raw.name} ${raw.tags}`.toLowerCase();
-  if (/catholic|christian|religious|bible|gospel|quran|islamic|talk only|stock|traffic/.test(text)) {
+  const text = `${raw.name} ${raw.tags} ${raw.language}`.toLowerCase();
+  if (
+    /catholic|christian|religious|bible|gospel|quran|islamic|talk only|stock|traffic|police|警察|治安交通|少儿|儿童|storytelling|恐怖|sound of hope|希望之声|supreme master|radio maria|universal health|gachi|美国之音|voa/.test(
+      text
+    )
+  ) {
     return false;
   }
   if (!raw.url_resolved && !raw.url) {
     return false;
   }
-  return /music|pop|hits|jazz|rock|indie|oldies|classic|fm|radio|音乐|电台|广播|金曲|流行|民谣|之声|电台|廣播|電台/.test(text) || raw.votes >= 5;
+  if (!isChineseStationCandidate(raw)) {
+    return false;
+  }
+  return (
+    /music|pop|hits|jazz|rock|indie|oldies|classic|fm|radio|mandopop|cantopop|cpop|音乐|音樂|电台|電台|广播|廣播|金曲|流行|民谣|之声|之聲|精选|精選/.test(
+      text
+    ) || raw.votes >= 5
+  );
 }
 
 async function fetchLiveStations(): Promise<RadioStation[]> {
@@ -99,27 +152,49 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
     return cache.stations;
   }
 
-  const countryCodes = ['CN', 'TW', 'HK', 'MO', 'SG'];
+  const queries = [
+    'countrycode=CN&limit=28&order=votes&reverse=true&hidebroken=true',
+    'countrycode=TW&limit=25&order=votes&reverse=true&hidebroken=true',
+    'countrycode=HK&limit=20&order=votes&reverse=true&hidebroken=true',
+    'countrycode=MO&limit=10&order=votes&reverse=true&hidebroken=true',
+    'countrycode=SG&limit=20&order=votes&reverse=true&hidebroken=true',
+    'countrycode=MY&limit=40&order=votes&reverse=true&hidebroken=true',
+    'countrycode=CA&language=chinese&limit=20&order=votes&reverse=true&hidebroken=true',
+    'countrycode=CA&language=cantonese&limit=15&order=votes&reverse=true&hidebroken=true',
+    'countrycode=US&language=chinese&limit=20&order=votes&reverse=true&hidebroken=true',
+    'countrycode=US&language=cantonese&limit=15&order=votes&reverse=true&hidebroken=true',
+    'countrycode=AU&language=chinese&limit=20&order=votes&reverse=true&hidebroken=true',
+    'countrycode=NZ&language=chinese&limit=10&order=votes&reverse=true&hidebroken=true',
+    'tag=mandopop&limit=30&order=votes&reverse=true&hidebroken=true',
+    'tag=cantopop&limit=25&order=votes&reverse=true&hidebroken=true',
+    'tag=cpop&limit=25&order=votes&reverse=true&hidebroken=true',
+  ];
   const hosts = ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
 
-  let liveItems: RadioStation[] = [];
-  const seenUrls = new Set(CURATED_STATIONS.map((s) => s.streamUrl.replace(/^https?:\/\//, '').toLowerCase()));
+  const liveItems: RadioStation[] = [];
+  const seenUrls = new Set(
+    CURATED_STATIONS.flatMap((s) =>
+      [s.streamUrl, s.fallbackUrl].filter((u): u is string => Boolean(u)).map((u) => u.replace(/^https?:\/\//, '').toLowerCase())
+    )
+  );
   const seenNames = new Set(CURATED_STATIONS.map((s) => s.name.trim().toLowerCase()));
 
   for (const host of hosts) {
     try {
       const results = await Promise.all(
-        countryCodes.map(async (cc) => {
+        queries.map(async (qs) => {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 5000);
           try {
-            const url = `${host}/json/stations/search?countrycode=${cc}&limit=25&order=votes&reverse=true&hidebroken=true`;
+            const url = `${host}/json/stations/search?${qs}`;
             const res = await fetch(url, {
               signal: controller.signal,
               headers: { 'User-Agent': 'SoundIsleFM/1.0' },
             });
             if (!res.ok) return [] as RadioBrowserRaw[];
             return (await res.json()) as RadioBrowserRaw[];
+          } catch {
+            return [] as RadioBrowserRaw[];
           } finally {
             clearTimeout(timer);
           }
@@ -140,12 +215,44 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
           seenUrls.add(normUrl);
           seenNames.add(cleanName.toLowerCase());
 
-          const regionInfo = REGION_MAP[raw.countrycode] || REGION_MAP.CN;
+          const regionInfo = REGION_MAP[raw.countrycode] || {
+            region: 'global_net' as const,
+            label: '全球网络',
+            defaultCity: '全球华语网络',
+          };
           const genreInfo = classifyGenre(cleanName, raw.tags || '');
           const freq = extractFrequency(cleanName, raw.tags || '', idx++);
           const isHls = raw.hls === 1 || streamUrl.includes('.m3u8');
           const requiresProxy = streamUrl.startsWith('http://');
-          const city = raw.state && raw.state.length < 18 ? raw.state : regionInfo.defaultCity;
+          const rawCity = raw.state && raw.state.trim().length > 0 && raw.state.trim().length < 18 ? raw.state.trim() : '';
+          const countrySuffix = CITY_COUNTRY_SUFFIX[raw.countrycode];
+          const city = rawCity
+            ? countrySuffix && !rawCity.includes(countrySuffix)
+              ? `${rawCity} · ${countrySuffix}`
+              : rawCity
+            : regionInfo.defaultCity;
+
+          const displayLang =
+            raw.language && raw.language.trim()
+              ? raw.language
+                  .split(',')
+                  .slice(0, 2)
+                  .map((l) => l.trim())
+                  .map((l) =>
+                    l === 'chinese' || l === 'mandarin'
+                      ? '华语'
+                      : l === 'cantonese'
+                        ? '粤语'
+                        : l === 'hokkien'
+                          ? '闽南语'
+                          : l === 'english'
+                            ? '英语'
+                            : l
+                  )
+                  .join(' / ')
+              : raw.countrycode === 'HK' || raw.countrycode === 'MO'
+                ? '粤语 / 华语'
+                : '华语';
 
           liveItems.push({
             id: `rb-${raw.stationuuid.slice(0, 12)}`,
@@ -158,13 +265,13 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
             city,
             genre: genreInfo.genre,
             genreLabel: genreInfo.label,
-            language: raw.language || (raw.countrycode === 'HK' || raw.countrycode === 'MO' ? '粤语 / 华语' : '华语'),
+            language: displayLang,
             streamUrl,
             isHls,
             requiresProxy,
             codec: raw.codec && raw.codec !== 'UNKNOWN' ? raw.codec : isHls ? 'AAC' : 'MP3',
             bitrate: raw.bitrate > 0 ? raw.bitrate : 128,
-            description: `来自${city}的实时网络调频广播电台，支持在线流媒体即时收听与频段切换。`,
+            description: `来自${city}的实时在线华语音乐广播，支持跨终端即时调频收听。`,
             currentProgram: `${genreInfo.label} · 24小时直播信号`,
             schedule: [
               { time: '06:00 - 12:00', title: '早间城市音乐广播', host: '直播主持' },
@@ -181,7 +288,7 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
     }
   }
 
-  const merged = [...CURATED_STATIONS, ...liveItems.slice(0, 36)];
+  const merged = [...CURATED_STATIONS, ...liveItems.slice(0, 64)];
   cache = {
     stations: merged,
     fetchedAt: now,

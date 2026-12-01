@@ -1,4 +1,12 @@
-export type RegionCode = 'all' | 'mainland' | 'hongkong' | 'taiwan' | 'macau' | 'overseas';
+export type RegionCode =
+  | 'all'
+  | 'mainland'
+  | 'hongkong'
+  | 'taiwan'
+  | 'macau'
+  | 'southeast_asia'
+  | 'americas_oceania'
+  | 'global_net';
 
 export type GenreCategory =
   | 'all'

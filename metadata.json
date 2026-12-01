@@ -1,6 +1,8 @@
 {
   "name": "声屿调频 — 中华区音乐电台",
-  "description": "覆盖中国大陆、香港、台湾、澳门及新加坡华语音乐电台的实时调频广播收听平台，支持FM频率调谐、地区流派筛选、节目单浏览与睡眠定时。",
+  "description": "覆盖中国大陆、港澳台、马来西亚、新加坡、北美、澳新及全球高清华语音乐电台的实时调频广播收听平台，支持FM频率调谐、WebDAV个人曲库、地区流派筛选与睡眠定时。",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
