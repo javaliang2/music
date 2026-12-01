@@ -59,7 +59,7 @@ sudo mkdir -p /opt
 cd /opt
 
 # 2. 克隆您的 GitHub 仓库（将下面地址替换为您的实际仓库地址）
-sudo git clone https://github.com/您的用户名/您的仓库名.git xinghai-fm
+git clone https://github.com/lje02/music.git
 
 # 3. 进入项目目录
 cd /opt/xinghai-fm
