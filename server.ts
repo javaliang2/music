@@ -328,6 +328,10 @@ async function createServer() {
   // Pre-warm station directory in background
   fetchLiveStations().catch(() => {});
 
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
   app.post('/api/webdav/connect', handleWebDavConnect);
   app.post('/api/webdav/list', handleWebDavList);
   app.post('/api/webdav/disconnect', handleWebDavDisconnect);
