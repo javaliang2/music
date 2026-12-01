@@ -35,6 +35,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Custom sleek volume & FM dial range inputs */
 input[type="range"].studio-slider {
   -webkit-appearance: none;

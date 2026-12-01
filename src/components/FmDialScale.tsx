@@ -35,17 +35,17 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
   const ticks = [88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108];
 
   return (
-    <div className="border-t border-black/10 pt-5 dark:border-white/10">
-      <div className="mb-2.5 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+    <div className="border-t border-black/[0.08] pt-3.5 dark:border-white/10 md:pt-5">
+      <div className="mb-2 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
         <span>模拟调频波段</span>
         <span className="font-mono-tuner font-medium text-[#18191C] dark:text-[#F5F2EB]">
           {activeFreq.toFixed(1)} MHz
         </span>
       </div>
 
-      <div className="relative select-none overflow-hidden rounded-lg border border-black/10 bg-[#ECEAE3] px-3 py-3 dark:border-white/10 dark:bg-[#0E1014]">
+      <div className="relative select-none overflow-hidden rounded-xl border border-black/[0.08] bg-[#EFECE5] px-3 py-2.5 shadow-inner dark:border-white/10 dark:bg-[#0E1014] md:rounded-lg md:py-3">
         {/* Tick marks */}
-        <div className="relative mb-2 flex justify-between text-[10px] text-[#717784] dark:text-[#6B7280] font-mono-tuner">
+        <div className="font-mono-tuner relative mb-2 flex justify-between text-[9px] text-[#717784] dark:text-[#6B7280] sm:text-[10px]">
           {ticks.map((t) => (
             <div key={t} className="flex flex-col items-center gap-1">
               <span>{t}</span>

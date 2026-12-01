@@ -154,7 +154,7 @@ export function PlayerBar({
     <div
       role="region"
       aria-label="电台与曲库播放控制栏"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-white/10 dark:bg-[#101217]/95"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[0.08] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#101217]/92"
     >
       {/* Mobile thin progress hairline for WebDAV tracks */}
       {isWebDav && trackDuration > 0 && (
@@ -262,9 +262,9 @@ export function PlayerBar({
               type="button"
               onClick={onTogglePlayPause}
               aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-95 md:bg-[#E13B2B] md:hover:scale-105 md:hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 md:bg-[#E13B2B] md:shadow-sm md:shadow-[#E13B2B]/25 md:hover:scale-105 md:hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E13B2B] md:h-auto md:w-auto md:bg-transparent">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E13B2B] shadow-sm shadow-[#E13B2B]/30 md:h-auto md:w-auto md:bg-transparent md:shadow-none">
                 {isConnecting ? (
                   <Loader2 className="h-4 w-4 animate-spin md:h-5 md:w-5" />
                 ) : isPlaying ? (
@@ -413,21 +413,29 @@ export function PlayerBar({
       {/* Mobile Native 4-Tab Bottom Navigation Bar (52px height, <=15% total sticky height) */}
       <nav
         aria-label="底部主导航"
-        className="grid h-[52px] grid-cols-4 items-center border-t border-black/10 dark:border-white/8 md:hidden"
+        className="grid h-[52px] grid-cols-4 items-center border-t border-black/[0.06] dark:border-white/[0.06] md:hidden"
       >
         {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => onSelectNav(id)}
-            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
+            className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
               isActive
                 ? 'text-[#E13B2B]'
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
             }`}
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
-            <span className="text-[11px] font-medium tracking-tight">{label}</span>
+            {isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 h-0.5 w-6 rounded-full bg-[#E13B2B]"
+              />
+            )}
+            <Icon className="h-5 w-5" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+            <span className={`text-[11px] tracking-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
+              {label}
+            </span>
           </button>
         ))}
       </nav>

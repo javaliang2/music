@@ -181,13 +181,13 @@ export function PersonalLibrarySection({
               <div className="mb-3 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 常见服务地址模板
               </div>
-              <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap">
+              <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap">
                 {PRESET_PROVIDERS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className="min-h-10 rounded-lg border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:border-black/25 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:border-white/30 dark:hover:bg-[#1B1E24]"
+                    className="min-h-10 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-all active:scale-95 hover:border-black/25 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:border-white/30 dark:hover:bg-[#1B1E24] md:rounded-lg"
                   >
                     {preset.label}
                   </button>
@@ -218,7 +218,7 @@ export function PersonalLibrarySection({
           <div className="lg:col-span-7">
             <form
               onSubmit={handleSubmit}
-              className="rounded-xl border border-black/10 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#121418] dark:shadow-none sm:p-8"
+              className="rounded-2xl border border-black/10 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#121418] dark:shadow-none sm:rounded-xl sm:p-8"
             >
               <h2 className="font-serif-editorial text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 配置 WebDAV 连接
@@ -500,7 +500,7 @@ export function PersonalLibrarySection({
       )}
 
       {/* Directory Listing */}
-      <div className="mt-6 rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#111317]">
+      <div className="mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#111317] md:mt-6 md:rounded-xl">
         {isLoading ? (
           <div className="divide-y divide-black/8 dark:divide-white/8">
             {Array.from({ length: 6 }).map((_, i) => (

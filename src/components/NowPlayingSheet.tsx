@@ -121,7 +121,7 @@ export function NowPlayingSheet({
       onClick={onClose}
     >
       <div
-        className="flex h-[94dvh] w-full flex-col overflow-y-auto rounded-t-3xl border-t border-black/10 bg-[#F7F6F3] px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-[#18191C] shadow-2xl dark:border-white/15 dark:bg-[#0D0F13] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-3xl md:border md:px-7 md:py-6"
+        className="no-scrollbar flex h-[94dvh] w-full flex-col overflow-y-auto rounded-t-3xl border-t border-black/10 bg-gradient-to-b from-[#FAF9F6] to-[#F4F2EC] px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-[#18191C] shadow-2xl dark:border-white/15 dark:from-[#12151C] dark:to-[#0B0C0E] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-3xl md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag Handle (mobile) */}
@@ -165,10 +165,10 @@ export function NowPlayingSheet({
         </div>
 
         {/* Cover Artwork Stage */}
-        <div className="mx-auto mt-3 w-full max-w-[280px] sm:max-w-[320px]">
+        <div className="mx-auto mt-3 w-full max-w-[272px] sm:max-w-[320px]">
           {isWebDav ? (
-            <div className="flex aspect-square w-full flex-col items-center justify-center rounded-3xl border border-black/10 bg-gradient-to-br from-white via-[#F1EFE9] to-[#E6E2D9] p-6 dark:border-white/10 dark:from-[#1B1E25] dark:via-[#121419] dark:to-[#0B0C0E]">
-              <div className="flex h-32 w-32 items-center justify-center rounded-full border border-black/10 bg-white dark:border-white/15 dark:bg-[#0B0C0E]">
+            <div className="flex aspect-square w-full flex-col items-center justify-center rounded-3xl border border-black/[0.08] bg-gradient-to-br from-white via-[#F1EFE9] to-[#E6E2D9] p-6 shadow-[0_18px_40px_-14px_rgba(24,25,28,0.18)] dark:border-white/10 dark:from-[#1B1E25] dark:via-[#121419] dark:to-[#0B0C0E] dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.75)]">
+              <div className="flex h-32 w-32 items-center justify-center rounded-full border border-black/10 bg-white shadow-inner dark:border-white/15 dark:bg-[#0B0C0E]">
                 <Disc3
                   className={`h-16 w-16 text-[#E13B2B] ${isPlaying ? 'animate-spin' : ''}`}
                   style={{ animationDuration: '8s' }}
@@ -180,7 +180,7 @@ export function NowPlayingSheet({
             </div>
           ) : (
             station && (
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-3xl border border-black/10 shadow-xl dark:border-white/10">
+              <div className="aspect-[4/3] w-full overflow-hidden rounded-3xl border border-black/[0.08] shadow-[0_18px_40px_-14px_rgba(24,25,28,0.22)] dark:border-white/10 dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.8)]">
                 <StationArtwork station={station} className="h-full w-full" />
               </div>
             )
@@ -299,7 +299,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onPrev}
             aria-label={isWebDav ? '上一首' : '上一台'}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] hover:bg-[#EFECE6] dark:border-transparent dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] shadow-xs transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/10 dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
           >
             <SkipBack className="h-5 w-5" />
           </button>
@@ -308,7 +308,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onTogglePlayPause}
             aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E13B2B] text-white shadow-lg shadow-[#E13B2B]/25 transition-transform active:scale-95 hover:bg-[#C93122] dark:text-[#F5F2EB]"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E13B2B] text-white shadow-lg shadow-[#E13B2B]/30 transition-transform active:scale-90 hover:bg-[#C93122] dark:text-[#F5F2EB]"
           >
             {isConnecting ? (
               <Loader2 className="h-7 w-7 animate-spin" />
@@ -323,7 +323,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onNext}
             aria-label={isWebDav ? '下一首' : '下一台'}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] hover:bg-[#EFECE6] dark:border-transparent dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] shadow-xs transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/10 dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
           >
             <SkipForward className="h-5 w-5" />
           </button>

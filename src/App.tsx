@@ -374,9 +374,9 @@ export default function App() {
     return (
       <div
         key={station.id}
-        className={`flex min-h-[64px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
+        className={`flex min-h-[66px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
           isCurrent
-            ? 'bg-[#EFECE6]/75 dark:bg-[#181B22]'
+            ? 'bg-[#FEF2F2]/70 dark:bg-[#191417]'
             : 'active:bg-black/[0.04] dark:active:bg-white/[0.04]'
         }`}
       >
@@ -386,26 +386,31 @@ export default function App() {
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
           <span
-            className={`relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${
+            className={`relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-shadow ${
               isCurrent
-                ? 'border-[#E13B2B]'
-                : 'border-black/10 dark:border-white/10'
+                ? 'border-[#E13B2B] shadow-xs shadow-[#E13B2B]/20'
+                : 'border-black/[0.08] dark:border-white/10'
             }`}
           >
             <StationArtwork station={station} compact className="h-full w-full" />
-            <span
-              className={`absolute inset-0 flex items-center justify-center ${
-                isCurrent ? 'bg-black/55 text-[#E13B2B]' : 'bg-black/30 text-[#F5F2EB]'
-              }`}
-            >
-              {isBuffering ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : isLive ? (
-                <Pause className="h-4 w-4" />
-              ) : (
-                <Play className="h-4 w-4 translate-x-0.5" />
-              )}
-            </span>
+            {isCurrent ? (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[#E13B2B] backdrop-blur-[1px]">
+                {isBuffering ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isLive ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4 translate-x-0.5" />
+                )}
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/55 text-white"
+              >
+                <Play className="h-2.5 w-2.5 translate-x-[0.5px]" />
+              </span>
+            )}
           </span>
 
           <div className="min-w-0 flex-1">
@@ -417,7 +422,7 @@ export default function App() {
               {station.name}
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              <span className="font-mono-tuner shrink-0 text-[#374151] dark:text-[#D1D5DB]">
+              <span className="font-mono-tuner shrink-0 font-medium text-[#374151] dark:text-[#D1D5DB]">
                 {station.frequency}
               </span>
               <span aria-hidden="true">·</span>
@@ -433,7 +438,7 @@ export default function App() {
             type="button"
             onClick={() => setDetailStation(station)}
             aria-label={`查看 ${station.name} 节目单`}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
           >
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -442,10 +447,12 @@ export default function App() {
             type="button"
             onClick={() => player.toggleFavorite(station.id)}
             aria-label={isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
           >
             <Heart
-              className={`h-4 w-4 ${isFav ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+              className={`h-4 w-4 transition-transform ${
+                isFav ? 'scale-105 fill-[#E13B2B] text-[#E13B2B]' : ''
+              }`}
             />
           </button>
         </div>
@@ -467,8 +474,8 @@ export default function App() {
 
       <main className="mx-auto max-w-[1280px] px-4 sm:px-6">
         {/* Mobile Workspace Quick Strip (non-sticky, 0px sticky budget) */}
-        <div className="flex items-center justify-between gap-3 pt-3 md:hidden">
-          <span className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+        <div className="flex items-center justify-between gap-3 pt-3.5 pb-0.5 md:hidden">
+          <span className="truncate text-[11px] font-medium tracking-wide text-[#5A606D] dark:text-[#9CA3AF]">
             {activeNav === 'library'
               ? 'WebDAV 私人云盘曲库'
               : `全球华语广播与时事 · ${stations.length} 套频率`}
@@ -477,7 +484,7 @@ export default function App() {
             type="button"
             onClick={toggleTheme}
             aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-black/10 bg-white/95 px-3 text-xs font-medium text-[#18191C] shadow-2xs whitespace-nowrap shrink-0 transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/12 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
           >
             {isDark ? (
               <>
@@ -543,14 +550,16 @@ export default function App() {
                   {activeStation && (
                     <section
                       aria-label="当前调频电台"
-                      className="rounded-3xl border border-black/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#13151B] dark:shadow-lg"
+                      className="rounded-3xl border border-black/[0.08] bg-gradient-to-b from-white to-[#FAF9F6] p-4 shadow-[0_12px_30px_-14px_rgba(24,25,28,0.14)] dark:border-white/[0.1] dark:from-[#161920] dark:to-[#111318] dark:shadow-[0_14px_34px_-14px_rgba(0,0,0,0.7)]"
                     >
                       <div className="flex items-center gap-3.5">
                         <button
                           type="button"
                           onClick={() => setNowPlayingOpen(true)}
                           aria-label="展开全屏播放器"
-                          className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-black/10 dark:border-white/15"
+                          className={`h-[84px] w-[84px] shrink-0 overflow-hidden rounded-2xl border border-black/10 shadow-sm transition-transform active:scale-95 dark:border-white/15 ${
+                            isHeroPlaying ? 'ring-2 ring-[#E13B2B]/45 ring-offset-2 ring-offset-white dark:ring-offset-[#15181F]' : ''
+                          }`}
                         >
                           <StationArtwork station={activeStation} className="h-full w-full" />
                         </button>
@@ -562,11 +571,13 @@ export default function App() {
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="truncate">{activeStation.city}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="shrink-0">{activeStation.genreLabel}</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => setNowPlayingOpen(true)}
-                            className="font-serif-editorial mt-1 block w-full truncate text-left text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]"
+                            className="font-serif-editorial mt-1 block w-full truncate text-left text-[19px] leading-snug font-bold text-[#18191C] dark:text-[#F5F2EB]"
                           >
                             {activeStation.name}
                           </button>
@@ -626,11 +637,11 @@ export default function App() {
                         )}
 
                       {/* Compact Thumb Action Row */}
-                      <div className="mt-3.5 flex items-center gap-2">
+                      <div className="mt-4 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => player.playStation(activeStation)}
-                          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-sm font-semibold text-white active:scale-[0.98] dark:text-[#F5F2EB]"
+                          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-sm font-semibold text-white shadow-sm shadow-[#E13B2B]/25 transition-all active:scale-[0.98] dark:text-[#F5F2EB]"
                         >
                           {isHeroConnecting ? (
                             <>
@@ -654,7 +665,7 @@ export default function App() {
                           type="button"
                           onClick={() => setNowPlayingOpen(true)}
                           aria-label="打开全屏调频面板"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#18191C] dark:border-white/15 dark:bg-[#191C23] dark:text-[#F5F2EB]"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#18191C] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#F5F2EB]"
                         >
                           <Maximize2 className="h-4 w-4" />
                         </button>
@@ -665,7 +676,7 @@ export default function App() {
                           aria-label={
                             player.favorites.includes(activeStation.id) ? '取消收藏' : '收藏'
                           }
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
                         >
                           <Heart
                             className={`h-4 w-4 ${
@@ -680,7 +691,7 @@ export default function App() {
                           type="button"
                           onClick={() => setDetailStation(activeStation)}
                           aria-label="查看节目单"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
                         >
                           <CalendarClock className="h-4 w-4" />
                         </button>
@@ -712,7 +723,7 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
+                    <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
                       {featuredStations.map((station) => {
                         const isCurrent =
                           player.sourceMode === 'radio' && activeStation?.id === station.id;
@@ -722,17 +733,21 @@ export default function App() {
                             key={station.id}
                             type="button"
                             onClick={() => player.playStation(station)}
-                            className={`w-[64vw] max-w-[230px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-colors ${
+                            className={`w-[56vw] max-w-[208px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-all active:scale-[0.98] ${
                               isCurrent
                                 ? 'border-[#E13B2B]/70 bg-white shadow-sm dark:bg-[#181B22]'
-                                : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                                : 'border-black/[0.08] bg-white shadow-2xs dark:border-white/10 dark:bg-[#13151A]'
                             }`}
                           >
                             <div className="relative aspect-[4/3] w-full overflow-hidden">
                               <StationArtwork station={station} className="h-full w-full" />
-                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-[#F5F2EB] backdrop-blur-sm">
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
+                              />
+                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-[#F5F2EB] shadow-sm backdrop-blur-sm">
                                 {isLive ? (
-                                  <Pause className="h-4 w-4" />
+                                  <Pause className="h-4 w-4 text-[#E13B2B]" />
                                 ) : (
                                   <Play className="h-4 w-4 translate-x-0.5" />
                                 )}
@@ -740,7 +755,7 @@ export default function App() {
                             </div>
                             <div className="p-3">
                               <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
-                                <span className="font-mono-tuner text-[#E13B2B]">
+                                <span className="font-mono-tuner font-medium text-[#E13B2B]">
                                   {station.frequency}
                                 </span>
                                 <span aria-hidden="true">·</span>
@@ -762,7 +777,7 @@ export default function App() {
                       <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         最近收听
                       </h2>
-                      <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
+                      <div className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
                         {recentStations.map((s) => {
                           const isCurrent =
                             player.sourceMode === 'radio' && activeStation?.id === s.id;
@@ -771,17 +786,21 @@ export default function App() {
                               key={s.id}
                               type="button"
                               onClick={() => player.playStation(s)}
-                              className={`flex w-44 shrink-0 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left ${
+                              className={`flex w-44 shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${
                                 isCurrent
                                   ? 'border-[#E13B2B]/60 bg-white shadow-xs dark:bg-[#181B22]'
-                                  : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                                  : 'border-black/[0.08] bg-white dark:border-white/10 dark:bg-[#13151A]'
                               }`}
                             >
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EFECE6] text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]">
-                                <Play className="h-3.5 w-3.5 translate-x-0.5" />
+                              <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
+                                <StationArtwork station={s} compact className="h-full w-full" />
                               </span>
                               <div className="min-w-0">
-                                <div className="truncate text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                                <div
+                                  className={`truncate text-xs font-semibold ${
+                                    isCurrent ? 'text-[#E13B2B]' : 'text-[#18191C] dark:text-[#F5F2EB]'
+                                  }`}
+                                >
                                   {s.name.split('·')[0].trim()}
                                 </div>
                                 <div className="font-mono-tuner mt-0.5 truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
@@ -810,7 +829,7 @@ export default function App() {
                       </span>
                     </div>
 
-                    <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
+                    <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
                       {REGION_FILTERS.map((region) => {
                         const active = regionFilter === region.id;
                         return (
@@ -818,10 +837,10 @@ export default function App() {
                             key={region.id}
                             type="button"
                             onClick={() => handleMobileDiscoverRegionSelect(region.id)}
-                            className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                            className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                               active
-                                ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
-                                : 'border border-black/10 bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                                ? 'bg-[#E13B2B] text-white shadow-xs shadow-[#E13B2B]/25 dark:text-[#F5F2EB]'
+                                : 'border border-black/[0.08] bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
                             }`}
                           >
                             {region.label}
@@ -830,7 +849,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                    <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
                       {mobileVisibleStations.map(renderMobileStationRow)}
                     </div>
 
@@ -883,17 +902,17 @@ export default function App() {
                             key={card.id}
                             type="button"
                             onClick={() => handleMobileRegionCardSelect(card.id)}
-                            className={`min-h-[54px] rounded-xl border p-2.5 text-left transition-colors ${
+                            className={`min-h-[54px] rounded-xl border p-2.5 text-left transition-all active:scale-[0.97] ${
                               active
-                                ? 'border-[#E13B2B] bg-[#FEF2F2] dark:bg-[#1E1415]'
-                                : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                                ? 'border-[#E13B2B] bg-[#FEF2F2] shadow-xs dark:bg-[#1E1415]'
+                                : 'border-black/[0.08] bg-white shadow-2xs dark:border-white/10 dark:bg-[#13151A]'
                             }`}
                           >
                             <div className="flex items-baseline justify-between gap-1">
                               <span className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                                 {card.label}
                               </span>
-                              <span className="font-mono-tuner shrink-0 text-[11px] text-[#E13B2B]">
+                              <span className="font-mono-tuner shrink-0 text-[11px] font-medium text-[#E13B2B]">
                                 {regionCounts[card.id] ?? 0}
                               </span>
                             </div>
@@ -907,7 +926,7 @@ export default function App() {
                   </div>
 
                   {/* Horizontal Genre Scroller */}
-                  <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+                  <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
                     {GENRE_FILTERS.map((genre) => {
                       const active = genreFilter === genre.id;
                       return (
@@ -915,10 +934,10 @@ export default function App() {
                           key={genre.id}
                           type="button"
                           onClick={() => applyGenreSelection(genre.id)}
-                          className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                          className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                             active
-                              ? 'bg-[#18191C] text-white dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
-                              : 'border border-black/10 bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                              ? 'bg-[#18191C] text-white shadow-xs dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
+                              : 'border border-black/[0.08] bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
                           }`}
                         >
                           {genre.label}
@@ -960,7 +979,7 @@ export default function App() {
                         </button>
                       </div>
                     ) : (
-                      <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                      <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
                         {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
@@ -991,7 +1010,7 @@ export default function App() {
                   </div>
 
                   {filteredStations.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-black/10 bg-white px-6 py-14 text-center dark:border-white/10 dark:bg-[#111317]">
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-black/[0.08] bg-white px-6 py-14 text-center shadow-2xs dark:border-white/10 dark:bg-[#111317]">
                       <Heart className="h-8 w-8 text-[#717784] dark:text-[#6B7280]" />
                       <h2 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                         尚未收藏任何电台
@@ -1002,13 +1021,13 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleSelectNav('regions')}
-                        className="mt-5 flex h-11 items-center gap-2 rounded-xl bg-[#E13B2B] px-5 text-xs font-semibold text-white dark:text-[#F5F2EB]"
+                        className="mt-5 flex h-11 items-center gap-2 rounded-xl bg-[#E13B2B] px-5 text-xs font-semibold text-white shadow-sm shadow-[#E13B2B]/25 transition-all active:scale-95 dark:text-[#F5F2EB]"
                       >
                         <span>去发现全球华语电台</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                    <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
                       {filteredStations.map(renderMobileStationRow)}
                     </div>
                   )}
@@ -1018,7 +1037,7 @@ export default function App() {
                       <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         最近收听记录
                       </h2>
-                      <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                      <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
                         {recentStations.map(renderMobileStationRow)}
                       </div>
                     </section>
