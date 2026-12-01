@@ -1,0 +1,171 @@
+import { useEffect } from 'react';
+import { CalendarClock, Heart, Pause, Play, Radio, X } from 'lucide-react';
+import type { PlaybackStatus, RadioStation } from '../types/radio.ts';
+import { StationArtwork } from './StationArtwork.tsx';
+
+interface StationDetailDrawerProps {
+  station: RadioStation | null;
+  isOpen: boolean;
+  isCurrent: boolean;
+  status: PlaybackStatus;
+  isFavorite: boolean;
+  onClose: () => void;
+  onPlay: (station: RadioStation) => void;
+  onToggleFavorite: (id: string) => void;
+}
+
+export function StationDetailDrawer({
+  station,
+  isOpen,
+  isCurrent,
+  status,
+  isFavorite,
+  onClose,
+  onPlay,
+  onToggleFavorite,
+}: StationDetailDrawerProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !station) return null;
+
+  const isPlayingCurrent = isCurrent && (status === 'playing' || status === 'connecting');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${station.name} 节目详情`}
+      onClick={onClose}
+    >
+      <aside
+        className="flex h-full w-full max-w-lg flex-col border-l border-white/10 bg-[#121418] text-[#F5F2EB] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+          <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
+            <Radio className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+            <span>电台档案与节目单</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭电台详情"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/10">
+            <StationArtwork station={station} className="h-full w-full" />
+          </div>
+
+          <div className="mt-6">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
+              <span className="font-mono-tuner text-[#F5F2EB]">{station.frequency}</span>
+              <span aria-hidden="true">·</span>
+              <span>{station.regionLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{station.city}</span>
+              <span aria-hidden="true">·</span>
+              <span>{station.genreLabel}</span>
+            </div>
+
+            <h2 className="font-serif-editorial mt-2 text-2xl font-bold text-[#F5F2EB]">
+              {station.name}
+            </h2>
+            <p className="mt-1 text-sm text-[#9CA3AF]">{station.subtitle}</p>
+            <p className="mt-4 text-sm leading-relaxed text-[#D1D5DB]">{station.description}</p>
+
+            <div className="mt-6 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onPlay(station)}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#E13B2B] px-5 text-sm font-semibold text-[#F5F2EB] transition-colors hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5F2EB]"
+              >
+                {isPlayingCurrent ? (
+                  <>
+                    <Pause className="h-4 w-4" aria-hidden="true" />
+                    <span>暂停播放</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>立即收听直播</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(station.id)}
+                aria-label={isFavorite ? '取消收藏该电台' : '收藏该电台'}
+                className={`flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                  isFavorite
+                    ? 'border-[#E13B2B]/60 bg-[#E13B2B]/15 text-[#F5F2EB]'
+                    : 'border-white/15 bg-white/5 text-[#D1D5DB] hover:bg-white/10'
+                }`}
+              >
+                <Heart
+                  className={`h-4 w-4 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{isFavorite ? '已收藏' : '收藏'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Technical Specs Row */}
+          <div className="mt-8 grid grid-cols-3 border-y border-white/10 py-4 text-xs">
+            <div>
+              <div className="text-[#9CA3AF]">播出语言</div>
+              <div className="mt-1 font-medium text-[#F5F2EB]">{station.language}</div>
+            </div>
+            <div>
+              <div className="text-[#9CA3AF]">音频编码</div>
+              <div className="font-mono-tuner mt-1 font-medium text-[#F5F2EB]">
+                {station.codec} · {station.bitrate} kbps
+              </div>
+            </div>
+            <div>
+              <div className="text-[#9CA3AF]">当前栏目</div>
+              <div className="mt-1 truncate font-medium text-[#F5F2EB]">
+                {station.currentProgram}
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Schedule */}
+          <div className="mt-8">
+            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#F5F2EB]">
+              <CalendarClock className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+              <span>每日广播节目单</span>
+            </div>
+            <div className="divide-y divide-white/10 border-t border-white/10">
+              {station.schedule.map((slot, idx) => (
+                <div key={idx} className="flex items-center justify-between py-3.5 text-sm">
+                  <div className="min-w-0 pr-4">
+                    <div className="font-medium text-[#F5F2EB]">{slot.title}</div>
+                    <div className="mt-0.5 text-xs text-[#9CA3AF]">主持 · {slot.host}</div>
+                  </div>
+                  <div className="font-mono-tuner shrink-0 text-xs text-[#9CA3AF]">
+                    {slot.time}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}

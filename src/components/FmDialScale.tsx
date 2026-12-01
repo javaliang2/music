@@ -1,0 +1,102 @@
+import type { RadioStation } from '../types/radio.ts';
+
+interface FmDialScaleProps {
+  stations: RadioStation[];
+  activeStation: RadioStation | null;
+  onSelectStation: (station: RadioStation) => void;
+}
+
+const MIN_FREQ = 87.5;
+const MAX_FREQ = 108.0;
+
+export function FmDialScale({ stations, activeStation, onSelectStation }: FmDialScaleProps) {
+  const activeFreq = activeStation
+    ? Math.min(MAX_FREQ, Math.max(MIN_FREQ, activeStation.frequencyNum))
+    : 97.4;
+
+  const activePercent = ((activeFreq - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
+
+  const handleDialChange = (val: number) => {
+    if (stations.length === 0) return;
+    let nearest = stations[0];
+    let minDiff = Math.abs(stations[0].frequencyNum - val);
+    for (const s of stations) {
+      const diff = Math.abs(s.frequencyNum - val);
+      if (diff < minDiff) {
+        minDiff = diff;
+        nearest = s;
+      }
+    }
+    if (nearest.id !== activeStation?.id) {
+      onSelectStation(nearest);
+    }
+  };
+
+  const ticks = [88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108];
+
+  return (
+    <div className="border-t border-white/10 pt-5">
+      <div className="mb-2.5 flex items-center justify-between text-xs text-[#9CA3AF]">
+        <span>模拟调频波段</span>
+        <span className="font-mono-tuner text-[#F5F2EB]">
+          {activeFreq.toFixed(1)} MHz
+        </span>
+      </div>
+
+      <div className="relative select-none rounded-lg border border-white/10 bg-[#0E1014] px-3 py-3">
+        {/* Tick marks */}
+        <div className="relative mb-2 flex justify-between text-[10px] text-[#6B7280] font-mono-tuner">
+          {ticks.map((t) => (
+            <div key={t} className="flex flex-col items-center gap-1">
+              <span>{t}</span>
+              <span className="h-2 w-px bg-white/15" />
+            </div>
+          ))}
+        </div>
+
+        {/* Station markers on dial */}
+        <div className="relative h-5 w-full">
+          <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" />
+          {stations.slice(0, 18).map((s) => {
+            const clamped = Math.min(MAX_FREQ, Math.max(MIN_FREQ, s.frequencyNum));
+            const leftPct = ((clamped - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
+            const isCurrent = s.id === activeStation?.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelectStation(s)}
+                title={`${s.frequency} · ${s.name}`}
+                aria-label={`调谐至 ${s.frequency} ${s.name}`}
+                style={{ left: `${leftPct}%` }}
+                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] ${
+                  isCurrent
+                    ? 'z-20 h-3 w-3 bg-[#E13B2B] ring-2 ring-[#F5F2EB]'
+                    : 'z-10 h-1.5 w-1.5 bg-white/40 hover:scale-150 hover:bg-[#F5F2EB]'
+                }`}
+              />
+            );
+          })}
+
+          {/* Vertical Red Tuning Needle */}
+          <div
+            aria-hidden="true"
+            style={{ left: `${activePercent}%` }}
+            className="pointer-events-none absolute -top-3 -bottom-1 z-30 w-0.5 -translate-x-1/2 bg-[#E13B2B] transition-all duration-200"
+          />
+        </div>
+
+        <input
+          type="range"
+          min={MIN_FREQ}
+          max={MAX_FREQ}
+          step={0.1}
+          value={activeFreq}
+          onChange={(e) => handleDialChange(parseFloat(e.target.value))}
+          aria-label="拖动调节 FM 调频波段"
+          className="studio-slider mt-1 w-full opacity-80"
+        />
+      </div>
+    </div>
+  );
+}
