@@ -1,52 +1,161 @@
-# 星海调频 自部署指南
+# 星海调频 — 项目介绍与 GitHub 部署指南
 
-本项目无需数据库，也不依赖第三方付费密钥，可部署到任意支持 Docker 或 Node.js 22+ 的服务器、NAS（群晖 / 飞牛 / 极空间）、Cloud Run、Railway 或 Fly.io。
+## 项目简介
 
-## 方式一：Docker Compose 一键部署（推荐）
+**星海调频**是一个面向桌面端与移动端的全球华语音乐电台与实时资讯收听应用，支持 PWA 安装到手机桌面作为独立 App 使用。
 
-在项目根目录执行：
+核心特性：
+- **全球华语电台与新闻时事**：收录中国大陆、香港、台湾、澳门、新马华语、北美澳新、全球网络及实时新闻时事广播，支持按地区与流派快速筛选。
+- **WebDAV 个人曲库**：支持连接个人 WebDAV 网盘/NAS 播放无损及常见音频格式，连接会话在服务端按独立会话隔离，不留存账号密码。
+- **移动端原生化体验**：提供手机端底部导航与全屏播放页、锁屏/通知栏切歌控制（Media Session）、熄屏保活与断线自动重连、日夜间模式切换。
+- **零数据库轻量架构**：无需用户系统与外部数据库，电台收藏、最近收听、音量与主题偏好均保存在各自设备浏览器本地，适合直接分享给多人使用。
+
+---
+
+## 一、准备服务器环境
+
+在服务器（Linux VPS / 群晖 / 飞牛 / 极空间等）上先检查 **Git** 与 **Docker（含 Docker Compose）** 是否已安装：
+
+```bash
+git --version
+docker --version
+docker compose version
+```
+
+### 安装 Git
+
+根据服务器系统选择对应命令安装：
+
+- **Ubuntu / Debian**：
+  ```bash
+  sudo apt update && sudo apt install -y git
+  ```
+- **CentOS / RHEL / Rocky Linux / AlmaLinux**：
+  ```bash
+  sudo dnf install -y git
+  # 若是旧版 CentOS 7 使用：sudo yum install -y git
+  ```
+- **Alpine Linux**：
+  ```bash
+  apk add --no-cache git
+  ```
+
+### 安装 Docker（包含 Docker Compose）
+
+```bash
+curl -fsSL https://get.docker.com | sh
+sudo systemctl enable --now docker
+```
+
+---
+
+## 二、从 GitHub 克隆仓库到指定目录
+
+只需在服务器上选择一个固定目录（例如 `/opt/xinghai-fm`），把您的 GitHub 仓库克隆进去即可：
+
+```bash
+# 1. 创建并进入父目录
+sudo mkdir -p /opt
+cd /opt
+
+# 2. 克隆您的 GitHub 仓库（将下面地址替换为您的实际仓库地址）
+sudo git clone https://github.com/您的用户名/您的仓库名.git xinghai-fm
+
+# 3. 进入项目目录
+cd /opt/xinghai-fm
+```
+
+> **如果是私有仓库（Private）**：
+> - 方式 A：在 GitHub 生成 **Personal Access Token (PAT)**，`git clone` 时用户名填 GitHub 账号、密码填 Token。
+> - 方式 B：在服务器生成 SSH 密钥并添加到 GitHub `Deploy Keys`，然后改用 `git clone git@github.com:您的用户名/您的仓库名.git xinghai-fm`。
+
+---
+
+## 三、启动服务
+
+### 方式 A：Docker Compose 一键启动（推荐）
+
+在 `/opt/xinghai-fm` 目录下执行：
 
 ```bash
 docker compose up -d --build
 ```
 
-默认监听宿主机的 `3000` 端口，可通过环境变量更改端口：
+- 默认监听 `3000` 端口。如需更换宿主机端口（例如改用 `8080`）：
+  ```bash
+  PORT=8080 docker compose up -d --build
+  ```
+- 检查运行状态与日志：
+  ```bash
+  docker compose ps
+  docker compose logs -f
+  ```
+- 验证接口是否正常：
+  ```bash
+  curl http://127.0.0.1:3000/api/health
+  ```
+  返回 `{"ok":true}` 即表示服务已就绪。
+
+### 方式 B：不使用 Docker，直接用 Node.js 22+ 启动
 
 ```bash
-PORT=8080 docker compose up -d --build
-```
-
-查看运行日志与健康检查状态：
-
-```bash
-docker compose ps
-docker compose logs -f
-```
-
-## 方式二：Node.js 直接部署（不用 Docker）
-
-需要 **Node.js 22+** 环境：
-
-```bash
-# 1. 安装依赖并构建前端静态文件
+cd /opt/xinghai-fm
 npm install
 npm run build
-
-# 2. 打包服务端入口（或直接使用 npx tsx server.ts 启动）
 npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
-
-# 3. 生产环境启动
 NODE_ENV=production PORT=3000 node server.mjs
 ```
 
-也可配合 `pm2` 守护进程常驻运行：
+> 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=3000 pm2 start server.mjs --name xinghai-fm`
+
+---
+
+## 四、绑定域名与开启 HTTPS（推荐）
+
+手机浏览器需要 **HTTPS** 环境才能弹出“安装到桌面（PWA）”独立应用体验，且部分电台/WebDAV 在 HTTPS 下表现更稳定：
+
+1. 将域名（如 `radio.example.com`）A 记录解析到您的服务器公网 IP。
+2. 参考仓库内的 `deploy/nginx.conf.example` 配置 Nginx 反向代理（或使用 Caddy / Cloudflare Tunnel 自动签发 SSL 证书）。
+3. **关键配置**：反向代理中必须对 `/api/stream` 和 `/api/webdav/stream` 关闭响应缓冲（`proxy_buffering off;`）并调大超时时间，避免收听过程中被代理主动断开。
+
+---
+
+## 五、后续更新与小版本升级
+
+### 1. 仅拉取 GitHub 最新代码并重建启动（Docker）
 
 ```bash
-NODE_ENV=production PORT=3000 pm2 start server.mjs --name xinghai-fm
+cd /opt/xinghai-fm
+git pull
+docker compose up -d --build
 ```
 
-## HTTPS 与反向代理注意事项
+### 2. 同步拉取最新代码 + 更新容器内 Node.js 小版本（推荐定期执行）
 
-1. **PWA 桌面安装要求**：手机浏览器仅在 **HTTPS** 域名下允许将网页“安装到主屏幕 / 桌面”，建议前端使用 Nginx、Caddy 或 Cloudflare Tunnel 提供 HTTPS。
-2. **关闭音频流缓冲**：使用 Nginx 时请参考 `deploy/nginx.conf.example`，为 `/api/stream` 和 `/api/webdav/stream` 设置 `proxy_buffering off;` 并调大 `proxy_read_timeout`，确保电台和个人曲库长连接收听不断流。
-3. **WebDAV 安全限制**：服务端内置防内网穿透校验，个人曲库仅支持连接公网域名或公网 IP 的 WebDAV 服务（若 NAS 搭建于家庭宽带，请绑定公网域名与 HTTPS 证书后再连接）。
+使用 `--pull` 参数重新构建，可在拉取项目代码的同时自动获取 `node:22-alpine` 的最新安全补丁与小版本：
+
+```bash
+cd /opt/xinghai-fm
+git pull
+docker compose build --pull
+docker compose up -d
+```
+
+（可选）清理更新后残留的旧镜像释放磁盘空间：
+
+```bash
+docker image prune -f
+```
+
+> 若需要跨大版本升级 Node.js（例如从 Node 22 升级到 Node 24），请先修改 `Dockerfile` 中的 `FROM node:22-alpine`，再执行上述 `docker compose build --pull && docker compose up -d`。
+
+### 3. 纯 Node.js + pm2 部署方式的更新命令
+
+```bash
+cd /opt/xinghai-fm
+git pull
+npm install
+npm run build
+npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
+pm2 restart xinghai-fm
+```
