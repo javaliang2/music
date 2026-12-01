@@ -189,7 +189,7 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
             const url = `${host}/json/stations/search?${qs}`;
             const res = await fetch(url, {
               signal: controller.signal,
-              headers: { 'User-Agent': 'SoundIsleFM/1.0' },
+              headers: { 'User-Agent': 'XinghaiFM/1.0' },
             });
             if (!res.ok) return [] as RadioBrowserRaw[];
             return (await res.json()) as RadioBrowserRaw[];
@@ -373,12 +373,18 @@ async function createServer() {
         signal: controller.signal,
         redirect: 'follow',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; SoundIsleFM/1.0)',
+          'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
           Accept: '*/*',
+          Connection: 'keep-alive',
         },
       });
 
       clearTimeout(connectTimer);
+
+      if (upstream.url && !isSafePublicUrl(upstream.url)) {
+        res.status(403).json({ error: 'Blocked unsafe stream redirect target' });
+        return;
+      }
 
       if (!upstream.ok || !upstream.body) {
         res.status(502).json({ error: `Upstream returned ${upstream.status}` });
@@ -386,8 +392,10 @@ async function createServer() {
       }
 
       const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      res.socket?.setKeepAlive(true, 15000);
       res.setHeader('Content-Type', contentType);
       res.setHeader('Cache-Control', 'no-cache, no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
       res.setHeader('Access-Control-Allow-Origin', '*');
 
       const nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
@@ -420,7 +428,7 @@ async function createServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SoundIsle FM server running on http://0.0.0.0:${PORT}`);
+    console.log(`Xinghai FM server running on http://0.0.0.0:${PORT}`);
   });
 }
 

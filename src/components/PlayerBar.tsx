@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  Compass,
   Disc3,
   HardDrive,
   Heart,
   ListMusic,
   Loader2,
+  Maximize2,
   Moon,
   Pause,
   Play,
@@ -19,6 +21,7 @@ import type { AudioSourceMode } from '../hooks/useRadioPlayer.ts';
 import type { PlaybackStatus, RadioStation } from '../types/radio.ts';
 import type { WebDavTrack } from '../types/webdav.ts';
 import { StationArtwork } from './StationArtwork.tsx';
+import type { NavSection } from './TopBar.tsx';
 
 interface PlayerBarProps {
   sourceMode: AudioSourceMode;
@@ -28,11 +31,16 @@ interface PlayerBarProps {
   trackDuration: number;
   status: PlaybackStatus;
   errorMessage: string | null;
+  isReconnecting?: boolean;
+  reconnectAttempt?: number;
+  reconnectSecondsLeft?: number;
   volume: number;
   isMuted: boolean;
   isFavorite: boolean;
   elapsedSeconds: number;
   sleepSecondsLeft: number | null;
+  activeNav: NavSection;
+  onSelectNav: (nav: NavSection) => void;
   onTogglePlayPause: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -43,6 +51,7 @@ interface PlayerBarProps {
   onSetSleepTimer: (minutes: number | null) => void;
   onOpenDetail: () => void;
   onOpenLibrary: () => void;
+  onOpenNowPlaying: () => void;
 }
 
 function formatDuration(sec: number): string {
@@ -60,11 +69,16 @@ export function PlayerBar({
   trackDuration,
   status,
   errorMessage,
+  isReconnecting = false,
+  reconnectAttempt = 0,
+  reconnectSecondsLeft = 0,
   volume,
   isMuted,
   isFavorite,
   elapsedSeconds,
   sleepSecondsLeft,
+  activeNav,
+  onSelectNav,
   onTogglePlayPause,
   onPrev,
   onNext,
@@ -75,41 +89,86 @@ export function PlayerBar({
   onSetSleepTimer,
   onOpenDetail,
   onOpenLibrary,
+  onOpenNowPlaying,
 }: PlayerBarProps) {
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
 
   const isWebDav = sourceMode === 'webdav' && track !== null;
-  if (!isWebDav && !station) return null;
+  const hasMedia = isWebDav || station !== null;
 
   const isPlaying = status === 'playing';
   const isConnecting = status === 'connecting';
   const isError = status === 'error';
 
-  const statusText = isWebDav
-    ? isPlaying
-      ? `${formatDuration(trackCurrentTime)} / ${trackDuration > 0 ? formatDuration(trackDuration) : '--:--'}`
-      : isConnecting
-        ? '正在缓冲音频…'
-        : isError
-          ? '播放出错'
-          : '个人曲库已暂停'
-    : isPlaying
-      ? `正在直播 · ${formatDuration(elapsedSeconds)}`
-      : isConnecting
-        ? '正在连接广播流…'
-        : isError
-          ? '信号暂时中断'
-          : '准备收听';
+  const statusText = isReconnecting
+    ? `重连中 (${reconnectAttempt}次 · ${reconnectSecondsLeft}s)`
+    : isWebDav
+      ? isPlaying
+        ? `${formatDuration(trackCurrentTime)} / ${trackDuration > 0 ? formatDuration(trackDuration) : '--:--'}`
+        : isConnecting
+          ? '正在缓冲音频…'
+          : isError
+            ? '播放出错'
+            : '个人曲库已暂停'
+      : isPlaying
+        ? `正在直播 · ${formatDuration(elapsedSeconds)}`
+        : isConnecting
+          ? '正在连接广播流…'
+          : isError
+            ? '信号暂时中断'
+            : '准备收听';
+
+  const mobileTabs: { id: NavSection; label: string; isActive: boolean; Icon: typeof Radio }[] = [
+    {
+      id: 'discover',
+      label: '电台',
+      isActive: activeNav === 'discover',
+      Icon: Radio,
+    },
+    {
+      id: 'regions',
+      label: '频道',
+      isActive: activeNav === 'regions' || activeNav === 'genres',
+      Icon: Compass,
+    },
+    {
+      id: 'favorites',
+      label: '收藏',
+      isActive: activeNav === 'favorites',
+      Icon: Heart,
+    },
+    {
+      id: 'library',
+      label: '曲库',
+      isActive: activeNav === 'library',
+      Icon: HardDrive,
+    },
+  ];
+
+  const webDavProgressPct =
+    isWebDav && trackDuration > 0
+      ? Math.min(100, Math.max(0, (trackCurrentTime / trackDuration) * 100))
+      : 0;
 
   return (
     <div
       role="region"
       aria-label="电台与曲库播放控制栏"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#111317]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-white/10 dark:bg-[#101217]/95"
     >
-      {/* Interactive seek progress bar for WebDAV tracks */}
+      {/* Mobile thin progress hairline for WebDAV tracks */}
       {isWebDav && trackDuration > 0 && (
-        <div className="mx-auto max-w-[1280px] px-4 pt-1 sm:px-6">
+        <div className="h-[2px] w-full bg-black/10 dark:bg-white/10 md:hidden">
+          <div
+            className="h-full bg-[#E13B2B] transition-[width] duration-300"
+            style={{ width: `${webDavProgressPct}%` }}
+          />
+        </div>
+      )}
+
+      {/* Desktop Interactive seek progress bar for WebDAV tracks */}
+      {isWebDav && trackDuration > 0 && (
+        <div className="mx-auto hidden max-w-[1280px] px-6 pt-1 md:block">
           <input
             type="range"
             min={0}
@@ -123,220 +182,255 @@ export function PlayerBar({
         </div>
       )}
 
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5">
-        {/* Left: Active Station or Track Identity */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-          {isWebDav ? (
+      {/* Compact Mini-Player Row (50px height on mobile, full horizontal bar on desktop) */}
+      {hasMedia && (
+        <div className="mx-auto flex h-[50px] max-w-[1280px] items-center justify-between gap-2 px-3 md:h-auto md:gap-4 md:px-6 md:py-2.5">
+          {/* Left: Tapping identity expands Full-Screen Player Sheet on mobile */}
+          <button
+            type="button"
+            onClick={onOpenNowPlaying}
+            aria-label="展开全屏播放器"
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#E13B2B] md:gap-3"
+          >
+            {isWebDav ? (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-[#EFECE6] text-[#E13B2B] dark:border-white/10 dark:bg-[#181B22] md:h-11 md:w-11">
+                <Disc3
+                  className={`h-4 w-4 md:h-5 md:w-5 ${isPlaying ? 'animate-spin' : ''}`}
+                  style={{ animationDuration: '6s' }}
+                />
+              </span>
+            ) : (
+              station && (
+                <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-black/10 dark:border-white/10 md:h-11 md:w-11">
+                  <StationArtwork station={station} compact className="h-full w-full" />
+                </span>
+              )
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB] md:text-sm">
+                {isWebDav ? track.title : station?.name}
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF] md:mt-0.5 md:text-xs">
+                <span className="font-mono-tuner shrink-0 text-[#374151] dark:text-[#D1D5DB]">
+                  {isWebDav ? track.extension : station?.frequency}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="hidden sm:inline shrink-0 truncate max-w-[120px]">
+                  {isWebDav ? track.artist : station?.city}
+                </span>
+                <span className="hidden sm:inline" aria-hidden="true">
+                  ·
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 truncate ${
+                    isError
+                      ? 'text-[#DC2626] dark:text-[#F87171]'
+                      : isReconnecting
+                        ? 'text-[#B45309] dark:text-[#FCD34D]'
+                        : isPlaying
+                          ? 'text-[#E13B2B]'
+                          : 'text-[#5A606D] dark:text-[#9CA3AF]'
+                  }`}
+                  title={errorMessage || statusText}
+                >
+                  {isConnecting ? (
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : isError ? (
+                    <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Radio className="hidden h-3 w-3 shrink-0 sm:inline" aria-hidden="true" />
+                  )}
+                  <span className="font-mono-tuner truncate">{statusText}</span>
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* Center / Thumb Transport Controls */}
+          <div className="flex items-center gap-0.5 sm:gap-3 shrink-0">
             <button
               type="button"
-              onClick={onOpenLibrary}
-              aria-label="返回个人音乐库"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#181B22] text-[#E13B2B] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+              onClick={onPrev}
+              aria-label={isWebDav ? '上一首歌曲' : '上一家电台'}
+              className="hidden sm:flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
             >
-              <Disc3
-                className={`h-5 w-5 ${isPlaying ? 'animate-spin' : ''}`}
-                style={{ animationDuration: '6s' }}
-              />
+              <SkipBack className="h-4 w-4" />
             </button>
-          ) : (
-            station && (
+
+            <button
+              type="button"
+              onClick={onTogglePlayPause}
+              aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-95 md:bg-[#E13B2B] md:hover:scale-105 md:hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E13B2B] md:h-auto md:w-auto md:bg-transparent">
+                {isConnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin md:h-5 md:w-5" />
+                ) : isPlaying ? (
+                  <Pause className="h-4 w-4 md:h-5 md:w-5" />
+                ) : (
+                  <Play className="h-4 w-4 translate-x-0.5 md:h-5 md:w-5" />
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={isWebDav ? '下一首歌曲' : '下一家电台'}
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+            >
+              <SkipForward className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Right: Favorite / Sleep Timer / Volume / Expand (desktop) */}
+          <div className="hidden md:flex flex-1 items-center justify-end gap-1.5">
+            {!isWebDav && station && (
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(station.id)}
+                aria-label={isFavorite ? '取消收藏' : '收藏当前电台'}
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              >
+                <Heart
+                  className={`h-4 w-4 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+                />
+              </button>
+            )}
+
+            {/* Sleep Timer */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSleepMenuOpen((prev) => !prev)}
+                aria-label="睡眠定时设置"
+                aria-expanded={sleepMenuOpen}
+                className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:hover:bg-white/10 ${
+                  sleepSecondsLeft !== null
+                    ? 'text-[#E13B2B]'
+                    : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                }`}
+              >
+                <Moon className="h-4 w-4" aria-hidden="true" />
+                {sleepSecondsLeft !== null && (
+                  <span className="font-mono-tuner">{formatDuration(sleepSecondsLeft)}</span>
+                )}
+              </button>
+
+              {sleepMenuOpen && (
+                <div className="absolute right-0 bottom-12 w-36 rounded-xl border border-black/10 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#181B20]">
+                  <div className="px-2.5 py-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                    睡眠定时关闭
+                  </div>
+                  {[15, 30, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => {
+                        onSetSleepTimer(mins);
+                        setSleepMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#18191C] hover:bg-black/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
+                    >
+                      <span>{mins} 分钟</span>
+                    </button>
+                  ))}
+                  {sleepSecondsLeft !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSetSleepTimer(null);
+                        setSleepMenuOpen(false);
+                      }}
+                      className="mt-1 flex w-full items-center rounded-lg border-t border-black/10 px-2.5 py-2 text-left text-xs text-[#DC2626] hover:bg-black/5 dark:border-white/10 dark:text-[#F87171] dark:hover:bg-white/10"
+                    >
+                      取消定时
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {isWebDav ? (
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                aria-label="返回个人曲库"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              >
+                <HardDrive className="h-4 w-4" />
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={onOpenDetail}
-                aria-label="查看当前电台节目单"
-                className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                aria-label="打开节目单"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
-                <StationArtwork station={station} compact className="h-full w-full" />
+                <ListMusic className="h-4 w-4" />
               </button>
-            )
-          )}
+            )}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenNowPlaying}
+              aria-label="打开播放器面板"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
+
+            <div className="ml-1 flex items-center gap-2">
               <button
                 type="button"
-                onClick={isWebDav ? onOpenLibrary : onOpenDetail}
-                className="truncate text-left text-sm font-semibold text-[#F5F2EB] hover:underline focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                onClick={onToggleMute}
+                aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
-                {isWebDav ? track.title : station?.name}
-              </button>
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#9CA3AF]">
-              <span className="font-mono-tuner shrink-0 text-[#D1D5DB]">
-                {isWebDav ? track.extension : station?.frequency}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="hidden sm:inline shrink-0 truncate max-w-[120px]">
-                {isWebDav ? track.artist : station?.city}
-              </span>
-              <span className="hidden sm:inline" aria-hidden="true">
-                ·
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 truncate ${
-                  isError ? 'text-[#F87171]' : isPlaying ? 'text-[#E13B2B]' : 'text-[#9CA3AF]'
-                }`}
-                title={errorMessage || statusText}
-              >
-                {isConnecting ? (
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
-                ) : isError ? (
-                  <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {isMuted || volume === 0 ? (
+                  <VolumeX className="h-4 w-4" />
                 ) : (
-                  <Radio className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <Volume2 className="h-4 w-4" />
                 )}
-                <span className="font-mono-tuner truncate">{statusText}</span>
-              </span>
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={isMuted ? 0 : volume}
+                onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                aria-label="调节播放音量"
+                className="studio-slider w-20"
+              />
             </div>
           </div>
         </div>
+      )}
 
-        {/* Center / Thumb Zone: Playback Controls (44px+ hitboxes on mobile) */}
-        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+      {/* Mobile Native 4-Tab Bottom Navigation Bar (52px height, <=15% total sticky height) */}
+      <nav
+        aria-label="底部主导航"
+        className="grid h-[52px] grid-cols-4 items-center border-t border-black/10 dark:border-white/8 md:hidden"
+      >
+        {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
+            key={id}
             type="button"
-            onClick={onOpenLibrary}
-            aria-label="打开个人曲库"
-            className="flex md:hidden h-11 w-11 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+            onClick={() => onSelectNav(id)}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
+              isActive
+                ? 'text-[#E13B2B]'
+                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+            }`}
           >
-            <HardDrive className="h-4 w-4" />
+            <Icon className="h-5 w-5" aria-hidden="true" />
+            <span className="text-[11px] font-medium tracking-tight">{label}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label={isWebDav ? '上一首歌曲' : '上一家电台'}
-            className="hidden sm:flex h-11 w-11 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-          >
-            <SkipBack className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlayPause}
-            aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E13B2B] text-[#F5F2EB] transition-transform duration-150 hover:scale-105 hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5F2EB]"
-          >
-            {isConnecting ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="h-5 w-5" />
-            ) : (
-              <Play className="h-5 w-5 translate-x-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={isWebDav ? '下一首歌曲' : '下一家电台'}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-          >
-            <SkipForward className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Right: Favorite / Sleep Timer / Volume / Detail (desktop) */}
-        <div className="hidden md:flex flex-1 items-center justify-end gap-2">
-          {!isWebDav && station && (
-            <button
-              type="button"
-              onClick={() => onToggleFavorite(station.id)}
-              aria-label={isFavorite ? '取消收藏' : '收藏当前电台'}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-            >
-              <Heart
-                className={`h-4 w-4 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
-              />
-            </button>
-          )}
-
-          {/* Sleep Timer */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setSleepMenuOpen((prev) => !prev)}
-              aria-label="睡眠定时设置"
-              aria-expanded={sleepMenuOpen}
-              className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                sleepSecondsLeft !== null ? 'text-[#E13B2B]' : 'text-[#9CA3AF] hover:text-[#F5F2EB]'
-              }`}
-            >
-              <Moon className="h-4 w-4" aria-hidden="true" />
-              {sleepSecondsLeft !== null && (
-                <span className="font-mono-tuner">{formatDuration(sleepSecondsLeft)}</span>
-              )}
-            </button>
-
-            {sleepMenuOpen && (
-              <div className="absolute right-0 bottom-12 w-36 rounded-xl border border-white/10 bg-[#181B20] p-1.5 shadow-xl">
-                <div className="px-2.5 py-1.5 text-[11px] text-[#9CA3AF]">睡眠定时关闭</div>
-                {[15, 30, 60].map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => {
-                      onSetSleepTimer(mins);
-                      setSleepMenuOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#F5F2EB] hover:bg-white/10"
-                  >
-                    <span>{mins} 分钟</span>
-                  </button>
-                ))}
-                {sleepSecondsLeft !== null && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSetSleepTimer(null);
-                      setSleepMenuOpen(false);
-                    }}
-                    className="mt-1 flex w-full items-center rounded-lg border-t border-white/10 px-2.5 py-2 text-left text-xs text-[#F87171] hover:bg-white/10"
-                  >
-                    取消定时
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {!isWebDav && (
-            <button
-              type="button"
-              onClick={onOpenDetail}
-              aria-label="打开节目单"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-            >
-              <ListMusic className="h-4 w-4" />
-            </button>
-          )}
-
-          <div className="ml-1 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleMute}
-              aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-            >
-              {isMuted || volume === 0 ? (
-                <VolumeX className="h-4 w-4" />
-              ) : (
-                <Volume2 className="h-4 w-4" />
-              )}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.02}
-              value={isMuted ? 0 : volume}
-              onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-              aria-label="调节播放音量"
-              className="studio-slider w-20"
-            />
-          </div>
-        </div>
-      </div>
+        ))}
+      </nav>
     </div>
   );
 }

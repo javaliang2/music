@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <rect width="512" height="512" rx="112" fill="#0B0C0E" />
-  <circle cx="256" cy="256" r="204" stroke="#F5F2EB" stroke-opacity="0.12" stroke-width="4" />
-  <circle cx="256" cy="256" r="158" stroke="#E13B2B" stroke-opacity="0.35" stroke-width="6" stroke-dasharray="16 14" />
-  <circle cx="256" cy="256" r="112" fill="#E13B2B" />
-  <!-- Stylized Chinese character 声 (Sound) in crisp geometric strokes -->
-  <path d="M196 196H316" stroke="#F5F2EB" stroke-width="16" stroke-linecap="round" />
-  <path d="M256 174V222" stroke="#F5F2EB" stroke-width="16" stroke-linecap="round" />
-  <path d="M214 222H298" stroke="#F5F2EB" stroke-width="14" stroke-linecap="round" />
-  <rect x="206" y="246" width="100" height="44" rx="6" stroke="#F5F2EB" stroke-width="14" />
-  <path d="M256 246V290" stroke="#F5F2EB" stroke-width="12" />
-  <path d="M206 290C206 318 196 336 184 348" stroke="#F5F2EB" stroke-width="14" stroke-linecap="round" />
+  <circle cx="256" cy="256" r="190" stroke="#F5F2EB" stroke-opacity="0.9" stroke-width="10" />
+  <circle cx="256" cy="256" r="154" stroke="#F5F2EB" stroke-opacity="0.72" stroke-width="10" />
+  <circle cx="256" cy="256" r="118" stroke="#F5F2EB" stroke-opacity="0.52" stroke-width="8" />
+  <circle cx="256" cy="256" r="84" stroke="#F5F2EB" stroke-opacity="0.35" stroke-width="5" />
+  <!-- Four-point starlight compass needle -->
+  <path d="M256 96L272 240L416 256L272 272L256 416L240 272L96 256L240 240Z" fill="#F5F2EB" />
+  <!-- Vermilion broadcast core -->
+  <circle cx="256" cy="256" r="46" fill="#E13B2B" />
+  <circle cx="256" cy="256" r="18" fill="#F5F2EB" fill-opacity="0.22" />
 </svg>

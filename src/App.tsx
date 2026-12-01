@@ -2,20 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarClock,
+  ChevronRight,
   HardDrive,
   Heart,
   Loader2,
+  Maximize2,
+  Moon,
   Pause,
   Play,
   Radio,
   RotateCcw,
   Search,
   Shuffle,
+  Sun,
   X,
 } from 'lucide-react';
 import { CURATED_STATIONS } from './data/stationSeeds.ts';
 import { HERO_STUDIO_IMAGE, STATION_ARTWORK_MAP } from './data/stationArtwork.ts';
 import { FmDialScale } from './components/FmDialScale.tsx';
+import { NowPlayingSheet } from './components/NowPlayingSheet.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PersonalLibrarySection } from './components/PersonalLibrarySection.tsx';
 import { PlayerBar } from './components/PlayerBar.tsx';
@@ -25,6 +30,7 @@ import { StationArtwork } from './components/StationArtwork.tsx';
 import { StationDetailDrawer } from './components/StationDetailDrawer.tsx';
 import { type NavSection, TopBar } from './components/TopBar.tsx';
 import { useRadioPlayer } from './hooks/useRadioPlayer.ts';
+import { useTheme } from './hooks/useTheme.ts';
 import type { GenreCategory, RadioStation, RegionCode } from './types/radio.ts';
 import type { WebDavConnectionInfo, WebDavEntry, WebDavTrack } from './types/webdav.ts';
 
@@ -37,6 +43,7 @@ const REGION_FILTERS: { id: RegionCode; label: string }[] = [
   { id: 'southeast_asia', label: '新马华语' },
   { id: 'americas_oceania', label: '北美澳新' },
   { id: 'global_net', label: '全球网络' },
+  { id: 'news', label: '新闻时事' },
 ];
 
 const GENRE_FILTERS: { id: GenreCategory; label: string }[] = [
@@ -47,16 +54,31 @@ const GENRE_FILTERS: { id: GenreCategory; label: string }[] = [
   { id: 'indie', label: '民谣独立' },
   { id: 'jazz', label: '都市爵士' },
   { id: 'guofeng', label: '国风民乐' },
+  { id: 'news', label: '新闻资讯' },
+];
+
+const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc: string }[] = [
+  { id: 'mainland', label: '中国大陆', desc: '京沪穗深与国风民乐' },
+  { id: 'hongkong', label: '香港', desc: '港台 RTHK 与粤语经典' },
+  { id: 'taiwan', label: '台湾', desc: '台北独立民谣与流行网' },
+  { id: 'news', label: '新闻时事', desc: '央广 · 港台 · 第一财经直播' },
+  { id: 'southeast_asia', label: '新马华语', desc: '988 · MY · YES 933' },
+  { id: 'americas_oceania', label: '北美澳新', desc: '温哥华 · 多伦多 · 悉尼' },
+  { id: 'global_net', label: '全球网络', desc: '320K 高清华语与粤语流' },
+  { id: 'macau', label: '澳门', desc: '珠澳双城与怀旧金曲' },
 ];
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [stations, setStations] = useState<RadioStation[]>(CURATED_STATIONS);
   const [isLoadingStations, setIsLoadingStations] = useState(true);
   const [activeNav, setActiveNav] = useState<NavSection>('discover');
   const [regionFilter, setRegionFilter] = useState<RegionCode>('all');
   const [genreFilter, setGenreFilter] = useState<GenreCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAllMobileList, setShowAllMobileList] = useState(false);
   const [detailStation, setDetailStation] = useState<RadioStation | null>(null);
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   // WebDAV in-memory session state (never stored in localStorage)
@@ -69,6 +91,8 @@ export default function App() {
   const directoryRef = useRef<HTMLElement | null>(null);
   const regionSectionRef = useRef<HTMLDivElement | null>(null);
   const genreSectionRef = useRef<HTMLDivElement | null>(null);
+  const mobileResultsRef = useRef<HTMLDivElement | null>(null);
+  const mobileDiscoverDirectoryRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -184,31 +208,82 @@ export default function App() {
 
   const handleSelectNav = (section: NavSection) => {
     setActiveNav(section);
-    if (section === 'library') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (section === 'discover') {
+    if (section === 'library' || section === 'discover') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (section === 'regions') {
-      setTimeout(() => {
-        regionSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
+      if (window.innerWidth < 768) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setTimeout(() => {
+          directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
+      }
       return;
     }
     if (section === 'genres') {
-      setTimeout(() => {
-        genreSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
+      if (window.innerWidth < 768) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setTimeout(() => {
+          genreSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
+      }
       return;
     }
     if (section === 'favorites') {
-      setTimeout(() => {
-        directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
+      if (window.innerWidth < 768) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setTimeout(() => {
+          directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
+      }
     }
+  };
+
+  const applyRegionSelection = (regionId: RegionCode) => {
+    setRegionFilter(regionId);
+    if (regionId === 'news' && genreFilter !== 'all' && genreFilter !== 'news') {
+      setGenreFilter('all');
+    } else if (regionId !== 'all' && regionId !== 'news' && genreFilter === 'news') {
+      setGenreFilter('all');
+    }
+  };
+
+  const applyGenreSelection = (genreId: GenreCategory) => {
+    setGenreFilter(genreId);
+    if (genreId === 'news' && regionFilter !== 'all' && regionFilter !== 'news') {
+      setRegionFilter('all');
+    } else if (genreId !== 'all' && genreId !== 'news' && regionFilter === 'news') {
+      setRegionFilter('all');
+    }
+  };
+
+  const handleMobileRegionCardSelect = (regionId: Exclude<RegionCode, 'all'>) => {
+    const next = regionFilter === regionId ? 'all' : regionId;
+    applyRegionSelection(next);
+    setTimeout(() => {
+      mobileResultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
+
+  const handleMobileDiscoverRegionSelect = (regionId: RegionCode) => {
+    applyRegionSelection(regionId);
+    setTimeout(() => {
+      mobileDiscoverDirectoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
+
+  const handleDesktopRegionSelect = (regionId: RegionCode) => {
+    applyRegionSelection(regionId);
+    if (activeNav === 'favorites' && regionId !== 'all') {
+      setActiveNav('regions');
+    }
+    setTimeout(() => {
+      directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   const filteredStations = useMemo(() => {
@@ -265,12 +340,16 @@ export default function App() {
       southeast_asia: 0,
       americas_oceania: 0,
       global_net: 0,
+      news: 0,
     };
     for (const s of stations) {
       map[s.region] = (map[s.region] || 0) + 1;
     }
     return map;
   }, [stations]);
+
+  const activeRegionLabel =
+    REGION_FILTERS.find((r) => r.id === regionFilter)?.label || '全部地区';
 
   const resetFilters = () => {
     setActiveNav('discover');
@@ -279,8 +358,103 @@ export default function App() {
     setSearchQuery('');
   };
 
+  const hasActiveFilter =
+    regionFilter !== 'all' || genreFilter !== 'all' || searchQuery.trim().length > 0;
+  const mobileVisibleStations =
+    showAllMobileList || hasActiveFilter || activeNav === 'favorites'
+      ? filteredStations
+      : filteredStations.slice(0, 20);
+
+  const renderMobileStationRow = (station: RadioStation) => {
+    const isCurrent = player.sourceMode === 'radio' && activeStation?.id === station.id;
+    const isLive = isCurrent && player.status === 'playing';
+    const isBuffering = isCurrent && player.status === 'connecting';
+    const isFav = player.favorites.includes(station.id);
+
+    return (
+      <div
+        key={station.id}
+        className={`flex min-h-[64px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
+          isCurrent
+            ? 'bg-[#EFECE6]/75 dark:bg-[#181B22]'
+            : 'active:bg-black/[0.04] dark:active:bg-white/[0.04]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => player.playStation(station)}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          <span
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${
+              isCurrent
+                ? 'border-[#E13B2B]'
+                : 'border-black/10 dark:border-white/10'
+            }`}
+          >
+            <StationArtwork station={station} compact className="h-full w-full" />
+            <span
+              className={`absolute inset-0 flex items-center justify-center ${
+                isCurrent ? 'bg-black/55 text-[#E13B2B]' : 'bg-black/30 text-[#F5F2EB]'
+              }`}
+            >
+              {isBuffering ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isLive ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4 translate-x-0.5" />
+              )}
+            </span>
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <div
+              className={`truncate text-sm font-semibold ${
+                isCurrent ? 'text-[#E13B2B]' : 'text-[#18191C] dark:text-[#F5F2EB]'
+              }`}
+            >
+              {station.name}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+              <span className="font-mono-tuner shrink-0 text-[#374151] dark:text-[#D1D5DB]">
+                {station.frequency}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{station.city}</span>
+              <span aria-hidden="true">·</span>
+              <span className="shrink-0">{station.genreLabel}</span>
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setDetailStation(station)}
+            aria-label={`查看 ${station.name} 节目单`}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+          >
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => player.toggleFavorite(station.id)}
+            aria-label={isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+          >
+            <Heart
+              className={`h-4 w-4 ${isFav ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+            />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-[#0B0C0E] pb-28 text-[#F5F2EB]">
+    <div className="min-h-screen bg-[#F7F6F3] pb-32 text-[#18191C] dark:bg-[#0B0C0E] dark:text-[#F5F2EB] md:pb-28">
       <TopBar
         activeNav={activeNav}
         onSelectNav={handleSelectNav}
@@ -292,346 +466,925 @@ export default function App() {
       <OfflineIndicator />
 
       <main className="mx-auto max-w-[1280px] px-4 sm:px-6">
-        {/* In-flow Mobile Navigation Switcher (does not count toward fixed sticky height) */}
-        <nav
-          aria-label="移动端频道切换"
-          className="flex md:hidden items-center gap-1.5 overflow-x-auto border-b border-white/10 py-2.5 text-xs font-medium"
-        >
-          {(
-            [
-              { id: 'discover', label: '发现电台' },
-              { id: 'regions', label: '地区频段' },
-              { id: 'genres', label: '音乐流派' },
-              { id: 'favorites', label: '我的收藏' },
-              { id: 'library', label: '个人曲库' },
-            ] as const
-          ).map((item) => {
-            const active = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectNav(item.id)}
-                className={`min-h-11 rounded-lg px-3.5 py-2 whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[#E13B2B] text-[#F5F2EB]'
-                    : 'bg-[#14161A] text-[#9CA3AF] hover:text-[#F5F2EB]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Mobile Workspace Quick Strip (non-sticky, 0px sticky budget) */}
+        <div className="flex items-center justify-between gap-3 pt-3 md:hidden">
+          <span className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+            {activeNav === 'library'
+              ? 'WebDAV 私人云盘曲库'
+              : `全球华语广播与时事 · ${stations.length} 套频率`}
+          </span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+          >
+            {isDark ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                <span>日间模式</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                <span>夜间模式</span>
+              </>
+            )}
+          </button>
+        </div>
+
         {activeNav === 'library' ? (
-          <PersonalLibrarySection
-            session={webdavSession}
-            currentPath={webdavPath}
-            entries={webdavEntries}
-            isLoading={webdavLoading}
-            error={webdavError}
-            activeTrack={player.currentTrack}
-            playbackStatus={player.status}
-            isWebDavPlaying={player.sourceMode === 'webdav'}
-            onConnect={handleConnectWebDav}
-            onNavigateFolder={handleNavigateWebDav}
-            onRefresh={handleRefreshWebDav}
-            onDisconnect={handleDisconnectWebDav}
-            onPlayTrack={handlePlayWebDavTrack}
-          />
+          <>
+            <div className="hidden items-center justify-end pt-6 md:flex">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+                className="flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+              >
+                {isDark ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                    <span>日间模式</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                    <span>夜间模式</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <PersonalLibrarySection
+              session={webdavSession}
+              currentPath={webdavPath}
+              entries={webdavEntries}
+              isLoading={webdavLoading}
+              error={webdavError}
+              activeTrack={player.currentTrack}
+              playbackStatus={player.status}
+              isWebDavPlaying={player.sourceMode === 'webdav'}
+              onConnect={handleConnectWebDav}
+              onNavigateFolder={handleNavigateWebDav}
+              onRefresh={handleRefreshWebDav}
+              onDisconnect={handleDisconnectWebDav}
+              onPlayTrack={handlePlayWebDavTrack}
+            />
+          </>
         ) : (
           <>
-            {/* Hero Split Broadcast Stage */}
-            <section className="pt-8 pb-10 md:pt-12 md:pb-12">
-              <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
-                {/* Left Column: Current Tuned Station & Analog FM Dial */}
-                <div className="flex flex-col justify-between lg:col-span-6">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
-                      <span className="font-mono-tuner text-[#E13B2B]">
-                        {activeStation?.frequency || 'FM 97.4'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{activeStation?.regionLabel || '中国大陆'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{activeStation?.city || '北京'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{activeStation?.genreLabel || '华语流行'}</span>
-                    </div>
-
-                    <h1 className="font-serif-editorial mt-3 max-w-2xl text-3xl font-bold tracking-tight text-[#F5F2EB] text-balance sm:text-4xl lg:text-[42px] lg:leading-[1.18]">
-                      {activeStation?.name || '声屿调频 · 华语音乐电台'}
-                    </h1>
-
-                    <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#9CA3AF]">
-                      {activeStation?.description ||
-                        '汇集中国大陆、港澳台、新马、北美、澳新及全球高清华语音乐广播频率，随手调谐跨时区的城市夜间声景与经典华语现场。'}
-                    </p>
-
-                    {/* Primary & Secondary Actions */}
-                    <div className="mt-6 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => activeStation && player.playStation(activeStation)}
-                        className="flex h-11 items-center gap-2.5 rounded-lg bg-[#E13B2B] px-6 text-sm font-semibold text-[#F5F2EB] whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5F2EB]"
-                      >
-                        {isHeroConnecting ? (
-                          <>
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                            <span>正在连接…</span>
-                          </>
-                        ) : isHeroPlaying ? (
-                          <>
-                            <Pause className="h-4 w-4" aria-hidden="true" />
-                            <span>暂停播放</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="h-4 w-4" aria-hidden="true" />
-                            <span>立即收听直播</span>
-                          </>
-                        )}
-                      </button>
-
-                      {activeStation && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => player.toggleFavorite(activeStation.id)}
-                            className="flex h-11 items-center gap-2 rounded-lg border border-white/15 bg-[#14161A] px-4 text-sm font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 transition-colors hover:bg-[#1C1F24] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-                          >
-                            <Heart
-                              className={`h-4 w-4 ${
-                                player.favorites.includes(activeStation.id)
-                                  ? 'fill-[#E13B2B] text-[#E13B2B]'
-                                  : 'text-[#9CA3AF]'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <span>
-                              {player.favorites.includes(activeStation.id) ? '已收藏' : '收藏电台'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setDetailStation(activeStation)}
-                            className="flex h-11 items-center gap-2 rounded-lg border border-white/10 px-4 text-sm font-medium text-[#D1D5DB] whitespace-nowrap shrink-0 transition-colors hover:border-white/20 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-                          >
-                            <CalendarClock className="h-4 w-4 text-[#9CA3AF]" aria-hidden="true" />
-                            <span>节目单</span>
-                          </button>
-                        </>
-                      )}
-
-                      <div className="hidden md:block">
-                        <PWAInstallButton />
-                      </div>
-                    </div>
-
-                    {/* Real Error Feedback Banner */}
-                    {player.sourceMode === 'radio' &&
-                      player.status === 'error' &&
-                      player.errorMessage && (
-                        <div
-                          role="status"
-                          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]"
+            {/* ============================================================== */}
+            {/* MOBILE NATIVE APP VIEWS (< md)                                 */}
+            {/* ============================================================== */}
+            <div className="space-y-6 pt-3 pb-4 md:hidden">
+              {activeNav === 'discover' && (
+                <>
+                  {/* Mobile Active Tuner Card */}
+                  {activeStation && (
+                    <section
+                      aria-label="当前调频电台"
+                      className="rounded-3xl border border-black/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#13151B] dark:shadow-lg"
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setNowPlayingOpen(true)}
+                          aria-label="展开全屏播放器"
+                          className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-black/10 dark:border-white/15"
                         >
-                          <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 shrink-0 text-[#F87171]" aria-hidden="true" />
-                            <span>{player.errorMessage}</span>
+                          <StationArtwork station={activeStation} className="h-full w-full" />
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                            <span className="font-mono-tuner font-semibold text-[#E13B2B]">
+                              {activeStation.frequency}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">{activeStation.city}</span>
                           </div>
                           <button
                             type="button"
-                            onClick={player.playNext}
-                            className="shrink-0 font-medium text-[#F5F2EB] underline underline-offset-2 hover:text-white"
+                            onClick={() => setNowPlayingOpen(true)}
+                            className="font-serif-editorial mt-1 block w-full truncate text-left text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]"
                           >
-                            切换下一台
+                            {activeStation.name}
                           </button>
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <span className="truncate text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                              {activeStation.currentProgram}
+                            </span>
+                            <SpectrumVisualizer
+                              status={player.sourceMode === 'radio' ? player.status : 'idle'}
+                              bars={8}
+                            />
+                          </div>
                         </div>
-                      )}
-                  </div>
-
-                  {/* Spectrum + Interactive FM Tuner Dial */}
-                  <div className="mt-8 space-y-5">
-                    <div className="flex items-center justify-between">
-                      <div className="text-xs text-[#9CA3AF]">
-                        当前栏目 ·{' '}
-                        <span className="text-[#F5F2EB]">
-                          {activeStation?.currentProgram || '全天候华语音乐精选'}
-                        </span>
                       </div>
-                      <SpectrumVisualizer
-                        status={player.sourceMode === 'radio' ? player.status : 'idle'}
-                        bars={14}
-                      />
+
+                      {/* Reconnect or Error Banner */}
+                      {player.sourceMode === 'radio' &&
+                        player.isReconnecting &&
+                        player.errorMessage && (
+                          <div
+                            role="status"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E] dark:bg-[#D97706]/10 dark:text-[#FCD34D]"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              <span className="truncate">
+                                {player.errorMessage} ({player.reconnectSecondsLeft}s)
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={player.playNext}
+                              className="shrink-0 font-medium underline"
+                            >
+                              换台
+                            </button>
+                          </div>
+                        )}
+
+                      {player.sourceMode === 'radio' &&
+                        !player.isReconnecting &&
+                        player.status === 'error' &&
+                        player.errorMessage && (
+                          <div
+                            role="status"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+                          >
+                            <span className="truncate">{player.errorMessage}</span>
+                            <button
+                              type="button"
+                              onClick={() => player.playStation(activeStation)}
+                              className="shrink-0 font-medium underline"
+                            >
+                              重试
+                            </button>
+                          </div>
+                        )}
+
+                      {/* Compact Thumb Action Row */}
+                      <div className="mt-3.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => player.playStation(activeStation)}
+                          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-sm font-semibold text-white active:scale-[0.98] dark:text-[#F5F2EB]"
+                        >
+                          {isHeroConnecting ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>连接中…</span>
+                            </>
+                          ) : isHeroPlaying ? (
+                            <>
+                              <Pause className="h-4 w-4" />
+                              <span>暂停收听</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="h-4 w-4" />
+                              <span>立即收听</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setNowPlayingOpen(true)}
+                          aria-label="打开全屏调频面板"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#18191C] dark:border-white/15 dark:bg-[#191C23] dark:text-[#F5F2EB]"
+                        >
+                          <Maximize2 className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => player.toggleFavorite(activeStation.id)}
+                          aria-label={
+                            player.favorites.includes(activeStation.id) ? '取消收藏' : '收藏'
+                          }
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                        >
+                          <Heart
+                            className={`h-4 w-4 ${
+                              player.favorites.includes(activeStation.id)
+                                ? 'fill-[#E13B2B] text-[#E13B2B]'
+                                : ''
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDetailStation(activeStation)}
+                          aria-label="查看节目单"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                        >
+                          <CalendarClock className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="mt-3.5">
+                        <FmDialScale
+                          stations={stations}
+                          activeStation={activeStation}
+                          onSelectStation={player.playStation}
+                        />
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Mobile Horizontal Swipe Carousel: Featured Cities */}
+                  <section aria-label="城市频率精选">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <h2 className="font-serif-editorial text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                        城市频率精选
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectNav('regions')}
+                        className="flex items-center gap-0.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]"
+                      >
+                        <span>全部 {stations.length} 台</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
                     </div>
 
-                    <FmDialScale
-                      stations={stations}
-                      activeStation={activeStation}
-                      onSelectStation={player.playStation}
-                    />
-                  </div>
-                </div>
+                    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
+                      {featuredStations.map((station) => {
+                        const isCurrent =
+                          player.sourceMode === 'radio' && activeStation?.id === station.id;
+                        const isLive = isCurrent && player.status === 'playing';
+                        return (
+                          <button
+                            key={station.id}
+                            type="button"
+                            onClick={() => player.playStation(station)}
+                            className={`w-[64vw] max-w-[230px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-colors ${
+                              isCurrent
+                                ? 'border-[#E13B2B]/70 bg-white shadow-sm dark:bg-[#181B22]'
+                                : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                            }`}
+                          >
+                            <div className="relative aspect-[4/3] w-full overflow-hidden">
+                              <StationArtwork station={station} className="h-full w-full" />
+                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-[#F5F2EB] backdrop-blur-sm">
+                                {isLive ? (
+                                  <Pause className="h-4 w-4" />
+                                ) : (
+                                  <Play className="h-4 w-4 translate-x-0.5" />
+                                )}
+                              </span>
+                            </div>
+                            <div className="p-3">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                                <span className="font-mono-tuner text-[#E13B2B]">
+                                  {station.frequency}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">{station.city}</span>
+                              </div>
+                              <div className="font-serif-editorial mt-1 truncate text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                                {station.name.split('·')[0].trim()}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
 
-                {/* Right Column: Editorial Photography Frame */}
-                <div className="lg:col-span-6">
-                  <div className="relative h-72 overflow-hidden rounded-2xl border border-white/10 bg-[#14161A] sm:h-96 lg:h-full lg:min-h-[430px]">
-                    {!heroImgFailed ? (
-                      <img
-                        src={heroImageUrl}
-                        alt={
-                          activeStation
-                            ? `${activeStation.city}广播印象 — ${activeStation.name}`
-                            : '中华区深夜音乐广播演播室'
-                        }
-                        referrerPolicy="no-referrer"
-                        onError={() => setHeroImgFailed(true)}
-                        className="h-full w-full object-cover"
-                      />
+                  {/* Mobile Recent Stations Horizontal Strip */}
+                  {recentStations.length > 0 && (
+                    <section aria-label="最近收听">
+                      <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                        最近收听
+                      </h2>
+                      <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
+                        {recentStations.map((s) => {
+                          const isCurrent =
+                            player.sourceMode === 'radio' && activeStation?.id === s.id;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => player.playStation(s)}
+                              className={`flex w-44 shrink-0 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left ${
+                                isCurrent
+                                  ? 'border-[#E13B2B]/60 bg-white shadow-xs dark:bg-[#181B22]'
+                                  : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                              }`}
+                            >
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EFECE6] text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]">
+                                <Play className="h-3.5 w-3.5 translate-x-0.5" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                                  {s.name.split('·')[0].trim()}
+                                </div>
+                                <div className="font-mono-tuner mt-0.5 truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                                  {s.frequency} · {s.city}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Mobile Quick Region Strip + Station Tap List */}
+                  <section
+                    ref={mobileDiscoverDirectoryRef}
+                    className="scroll-mt-3"
+                    aria-label="全球华语电台"
+                  >
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="font-serif-editorial text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                        全球华语电台 · {activeRegionLabel}
+                      </h2>
+                      <span className="font-mono-tuner text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                        {filteredStations.length} 套频率
+                      </span>
+                    </div>
+
+                    <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
+                      {REGION_FILTERS.map((region) => {
+                        const active = regionFilter === region.id;
+                        return (
+                          <button
+                            key={region.id}
+                            type="button"
+                            onClick={() => handleMobileDiscoverRegionSelect(region.id)}
+                            className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                              active
+                                ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
+                                : 'border border-black/10 bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                            }`}
+                          >
+                            {region.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                      {mobileVisibleStations.map(renderMobileStationRow)}
+                    </div>
+
+                    {!showAllMobileList && !hasActiveFilter && filteredStations.length > 20 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMobileList(true)}
+                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
+                      >
+                        展开全部 {filteredStations.length} 个全球电台
+                      </button>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {/* Mobile Tab 2: 频道探索 (Regions + Genres + Search) */}
+              {(activeNav === 'regions' || activeNav === 'genres') && (
+                <>
+                  <div>
+                    <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                      频道探索
+                    </h1>
+                    <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      点选地区卡片或流派标签，立即定位对应实时广播
+                    </p>
+                  </div>
+
+                  {/* 3-Column Compact Region Cards Grid */}
+                  <div>
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <span className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                        按地区与资讯分类收听
+                      </span>
+                      {regionFilter !== 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => setRegionFilter('all')}
+                          className="text-xs font-medium text-[#E13B2B]"
+                        >
+                          查看全部地区
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {MOBILE_REGION_CARDS.map((card) => {
+                        const active = regionFilter === card.id;
+                        return (
+                          <button
+                            key={card.id}
+                            type="button"
+                            onClick={() => handleMobileRegionCardSelect(card.id)}
+                            className={`min-h-[54px] rounded-xl border p-2.5 text-left transition-colors ${
+                              active
+                                ? 'border-[#E13B2B] bg-[#FEF2F2] dark:bg-[#1E1415]'
+                                : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#13151A]'
+                            }`}
+                          >
+                            <div className="flex items-baseline justify-between gap-1">
+                              <span className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                                {card.label}
+                              </span>
+                              <span className="font-mono-tuner shrink-0 text-[11px] text-[#E13B2B]">
+                                {regionCounts[card.id] ?? 0}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10px] text-[#5A606D] dark:text-[#9CA3AF]">
+                              {card.desc}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Horizontal Genre Scroller */}
+                  <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+                    {GENRE_FILTERS.map((genre) => {
+                      const active = genreFilter === genre.id;
+                      return (
+                        <button
+                          key={genre.id}
+                          type="button"
+                          onClick={() => applyGenreSelection(genre.id)}
+                          className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                            active
+                              ? 'bg-[#18191C] text-white dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
+                              : 'border border-black/10 bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                          }`}
+                        >
+                          {genre.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Filtered Results (scroll anchor when tapping any region card) */}
+                  <div ref={mobileResultsRef} className="scroll-mt-4">
+                    <div className="mb-2 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      <span>
+                        筛选结果 · {activeRegionLabel} · {filteredStations.length} 套
+                      </span>
+                      {hasActiveFilter && (
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="font-medium text-[#E13B2B]"
+                        >
+                          重置条件
+                        </button>
+                      )}
+                    </div>
+
+                    {filteredStations.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center rounded-2xl border border-black/10 bg-white px-6 py-12 text-center dark:border-white/10 dark:bg-[#111317]">
+                        <Radio className="h-7 w-7 text-[#717784] dark:text-[#6B7280]" />
+                        <p className="mt-2.5 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                          没有找到符合条件的电台
+                        </p>
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="mt-4 flex h-10 items-center gap-1.5 rounded-xl bg-[#EFECE6] px-4 text-xs text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>查看全部频道</span>
+                        </button>
+                      </div>
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1B1D23] to-[#0D0F12]">
-                        <Radio className="h-12 w-12 text-[#E13B2B]/70" aria-hidden="true" />
+                      <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                        {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
 
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
-                    />
-
-                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-[#D1D5DB]">
-                          <span className="font-mono-tuner">{activeStation?.frequency}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{activeStation?.language}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tuner">
-                            {activeStation?.codec} {activeStation?.bitrate} kbps
-                          </span>
-                        </div>
-                        <p className="font-serif-editorial mt-1.5 text-lg font-semibold text-[#F5F2EB]">
-                          {activeStation?.subtitle}
-                        </p>
-                      </div>
-
+                    {!showAllMobileList && !hasActiveFilter && filteredStations.length > 20 && (
                       <button
                         type="button"
-                        onClick={player.playRandom}
-                        aria-label="随机切换中华区电台"
-                        className="flex h-10 items-center gap-1.5 rounded-lg border border-white/20 bg-black/55 px-3.5 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                        onClick={() => setShowAllMobileList(true)}
+                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
                       >
-                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>换个城市听</span>
+                        显示全部 {filteredStations.length} 个结果
                       </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Mobile Tab 3: 我的收藏 */}
+              {activeNav === 'favorites' && (
+                <>
+                  <div>
+                    <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                      我的收藏电台
+                    </h1>
+                    <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      已收藏 {filteredStations.length} 套频率 · 保存在本地设备
+                    </p>
+                  </div>
+
+                  {filteredStations.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-black/10 bg-white px-6 py-14 text-center dark:border-white/10 dark:bg-[#111317]">
+                      <Heart className="h-8 w-8 text-[#717784] dark:text-[#6B7280]" />
+                      <h2 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                        尚未收藏任何电台
+                      </h2>
+                      <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                        轻点电台右侧心形按钮，即可一键加入常用收听清单
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectNav('regions')}
+                        className="mt-5 flex h-11 items-center gap-2 rounded-xl bg-[#E13B2B] px-5 text-xs font-semibold text-white dark:text-[#F5F2EB]"
+                      >
+                        <span>去发现全球华语电台</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                      {filteredStations.map(renderMobileStationRow)}
+                    </div>
+                  )}
+
+                  {recentStations.length > 0 && (
+                    <section aria-label="最近收听">
+                      <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                        最近收听记录
+                      </h2>
+                      <div className="overflow-hidden rounded-2xl border border-black/10 bg-white divide-y divide-black/8 dark:border-white/10 dark:bg-[#111317] dark:divide-white/8">
+                        {recentStations.map(renderMobileStationRow)}
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* ============================================================== */}
+            {/* DESKTOP BROADCAST STUDIO LAYOUT (>= md)                        */}
+            {/* ============================================================== */}
+            <div className="hidden md:block">
+              {/* Hero Split Broadcast Stage */}
+              <section className="pt-10 pb-12">
+                <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
+                  {/* Left Column: Current Tuned Station & Analog FM Dial */}
+                  <div className="flex flex-col justify-between lg:col-span-6">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                        <span className="font-mono-tuner font-semibold text-[#E13B2B]">
+                          {activeStation?.frequency || 'FM 97.4'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeStation?.regionLabel || '中国大陆'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeStation?.city || '北京'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeStation?.genreLabel || '华语流行'}</span>
+                      </div>
+
+                      <h1 className="font-serif-editorial mt-3 max-w-2xl text-3xl font-bold tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB] sm:text-4xl lg:text-[42px] lg:leading-[1.18]">
+                        {activeStation?.name || '星海调频 · 全球华语音乐电台'}
+                      </h1>
+
+                      <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
+                        {activeStation?.description ||
+                          '汇集中国大陆、港澳台、新马、北美、澳新及全球高清华语音乐广播与实时新闻频率，随手调谐跨时区的城市声景。'}
+                      </p>
+
+                      {/* Primary & Secondary Actions */}
+                      <div className="mt-6 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => activeStation && player.playStation(activeStation)}
+                          className="flex h-11 items-center gap-2.5 rounded-lg bg-[#E13B2B] px-6 text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+                        >
+                          {isHeroConnecting ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              <span>正在连接…</span>
+                            </>
+                          ) : isHeroPlaying ? (
+                            <>
+                              <Pause className="h-4 w-4" aria-hidden="true" />
+                              <span>暂停播放</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="h-4 w-4" aria-hidden="true" />
+                              <span>立即收听直播</span>
+                            </>
+                          )}
+                        </button>
+
+                        {activeStation && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => player.toggleFavorite(activeStation.id)}
+                              className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                            >
+                              <Heart
+                                className={`h-4 w-4 ${
+                                  player.favorites.includes(activeStation.id)
+                                    ? 'fill-[#E13B2B] text-[#E13B2B]'
+                                    : 'text-[#5A606D] dark:text-[#9CA3AF]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {player.favorites.includes(activeStation.id)
+                                  ? '已收藏'
+                                  : '收藏电台'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setDetailStation(activeStation)}
+                              className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#374151] whitespace-nowrap shrink-0 transition-colors hover:border-black/25 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/10 dark:bg-transparent dark:text-[#D1D5DB] dark:hover:border-white/20 dark:hover:text-[#F5F2EB]"
+                            >
+                              <CalendarClock
+                                className="h-4 w-4 text-[#5A606D] dark:text-[#9CA3AF]"
+                                aria-hidden="true"
+                              />
+                              <span>节目单</span>
+                            </button>
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={toggleTheme}
+                          aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+                          className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                        >
+                          {isDark ? (
+                            <>
+                              <Sun className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+                              <span>日间模式</span>
+                            </>
+                          ) : (
+                            <>
+                              <Moon className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+                              <span>夜间模式</span>
+                            </>
+                          )}
+                        </button>
+
+                        <PWAInstallButton />
+                      </div>
+
+                      {/* Real Reconnect / Error Feedback Banner */}
+                      {player.sourceMode === 'radio' &&
+                        player.isReconnecting &&
+                        player.errorMessage && (
+                          <div
+                            role="status"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#D97706]/40 bg-[#FEF3C7] px-3.5 py-2.5 text-xs text-[#92400E] dark:bg-[#D97706]/10 dark:text-[#FCD34D]"
+                          >
+                            <div className="flex items-center gap-2">
+                              <Loader2
+                                className="h-4 w-4 shrink-0 animate-spin"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {player.errorMessage}（剩余 {player.reconnectSecondsLeft}{' '}
+                                秒自动重连窗口）
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={player.playNext}
+                              className="shrink-0 font-medium underline underline-offset-2"
+                            >
+                              切换下一台
+                            </button>
+                          </div>
+                        )}
+
+                      {player.sourceMode === 'radio' &&
+                        !player.isReconnecting &&
+                        player.status === 'error' &&
+                        player.errorMessage && (
+                          <div
+                            role="status"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+                          >
+                            <div className="flex items-center gap-2">
+                              <AlertCircle
+                                className="h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]"
+                                aria-hidden="true"
+                              />
+                              <span>{player.errorMessage}</span>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => activeStation && player.playStation(activeStation)}
+                                className="font-medium underline underline-offset-2"
+                              >
+                                重试本台
+                              </button>
+                              <button
+                                type="button"
+                                onClick={player.playNext}
+                                className="font-medium underline underline-offset-2"
+                              >
+                                切换下一台
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                    </div>
+
+                    {/* Spectrum + Interactive FM Tuner Dial */}
+                    <div className="mt-8 space-y-5">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                          当前栏目 ·{' '}
+                          <span className="font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                            {activeStation?.currentProgram || '全天候华语音乐精选'}
+                          </span>
+                        </div>
+                        <SpectrumVisualizer
+                          status={player.sourceMode === 'radio' ? player.status : 'idle'}
+                          bars={14}
+                        />
+                      </div>
+
+                      <FmDialScale
+                        stations={stations}
+                        activeStation={activeStation}
+                        onSelectStation={player.playStation}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right Column: Editorial Photography Frame */}
+                  <div className="lg:col-span-6">
+                    <div className="relative h-96 overflow-hidden rounded-2xl border border-black/10 bg-[#14161A] dark:border-white/10 lg:h-full lg:min-h-[430px]">
+                      {!heroImgFailed ? (
+                        <img
+                          src={heroImageUrl}
+                          alt={
+                            activeStation
+                              ? `${activeStation.city}广播印象 — ${activeStation.name}`
+                              : '全球华语深夜音乐广播演播室'
+                          }
+                          referrerPolicy="no-referrer"
+                          onError={() => setHeroImgFailed(true)}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1B1D23] to-[#0D0F12]">
+                          <Radio className="h-12 w-12 text-[#E13B2B]/70" aria-hidden="true" />
+                        </div>
+                      )}
+
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
+                      />
+
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
+                        <div>
+                          <div className="flex items-center gap-2 text-xs text-[#D1D5DB]">
+                            <span className="font-mono-tuner">{activeStation?.frequency}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{activeStation?.language}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono-tuner">
+                              {activeStation?.codec} {activeStation?.bitrate} kbps
+                            </span>
+                          </div>
+                          <p className="font-serif-editorial mt-1.5 text-lg font-semibold text-[#F5F2EB]">
+                            {activeStation?.subtitle}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={player.playRandom}
+                          aria-label="随机切换全球华语电台"
+                          className="flex h-10 items-center gap-1.5 rounded-lg border border-white/20 bg-black/55 px-3.5 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                        >
+                          <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>换个城市听</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Full-width 4-Column Broadcast Index Strip */}
-              <div className="mt-10 grid grid-cols-2 border-y border-white/10 divide-y divide-white/10 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                <div className="py-4 pr-4">
-                  <div className="text-xs text-[#9CA3AF]">收录可用频段</div>
-                  <div className="font-mono-tuner mt-1 text-xl font-semibold text-[#F5F2EB]">
-                    {stations.length}{' '}
-                    <span className="text-xs font-normal text-[#9CA3AF]">套频率</span>
+                {/* Full-width 4-Column Broadcast Index Strip */}
+                <div className="mt-10 grid grid-cols-4 divide-x divide-black/10 border-y border-black/10 dark:divide-white/10 dark:border-white/10">
+                  <div className="py-4 pr-4">
+                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">收录可用频段</div>
+                    <div className="font-mono-tuner mt-1 text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                      {stations.length}{' '}
+                      <span className="text-xs font-normal text-[#5A606D] dark:text-[#9CA3AF]">
+                        套频率
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="py-4 sm:px-5">
-                  <div className="text-xs text-[#9CA3AF]">覆盖全球华语</div>
-                  <div className="mt-1 text-sm font-medium text-[#F5F2EB]">
-                    中港澳台 · 新马 · 北美 · 澳新
+                  <div className="px-5 py-4">
+                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">覆盖全球华语</div>
+                    <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                      中港澳台 · 新马 · 北美 · 新闻时事
+                    </div>
                   </div>
-                </div>
-                <div className="py-4 sm:px-5">
-                  <div className="text-xs text-[#9CA3AF]">主推音乐流派</div>
-                  <div className="mt-1 text-sm font-medium text-[#F5F2EB]">
-                    华语流行 · 粤语 · 民谣 · 国风
+                  <div className="px-5 py-4">
+                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">主推音乐与资讯</div>
+                    <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                      流行 · 粤语 · 民谣 · 国风 · 新闻
+                    </div>
                   </div>
-                </div>
-                <div className="py-4 sm:pl-5">
-                  <div className="text-xs text-[#9CA3AF]">私人云端曲库</div>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectNav('library')}
-                    className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-[#F5F2EB] underline decoration-[#E13B2B] underline-offset-4 hover:text-white"
-                  >
-                    <HardDrive className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                    <span>
-                      {webdavSession ? '已连 WebDAV 曲库' : '连接 WebDAV 音乐库'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* Recent Listening Row */}
-            {recentStations.length > 0 && activeNav !== 'favorites' && (
-              <section className="pb-10" aria-label="最近收听">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#D1D5DB]">最近收听电台</h2>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {recentStations.map((s) => {
-                    const isCurrent =
-                      player.sourceMode === 'radio' && activeStation?.id === s.id;
-                    const isLive = isCurrent && player.status === 'playing';
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => player.playStation(s)}
-                        className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                          isCurrent
-                            ? 'border-[#E13B2B]/60 bg-[#181B21]'
-                            : 'border-white/10 bg-[#13151A] hover:border-white/20 hover:bg-[#171A20]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#9CA3AF]">
-                            <span className="font-mono-tuner text-[#E13B2B]">{s.frequency}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{s.city}</span>
-                          </div>
-                          <div className="mt-0.5 truncate text-sm font-medium text-[#F5F2EB]">
-                            {s.name}
-                          </div>
-                        </div>
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#F5F2EB]">
-                          {isLive ? (
-                            <Pause className="h-3.5 w-3.5" />
-                          ) : (
-                            <Play className="h-3.5 w-3.5 translate-x-0.5" />
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="py-4 pl-5">
+                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">私人云端曲库</div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNav('library')}
+                      className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-[#18191C] underline decoration-[#E13B2B] underline-offset-4 hover:text-[#E13B2B] dark:text-[#F5F2EB] dark:hover:text-white"
+                    >
+                      <HardDrive className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                      <span>
+                        {webdavSession ? '已连 WebDAV 曲库' : '连接 WebDAV 音乐库'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </section>
-            )}
 
-            {/* Featured Regional Showcase Cards */}
-            {activeNav !== 'favorites' &&
-              regionFilter === 'all' &&
-              genreFilter === 'all' &&
-              !searchQuery && (
-                <section className="pb-12" aria-label="中华城市音乐台精选">
+              {/* Recent Listening Row */}
+              {recentStations.length > 0 && activeNav !== 'favorites' && (
+                <section className="pb-10" aria-label="最近收听">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                      最近收听电台
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {recentStations.map((s) => {
+                      const isCurrent =
+                        player.sourceMode === 'radio' && activeStation?.id === s.id;
+                      const isLive = isCurrent && player.status === 'playing';
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => player.playStation(s)}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                            isCurrent
+                              ? 'border-[#E13B2B]/60 bg-white shadow-xs dark:bg-[#181B21]'
+                              : 'border-black/10 bg-white hover:border-black/20 hover:bg-[#EFECE6]/50 dark:border-white/10 dark:bg-[#13151A] dark:hover:border-white/20 dark:hover:bg-[#171A20]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                              <span className="font-mono-tuner text-[#E13B2B]">{s.frequency}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{s.city}</span>
+                            </div>
+                            <div className="mt-0.5 truncate text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                              {s.name}
+                            </div>
+                          </div>
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFECE6] text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]">
+                            {isLive ? (
+                              <Pause className="h-3.5 w-3.5" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5 translate-x-0.5" />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Featured Regional Showcase Cards (kept mounted so region filtering never jumps page) */}
+              {activeNav !== 'favorites' && (
+                <section className="pb-12" aria-label="城市频率精选">
                   <div className="mb-5 flex items-baseline justify-between">
                     <div>
-                      <h2 className="font-serif-editorial text-2xl font-bold text-[#F5F2EB]">
+                      <h2 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
                         城市频率精选
                       </h2>
-                      <p className="mt-1 text-sm text-[#9CA3AF]">
+                      <p className="mt-1 text-sm text-[#5A606D] dark:text-[#9CA3AF]">
                         跨越京沪穗港台的标志性音乐广播电台
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-5 lg:grid-cols-5">
                     {featuredStations.map((station) => {
                       const isCurrent =
                         player.sourceMode === 'radio' && activeStation?.id === station.id;
@@ -641,8 +1394,8 @@ export default function App() {
                           key={station.id}
                           className={`group flex flex-col overflow-hidden rounded-xl border transition-colors ${
                             isCurrent
-                              ? 'border-[#E13B2B]/70 bg-[#17191E]'
-                              : 'border-white/10 bg-[#131519] hover:border-white/20'
+                              ? 'border-[#E13B2B]/70 bg-white shadow-sm dark:bg-[#17191E]'
+                              : 'border-black/10 bg-white hover:border-black/20 dark:border-white/10 dark:bg-[#131519] dark:hover:border-white/20'
                           }`}
                         >
                           <button
@@ -663,8 +1416,8 @@ export default function App() {
 
                           <div className="flex flex-1 flex-col justify-between p-4">
                             <div>
-                              <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">
-                                <span className="font-mono-tuner text-[#F5F2EB]">
+                              <div className="flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                                <span className="font-mono-tuner font-medium text-[#18191C] dark:text-[#F5F2EB]">
                                   {station.frequency}
                                 </span>
                                 <span aria-hidden="true">·</span>
@@ -672,19 +1425,19 @@ export default function App() {
                                 <span aria-hidden="true">·</span>
                                 <span>{station.genreLabel}</span>
                               </div>
-                              <h3 className="font-serif-editorial mt-1.5 line-clamp-1 text-base font-semibold text-[#F5F2EB]">
+                              <h3 className="font-serif-editorial mt-1.5 line-clamp-1 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                                 {station.name.split('·')[0].trim()}
                               </h3>
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#9CA3AF]">
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
                                 {station.currentProgram}
                               </p>
                             </div>
 
-                            <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-2.5 text-xs">
+                            <div className="mt-3 flex items-center justify-between border-t border-black/8 pt-2.5 text-xs dark:border-white/8">
                               <button
                                 type="button"
                                 onClick={() => setDetailStation(station)}
-                                className="text-[#9CA3AF] hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                                className="text-[#5A606D] hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
                               >
                                 查看节目单
                               </button>
@@ -694,7 +1447,7 @@ export default function App() {
                                 aria-label={
                                   player.favorites.includes(station.id) ? '取消收藏' : '收藏'
                                 }
-                                className="text-[#9CA3AF] hover:text-[#F5F2EB]"
+                                className="text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
                               >
                                 <Heart
                                   className={`h-3.5 w-3.5 ${
@@ -713,322 +1466,310 @@ export default function App() {
                 </section>
               )}
 
-            {/* Filter Toolbar & Full Station Directory */}
-            <section ref={directoryRef} className="pt-2 pb-14" aria-label="中华区音乐广播目录">
-              <div className="flex flex-col gap-5 border-t border-white/10 pt-8">
-                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-                  <div>
-                    <h2 className="font-serif-editorial text-2xl font-bold text-[#F5F2EB]">
-                      {activeNav === 'favorites' ? '我的收藏电台' : '全球华语音乐广播目录'}
-                    </h2>
-                    <p className="mt-1 text-sm text-[#9CA3AF]">
-                      {activeNav === 'favorites'
-                        ? '已收藏的电台保存在本地浏览器，随时一键直达收听'
-                        : '按地区频段或音乐流派筛选实时在线全球华语广播电台'}
-                    </p>
+              {/* Filter Toolbar & Full Station Directory */}
+              <section
+                ref={directoryRef}
+                className="scroll-mt-20 pt-2 pb-14"
+                aria-label="全球华语广播与新闻目录"
+              >
+                <div className="flex flex-col gap-5 border-t border-black/10 pt-8 dark:border-white/10">
+                  <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                    <div>
+                      <h2 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                        {activeNav === 'favorites'
+                          ? '我的收藏电台'
+                          : `全球华语广播目录${regionFilter !== 'all' ? ` · ${activeRegionLabel}` : ''}`}
+                      </h2>
+                      <p className="mt-1 text-sm text-[#5A606D] dark:text-[#9CA3AF]">
+                        {activeNav === 'favorites'
+                          ? '已收藏的电台保存在本地浏览器，随时一键直达收听'
+                          : `当前匹配 ${filteredStations.length} 套频率 · 按地区频段或音乐流派筛选实时广播`}
+                      </p>
+                    </div>
+
+                    {/* Search Input */}
+                    <div className="relative w-full md:w-80">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="搜索电台名称、城市、新闻或 FM 频率…"
+                        aria-label="搜索电台名称、城市或频率"
+                        className="h-10 w-full rounded-lg border border-black/10 bg-white pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="清空搜索"
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Search Input */}
-                  <div className="relative w-full md:w-80">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="搜索电台名称、城市或 FM 频率…"
-                      aria-label="搜索电台名称、城市或频率"
-                      className="h-10 w-full rounded-lg border border-white/15 bg-[#14161A] pr-9 pl-10 text-sm text-[#F5F2EB] placeholder-[#6B7280] focus:border-[#E13B2B] focus:outline-none"
-                    />
-                    {searchQuery && (
+                  {/* Region Filter Tabs */}
+                  <div ref={regionSectionRef} className="flex flex-wrap items-center gap-2">
+                    <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      地区频段
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFECE6] p-1 dark:bg-[#14161A]">
+                      {REGION_FILTERS.map((region) => {
+                        const active = regionFilter === region.id;
+                        return (
+                          <button
+                            key={region.id}
+                            type="button"
+                            onClick={() => handleDesktopRegionSelect(region.id)}
+                            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                              active
+                                ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
+                                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                            }`}
+                          >
+                            {region.label}
+                            <span className="font-mono-tuner ml-1.5 opacity-75">
+                              {regionCounts[region.id] ?? 0}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Genre Filter Tabs */}
+                  <div ref={genreSectionRef} className="flex flex-wrap items-center gap-2">
+                    <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      音乐流派
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFECE6] p-1 dark:bg-[#14161A]">
+                      {GENRE_FILTERS.map((genre) => {
+                        const active = genreFilter === genre.id;
+                        return (
+                          <button
+                            key={genre.id}
+                            type="button"
+                            onClick={() => applyGenreSelection(genre.id)}
+                            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                              active
+                                ? 'bg-[#18191C] text-white dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
+                                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                            }`}
+                          >
+                            {genre.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Station Directory List */}
+                <div className="mt-6 rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#111317]">
+                  {isLoadingStations && stations.length <= CURATED_STATIONS.length ? (
+                    <div className="divide-y divide-black/8 dark:divide-white/8">
+                      {Array.from({ length: 6 }).map((_, idx) => (
+                        <div key={idx} className="flex items-center justify-between px-5 py-4">
+                          <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 animate-pulse rounded-lg bg-black/10 dark:bg-white/10" />
+                            <div className="space-y-2">
+                              <div className="h-4 w-48 animate-pulse rounded bg-black/10 dark:bg-white/10" />
+                              <div className="h-3 w-32 animate-pulse rounded bg-black/5 dark:bg-white/5" />
+                            </div>
+                          </div>
+                          <div className="h-4 w-20 animate-pulse rounded bg-black/10 dark:bg-white/10" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : filteredStations.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+                      <Radio
+                        className="h-8 w-8 text-[#717784] dark:text-[#6B7280]"
+                        aria-hidden="true"
+                      />
+                      <h3 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                        {activeNav === 'favorites'
+                          ? '尚未收藏任何电台'
+                          : '没有找到符合条件的电台'}
+                      </h3>
+                      <p className="mt-1 max-w-sm text-sm text-[#5A606D] dark:text-[#9CA3AF]">
+                        {activeNav === 'favorites'
+                          ? '点击任意电台右侧的心形按钮，即可将其收入您的个人收听清单。'
+                          : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
+                      </p>
                       <button
                         type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="清空搜索"
-                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#9CA3AF] hover:text-[#F5F2EB]"
+                        onClick={resetFilters}
+                        className="mt-5 flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-[#EFECE6] px-4 text-xs font-medium text-[#18191C] hover:bg-[#E6E2DA] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>浏览全部电台</span>
                       </button>
-                    )}
-                  </div>
-                </div>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-black/8 dark:divide-white/8">
+                      {filteredStations.map((station) => {
+                        const isCurrent =
+                          player.sourceMode === 'radio' && activeStation?.id === station.id;
+                        const isLive = isCurrent && player.status === 'playing';
+                        const isBuffering = isCurrent && player.status === 'connecting';
+                        const isFav = player.favorites.includes(station.id);
 
-                {/* Region Filter Tabs */}
-                <div ref={regionSectionRef} className="flex flex-wrap items-center gap-2">
-                  <span className="mr-1 text-xs text-[#9CA3AF]">地区频段</span>
-                  <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#14161A] p-1">
-                    {REGION_FILTERS.map((region) => {
-                      const active = regionFilter === region.id;
-                      return (
-                        <button
-                          key={region.id}
-                          type="button"
-                          onClick={() => {
-                            setRegionFilter(region.id);
-                            if (activeNav === 'favorites' && region.id !== 'all') {
-                              setActiveNav('regions');
-                            }
-                          }}
-                          className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                            active
-                              ? 'bg-[#E13B2B] text-[#F5F2EB]'
-                              : 'text-[#9CA3AF] hover:text-[#F5F2EB]'
-                          }`}
-                        >
-                          {region.label}
-                          <span className="font-mono-tuner ml-1.5 opacity-75">
-                            {regionCounts[region.id] ?? 0}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Genre Filter Tabs */}
-                <div ref={genreSectionRef} className="flex flex-wrap items-center gap-2">
-                  <span className="mr-1 text-xs text-[#9CA3AF]">音乐流派</span>
-                  <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#14161A] p-1">
-                    {GENRE_FILTERS.map((genre) => {
-                      const active = genreFilter === genre.id;
-                      return (
-                        <button
-                          key={genre.id}
-                          type="button"
-                          onClick={() => setGenreFilter(genre.id)}
-                          className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                            active
-                              ? 'bg-[#F5F2EB] text-[#0B0C0E]'
-                              : 'text-[#9CA3AF] hover:text-[#F5F2EB]'
-                          }`}
-                        >
-                          {genre.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Station Directory List */}
-              <div className="mt-6 rounded-xl border border-white/10 bg-[#111317]">
-                {isLoadingStations && stations.length <= CURATED_STATIONS.length ? (
-                  <div className="divide-y divide-white/8">
-                    {Array.from({ length: 6 }).map((_, idx) => (
-                      <div key={idx} className="flex items-center justify-between px-5 py-4">
-                        <div className="flex items-center gap-4">
-                          <div className="h-10 w-10 animate-pulse rounded-lg bg-white/10" />
-                          <div className="space-y-2">
-                            <div className="h-4 w-48 animate-pulse rounded bg-white/10" />
-                            <div className="h-3 w-32 animate-pulse rounded bg-white/5" />
-                          </div>
-                        </div>
-                        <div className="h-4 w-20 animate-pulse rounded bg-white/10" />
-                      </div>
-                    ))}
-                  </div>
-                ) : filteredStations.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-                    <Radio className="h-8 w-8 text-[#6B7280]" aria-hidden="true" />
-                    <h3 className="mt-3 text-base font-semibold text-[#F5F2EB]">
-                      {activeNav === 'favorites'
-                        ? '尚未收藏任何电台'
-                        : '没有找到符合条件的电台'}
-                    </h3>
-                    <p className="mt-1 max-w-sm text-sm text-[#9CA3AF]">
-                      {activeNav === 'favorites'
-                        ? '点击任意电台右侧的心形按钮，即可将其收入您的个人收听清单。'
-                        : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="mt-5 flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 text-xs font-medium text-[#F5F2EB] hover:bg-white/10"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>浏览全部华语电台</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/8">
-                    {filteredStations.map((station) => {
-                      const isCurrent =
-                        player.sourceMode === 'radio' && activeStation?.id === station.id;
-                      const isLive = isCurrent && player.status === 'playing';
-                      const isBuffering = isCurrent && player.status === 'connecting';
-                      const isFav = player.favorites.includes(station.id);
-
-                      return (
-                        <div
-                          key={station.id}
-                          className={`flex items-center justify-between gap-4 px-4 py-3.5 transition-colors sm:px-6 ${
-                            isCurrent ? 'bg-[#181B22]' : 'hover:bg-white/[0.03]'
-                          }`}
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-5">
-                            <button
-                              type="button"
-                              onClick={() => player.playStation(station)}
-                              aria-label={isLive ? `暂停 ${station.name}` : `播放 ${station.name}`}
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                                isCurrent
-                                  ? 'bg-[#E13B2B] text-[#F5F2EB]'
-                                  : 'border border-white/15 bg-[#191C22] text-[#F5F2EB] hover:border-white/30'
-                              }`}
-                            >
-                              {isBuffering ? (
-                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                              ) : isLive ? (
-                                <Pause className="h-4 w-4" aria-hidden="true" />
-                              ) : (
-                                <Play className="h-4 w-4 translate-x-0.5" aria-hidden="true" />
-                              )}
-                            </button>
-
-                            <div className="hidden w-24 shrink-0 sm:block">
-                              <span
-                                className={`font-mono-tuner text-xs font-medium ${
-                                  isCurrent ? 'text-[#E13B2B]' : 'text-[#D1D5DB]'
+                        return (
+                          <div
+                            key={station.id}
+                            className={`flex items-center justify-between gap-4 px-6 py-3.5 transition-colors ${
+                              isCurrent
+                                ? 'bg-[#EFECE6]/70 dark:bg-[#181B22]'
+                                : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
+                            }`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-5">
+                              <button
+                                type="button"
+                                onClick={() => player.playStation(station)}
+                                aria-label={
+                                  isLive ? `暂停 ${station.name}` : `播放 ${station.name}`
+                                }
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                                  isCurrent
+                                    ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
+                                    : 'border border-black/10 bg-[#F7F6F3] text-[#18191C] hover:border-black/25 dark:border-white/15 dark:bg-[#191C22] dark:text-[#F5F2EB] dark:hover:border-white/30'
                                 }`}
                               >
-                                {station.frequency}
-                              </span>
-                            </div>
+                                {isBuffering ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                ) : isLive ? (
+                                  <Pause className="h-4 w-4" aria-hidden="true" />
+                                ) : (
+                                  <Play className="h-4 w-4 translate-x-0.5" aria-hidden="true" />
+                                )}
+                              </button>
 
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
+                              <div className="w-24 shrink-0">
+                                <span
+                                  className={`font-mono-tuner text-xs font-medium ${
+                                    isCurrent
+                                      ? 'text-[#E13B2B]'
+                                      : 'text-[#374151] dark:text-[#D1D5DB]'
+                                  }`}
+                                >
+                                  {station.frequency}
+                                </span>
+                              </div>
+
+                              <div className="min-w-0 flex-1">
                                 <button
                                   type="button"
                                   onClick={() => player.playStation(station)}
-                                  className="truncate text-left text-sm font-semibold text-[#F5F2EB] hover:underline focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                                  className="truncate text-left text-sm font-semibold text-[#18191C] hover:underline focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
                                 >
                                   {station.name}
                                 </button>
-                              </div>
 
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9CA3AF]">
-                                <span className="font-mono-tuner sm:hidden text-[#D1D5DB]">
-                                  {station.frequency}
-                                </span>
-                                <span className="sm:hidden" aria-hidden="true">
-                                  ·
-                                </span>
-                                <span>{station.regionLabel}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{station.city}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{station.genreLabel}</span>
-                                <span className="hidden md:inline" aria-hidden="true">
-                                  ·
-                                </span>
-                                <span className="hidden md:inline truncate">
-                                  {station.currentProgram}
-                                </span>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                                  <span>{station.regionLabel}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{station.city}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{station.genreLabel}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="truncate">{station.currentProgram}</span>
+                                </div>
                               </div>
                             </div>
+
+                            <div className="flex items-center gap-4 shrink-0">
+                              <span className="font-mono-tuner hidden lg:inline text-xs text-[#717784] dark:text-[#6B7280]">
+                                {station.codec} · {station.bitrate} kbps
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => setDetailStation(station)}
+                                aria-label={`查看 ${station.name} 节目单`}
+                                className="flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                              >
+                                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                                <span>节目单</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => player.toggleFavorite(station.id)}
+                                aria-label={
+                                  isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`
+                                }
+                                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                              >
+                                <Heart
+                                  className={`h-4 w-4 ${
+                                    isFav ? 'fill-[#E13B2B] text-[#E13B2B]' : ''
+                                  }`}
+                                />
+                              </button>
+                            </div>
                           </div>
-
-                          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-                            <span className="font-mono-tuner hidden lg:inline text-xs text-[#6B7280]">
-                              {station.codec} · {station.bitrate} kbps
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => setDetailStation(station)}
-                              aria-label={`查看 ${station.name} 节目单`}
-                              className="flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-                            >
-                              <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                              <span className="hidden sm:inline">节目单</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => player.toggleFavorite(station.id)}
-                              aria-label={
-                                isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`
-                              }
-                              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
-                            >
-                              <Heart
-                                className={`h-4 w-4 ${
-                                  isFav ? 'fill-[#E13B2B] text-[#E13B2B]' : ''
-                                }`}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </section>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
           </>
         )}
 
-        {/* Quiet Editorial Footer */}
-        <footer className="border-t border-white/10 py-8 text-xs text-[#6B7280]">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <p>声屿调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
+        {/* Quiet Editorial Footer (Desktop) */}
+        <footer className="hidden border-t border-black/10 py-8 text-xs text-[#717784] dark:border-white/10 dark:text-[#6B7280] md:block">
+          <div className="flex items-center justify-between gap-4">
+            <p>星海调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
             <div className="flex flex-wrap items-center gap-5">
               <button
                 type="button"
-                onClick={() => {
-                  setRegionFilter('mainland');
-                  handleSelectNav('regions');
-                }}
-                className="hover:text-[#D1D5DB]"
+                onClick={() => handleDesktopRegionSelect('mainland')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 中国大陆
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRegionFilter('hongkong');
-                  handleSelectNav('regions');
-                }}
-                className="hover:text-[#D1D5DB]"
+                onClick={() => handleDesktopRegionSelect('hongkong')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 香港
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRegionFilter('taiwan');
-                  handleSelectNav('regions');
-                }}
-                className="hover:text-[#D1D5DB]"
+                onClick={() => handleDesktopRegionSelect('taiwan')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 台湾
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRegionFilter('southeast_asia');
-                  handleSelectNav('regions');
-                }}
-                className="hover:text-[#D1D5DB]"
+                onClick={() => handleDesktopRegionSelect('news')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
+              >
+                新闻时事
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDesktopRegionSelect('southeast_asia')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 新马华语
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRegionFilter('americas_oceania');
-                  handleSelectNav('regions');
-                }}
-                className="hover:text-[#D1D5DB]"
-              >
-                北美澳新
-              </button>
-              <button
-                type="button"
                 onClick={() => handleSelectNav('library')}
-                className="hover:text-[#D1D5DB]"
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 个人 WebDAV 曲库
               </button>
@@ -1045,11 +1786,16 @@ export default function App() {
         trackDuration={player.trackDuration}
         status={player.status}
         errorMessage={player.errorMessage}
+        isReconnecting={player.isReconnecting}
+        reconnectAttempt={player.reconnectAttempt}
+        reconnectSecondsLeft={player.reconnectSecondsLeft}
         volume={player.volume}
         isMuted={player.isMuted}
         isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
         elapsedSeconds={player.elapsedSeconds}
         sleepSecondsLeft={player.sleepSecondsLeft}
+        activeNav={activeNav}
+        onSelectNav={handleSelectNav}
         onTogglePlayPause={player.togglePlayPause}
         onPrev={player.playPrev}
         onNext={player.playNext}
@@ -1060,6 +1806,39 @@ export default function App() {
         onSetSleepTimer={player.setSleepTimer}
         onOpenDetail={() => activeStation && setDetailStation(activeStation)}
         onOpenLibrary={() => handleSelectNav('library')}
+        onOpenNowPlaying={() => setNowPlayingOpen(true)}
+      />
+
+      <NowPlayingSheet
+        isOpen={nowPlayingOpen}
+        sourceMode={player.sourceMode}
+        station={activeStation}
+        stations={stations}
+        track={player.currentTrack}
+        trackCurrentTime={player.trackCurrentTime}
+        trackDuration={player.trackDuration}
+        status={player.status}
+        errorMessage={player.errorMessage}
+        isReconnecting={player.isReconnecting}
+        reconnectAttempt={player.reconnectAttempt}
+        reconnectSecondsLeft={player.reconnectSecondsLeft}
+        volume={player.volume}
+        isMuted={player.isMuted}
+        isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
+        elapsedSeconds={player.elapsedSeconds}
+        sleepSecondsLeft={player.sleepSecondsLeft}
+        onClose={() => setNowPlayingOpen(false)}
+        onTogglePlayPause={player.togglePlayPause}
+        onPrev={player.playPrev}
+        onNext={player.playNext}
+        onRandom={player.playRandom}
+        onSelectStation={player.playStation}
+        onSeekTrack={player.seekTrack}
+        onVolumeChange={player.setVolume}
+        onToggleMute={player.toggleMute}
+        onToggleFavorite={player.toggleFavorite}
+        onSetSleepTimer={player.setSleepTimer}
+        onOpenDetail={() => activeStation && setDetailStation(activeStation)}
       />
 
       <StationDetailDrawer

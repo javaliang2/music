@@ -21,9 +21,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: '声屿调频 — 中华区音乐电台',
-          short_name: '声屿调频',
-          description: '覆盖中华区音乐广播电台与 WebDAV 个人曲库的实时调频收听应用。',
+          name: '星海调频 — 全球华语音乐电台',
+          short_name: '星海调频',
+          description: '覆盖全球华语音乐广播电台与 WebDAV 个人曲库的实时调频收听应用。',
           theme_color: '#0B0C0E',
           background_color: '#0B0C0E',
           display: 'standalone',

@@ -17,6 +17,7 @@ const REGION_PALETTE: Record<string, string> = {
   southeast_asia: 'from-[#17211E] via-[#13161B] to-[#0E1014]',
   americas_oceania: 'from-[#161D24] via-[#13161B] to-[#0D0F13]',
   global_net: 'from-[#211821] via-[#14161B] to-[#0D0E12]',
+  news: 'from-[#261717] via-[#16181E] to-[#0D0F13]',
 };
 
 export function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {

@@ -35,10 +35,10 @@ export function SpectrumVisualizer({ status, bars = 12 }: SpectrumVisualizerProp
               isPlaying
                 ? idx % 3 === 0
                   ? 'bg-[#E13B2B]'
-                  : 'bg-[#F5F2EB]/85'
+                  : 'bg-[#18191C]/80 dark:bg-[#F5F2EB]/85'
                 : isConnecting
-                  ? 'bg-[#D97706]/70'
-                  : 'bg-white/20'
+                  ? 'bg-[#D97706]/80 dark:bg-[#D97706]/70'
+                  : 'bg-black/15 dark:bg-white/20'
             }`}
           />
         );

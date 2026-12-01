@@ -6,7 +6,8 @@ export type RegionCode =
   | 'macau'
   | 'southeast_asia'
   | 'americas_oceania'
-  | 'global_net';
+  | 'global_net'
+  | 'news';
 
 export type GenreCategory =
   | 'all'
@@ -15,7 +16,8 @@ export type GenreCategory =
   | 'classic'
   | 'indie'
   | 'jazz'
-  | 'guofeng';
+  | 'guofeng'
+  | 'news';
 
 export interface ProgramSlot {
   time: string;

@@ -35,28 +35,28 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
   const ticks = [88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108];
 
   return (
-    <div className="border-t border-white/10 pt-5">
-      <div className="mb-2.5 flex items-center justify-between text-xs text-[#9CA3AF]">
+    <div className="border-t border-black/10 pt-5 dark:border-white/10">
+      <div className="mb-2.5 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
         <span>模拟调频波段</span>
-        <span className="font-mono-tuner text-[#F5F2EB]">
+        <span className="font-mono-tuner font-medium text-[#18191C] dark:text-[#F5F2EB]">
           {activeFreq.toFixed(1)} MHz
         </span>
       </div>
 
-      <div className="relative select-none rounded-lg border border-white/10 bg-[#0E1014] px-3 py-3">
+      <div className="relative select-none overflow-hidden rounded-lg border border-black/10 bg-[#ECEAE3] px-3 py-3 dark:border-white/10 dark:bg-[#0E1014]">
         {/* Tick marks */}
-        <div className="relative mb-2 flex justify-between text-[10px] text-[#6B7280] font-mono-tuner">
+        <div className="relative mb-2 flex justify-between text-[10px] text-[#717784] dark:text-[#6B7280] font-mono-tuner">
           {ticks.map((t) => (
             <div key={t} className="flex flex-col items-center gap-1">
               <span>{t}</span>
-              <span className="h-2 w-px bg-white/15" />
+              <span className="h-2 w-px bg-black/15 dark:bg-white/15" />
             </div>
           ))}
         </div>
 
         {/* Station markers on dial */}
         <div className="relative h-5 w-full">
-          <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" />
+          <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-black/15 dark:bg-white/15" />
           {stations.slice(0, 32).map((s) => {
             const clamped = Math.min(MAX_FREQ, Math.max(MIN_FREQ, s.frequencyNum));
             const leftPct = ((clamped - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
@@ -71,8 +71,8 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
                 style={{ left: `${leftPct}%` }}
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] ${
                   isCurrent
-                    ? 'z-20 h-3 w-3 bg-[#E13B2B] ring-2 ring-[#F5F2EB]'
-                    : 'z-10 h-1.5 w-1.5 bg-white/40 hover:scale-150 hover:bg-[#F5F2EB]'
+                    ? 'z-20 h-3 w-3 bg-[#E13B2B] ring-2 ring-white dark:ring-[#F5F2EB]'
+                    : 'z-10 h-1.5 w-1.5 bg-black/30 hover:scale-150 hover:bg-[#18191C] dark:bg-white/40 dark:hover:bg-[#F5F2EB]'
                 }`}
               />
             );
