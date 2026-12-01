@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertCircle,
   Disc3,
+  HardDrive,
   Heart,
   ListMusic,
   Loader2,
@@ -104,9 +105,9 @@ export function PlayerBar({
     <div
       role="region"
       aria-label="电台与曲库播放控制栏"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#111317]/95 backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#111317]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
     >
-      {/* Interactive seek progress bar for WebDAV local/cloud tracks */}
+      {/* Interactive seek progress bar for WebDAV tracks */}
       {isWebDav && trackDuration > 0 && (
         <div className="mx-auto max-w-[1280px] px-4 pt-1 sm:px-6">
           <input
@@ -122,9 +123,9 @@ export function PlayerBar({
         </div>
       )}
 
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5">
         {/* Left: Active Station or Track Identity */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
           {isWebDav ? (
             <button
               type="button"
@@ -132,7 +133,10 @@ export function PlayerBar({
               aria-label="返回个人音乐库"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#181B22] text-[#E13B2B] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
             >
-              <Disc3 className={`h-5 w-5 ${isPlaying ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
+              <Disc3
+                className={`h-5 w-5 ${isPlaying ? 'animate-spin' : ''}`}
+                style={{ animationDuration: '6s' }}
+              />
             </button>
           ) : (
             station && (
@@ -165,7 +169,9 @@ export function PlayerBar({
               <span className="hidden sm:inline shrink-0 truncate max-w-[120px]">
                 {isWebDav ? track.artist : station?.city}
               </span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                ·
+              </span>
               <span
                 className={`inline-flex items-center gap-1 truncate ${
                   isError ? 'text-[#F87171]' : isPlaying ? 'text-[#E13B2B]' : 'text-[#9CA3AF]'
@@ -185,13 +191,22 @@ export function PlayerBar({
           </div>
         </div>
 
-        {/* Center: Playback Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        {/* Center / Thumb Zone: Playback Controls (44px+ hitboxes on mobile) */}
+        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            aria-label="打开个人曲库"
+            className="flex md:hidden h-11 w-11 items-center justify-center rounded-lg text-[#9CA3AF] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+          >
+            <HardDrive className="h-4 w-4" />
+          </button>
+
           <button
             type="button"
             onClick={onPrev}
             aria-label={isWebDav ? '上一首歌曲' : '上一家电台'}
-            className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+            className="hidden sm:flex h-11 w-11 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
           >
             <SkipBack className="h-4 w-4" />
           </button>
@@ -215,13 +230,13 @@ export function PlayerBar({
             type="button"
             onClick={onNext}
             aria-label={isWebDav ? '下一首歌曲' : '下一家电台'}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#F5F2EB] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
           >
             <SkipForward className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Right: Favorite / Sleep Timer / Volume / Detail */}
+        {/* Right: Favorite / Sleep Timer / Volume / Detail (desktop) */}
         <div className="hidden md:flex flex-1 items-center justify-end gap-2">
           {!isWebDav && station && (
             <button

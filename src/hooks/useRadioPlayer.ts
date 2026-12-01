@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import { STATION_ARTWORK_MAP } from '../data/stationArtwork.ts';
 import type { PlaybackStatus, RadioStation } from '../types/radio.ts';
 import type { WebDavTrack } from '../types/webdav.ts';
 
@@ -514,6 +515,124 @@ export function useRadioPlayer(stations: RadioStation[]) {
   const setSleepTimer = useCallback((minutes: number | null) => {
     setSleepSecondsLeft(minutes === null ? null : minutes * 60);
   }, []);
+
+  // Sync Media Session API metadata & playback state for Android lock-screen & Bluetooth controls
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+
+    if (sourceMode === 'webdav' && currentTrack) {
+      ms.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist || '个人 WebDAV 曲库',
+        album: `声屿调频 · 个人曲库 (${currentTrack.extension})`,
+        artwork: [
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        ],
+      });
+    } else if (currentStation) {
+      const stationCover =
+        currentStation.artworkKey && STATION_ARTWORK_MAP[currentStation.artworkKey]
+          ? STATION_ARTWORK_MAP[currentStation.artworkKey]
+          : null;
+      const artworkList = stationCover
+        ? [
+            { src: stationCover, sizes: '800x600', type: 'image/jpeg' },
+            { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          ]
+        : [
+            { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          ];
+      ms.metadata = new MediaMetadata({
+        title: currentStation.name,
+        artist: `${currentStation.frequency} · ${currentStation.city}`,
+        album: currentStation.currentProgram || '声屿调频 · 华语音乐电台',
+        artwork: artworkList,
+      });
+    }
+
+    ms.playbackState =
+      status === 'playing' || status === 'connecting'
+        ? 'playing'
+        : status === 'paused'
+          ? 'paused'
+          : 'none';
+  }, [currentStation, currentTrack, sourceMode, status]);
+
+  // Sync seek position state for WebDAV tracks
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (typeof ms.setPositionState !== 'function') return;
+
+    if (sourceMode === 'webdav' && Number.isFinite(trackDuration) && trackDuration > 0) {
+      try {
+        ms.setPositionState({
+          duration: trackDuration,
+          playbackRate: 1,
+          position: Math.min(trackCurrentTime, trackDuration),
+        });
+      } catch {
+        // Ignore transient position errors
+      }
+    }
+  }, [sourceMode, trackCurrentTime, trackDuration]);
+
+  // Register lock-screen / notification bar control handlers
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+
+    const safeSetHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Browser may not support a specific action
+      }
+    };
+
+    safeSetHandler('play', () => {
+      if (status !== 'playing') togglePlayPause();
+    });
+    safeSetHandler('pause', () => {
+      if (status === 'playing' || status === 'connecting') togglePlayPause();
+    });
+    safeSetHandler('previoustrack', () => playPrev());
+    safeSetHandler('nexttrack', () => playNext());
+
+    if (sourceMode === 'webdav') {
+      safeSetHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number') {
+          seekTrack(details.seekTime);
+        }
+      });
+      safeSetHandler('seekbackward', (details) => {
+        seekTrack(Math.max(0, trackCurrentTime - (details.seekOffset || 10)));
+      });
+      safeSetHandler('seekforward', (details) => {
+        seekTrack(trackCurrentTime + (details.seekOffset || 10));
+      });
+    } else {
+      safeSetHandler('seekto', null);
+      safeSetHandler('seekbackward', null);
+      safeSetHandler('seekforward', null);
+    }
+
+    return () => {
+      safeSetHandler('play', null);
+      safeSetHandler('pause', null);
+      safeSetHandler('previoustrack', null);
+      safeSetHandler('nexttrack', null);
+      safeSetHandler('seekto', null);
+      safeSetHandler('seekbackward', null);
+      safeSetHandler('seekforward', null);
+    };
+  }, [playNext, playPrev, seekTrack, sourceMode, status, togglePlayPause, trackCurrentTime]);
 
   return {
     sourceMode,

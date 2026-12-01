@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0B0C0E" />
+  <circle cx="256" cy="256" r="204" stroke="#F5F2EB" stroke-opacity="0.12" stroke-width="4" />
+  <circle cx="256" cy="256" r="158" stroke="#E13B2B" stroke-opacity="0.35" stroke-width="6" stroke-dasharray="16 14" />
+  <circle cx="256" cy="256" r="112" fill="#E13B2B" />
+  <!-- Stylized Chinese character 声 (Sound) in crisp geometric strokes -->
+  <path d="M196 196H316" stroke="#F5F2EB" stroke-width="16" stroke-linecap="round" />
+  <path d="M256 174V222" stroke="#F5F2EB" stroke-width="16" stroke-linecap="round" />
+  <path d="M214 222H298" stroke="#F5F2EB" stroke-width="14" stroke-linecap="round" />
+  <rect x="206" y="246" width="100" height="44" rx="6" stroke="#F5F2EB" stroke-width="14" />
+  <path d="M256 246V290" stroke="#F5F2EB" stroke-width="12" />
+  <path d="M206 290C206 318 196 336 184 348" stroke="#F5F2EB" stroke-width="14" stroke-linecap="round" />
+</svg>

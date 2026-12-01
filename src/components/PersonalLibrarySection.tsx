@@ -177,15 +177,15 @@ export function PersonalLibrarySection({
               通过标准 WebDAV 协议直连私有云盘或 NAS 中的音乐文件夹，支持在线播放 FLAC、MP3、AAC、M4A、WAV 与 OGG 音频并随时与广播电台无缝切换。
             </p>
 
-            <div className="mt-8 border-t border-white/10 pt-6">
+            <div className="mt-6 border-t border-white/10 pt-5 sm:mt-8 sm:pt-6">
               <div className="mb-3 text-xs font-medium text-[#D1D5DB]">常见服务地址模板</div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap">
                 {PRESET_PROVIDERS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className="rounded-lg border border-white/15 bg-[#14161A] px-3 py-2 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 transition-colors hover:border-white/30 hover:bg-[#1B1E24] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                    className="min-h-10 rounded-lg border border-white/15 bg-[#14161A] px-3.5 py-2 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 transition-colors hover:border-white/30 hover:bg-[#1B1E24] focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
                   >
                     {preset.label}
                   </button>
@@ -194,7 +194,7 @@ export function PersonalLibrarySection({
               <p className="mt-3 text-xs leading-relaxed text-[#9CA3AF]">{selectedPresetHint}</p>
             </div>
 
-            <div className="mt-8 grid grid-cols-2 border-y border-white/10 divide-x divide-white/10 py-4 text-xs">
+            <div className="mt-6 grid grid-cols-2 border-y border-white/10 divide-x divide-white/10 py-4 text-xs sm:mt-8">
               <div className="pr-4">
                 <div className="text-[#9CA3AF]">支持音频格式</div>
                 <div className="font-mono-tuner mt-1 font-medium text-[#F5F2EB]">
@@ -214,7 +214,7 @@ export function PersonalLibrarySection({
           <div className="lg:col-span-7">
             <form
               onSubmit={handleSubmit}
-              className="rounded-xl border border-white/10 bg-[#121418] p-6 sm:p-8"
+              className="rounded-xl border border-white/10 bg-[#121418] p-5 sm:p-8"
             >
               <h2 className="font-serif-editorial text-xl font-semibold text-[#F5F2EB]">
                 配置 WebDAV 连接
@@ -528,10 +528,10 @@ export function PersonalLibrarySection({
                   setSearchQuery('');
                   onNavigateFolder(folder.path);
                 }}
-                className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-white/[0.03] sm:px-6"
+                className="flex min-h-[58px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] sm:px-6"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#171A20] text-[#D1D5DB]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#171A20] text-[#D1D5DB]">
                     <Folder className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -554,16 +554,16 @@ export function PersonalLibrarySection({
               return (
                 <div
                   key={track.id}
-                  className={`flex items-center justify-between gap-4 px-5 py-3.5 transition-colors sm:px-6 ${
+                  className={`flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition-colors sm:gap-4 sm:px-6 ${
                     isCurrent ? 'bg-[#181B22]' : 'hover:bg-white/[0.03]'
                   }`}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-5">
+                  <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
                     <button
                       type="button"
                       onClick={() => onPlayTrack(track, filteredTracks)}
                       aria-label={isLive ? `暂停 ${track.title}` : `播放 ${track.title}`}
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                         isCurrent
                           ? 'bg-[#E13B2B] text-[#F5F2EB]'
                           : 'border border-white/15 bg-[#191C22] text-[#F5F2EB] hover:border-white/30'
@@ -592,11 +592,13 @@ export function PersonalLibrarySection({
                       </button>
 
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#9CA3AF]">
-                        <span>{track.artist}</span>
+                        <span className="truncate max-w-[140px] sm:max-w-none">{track.artist}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tuner">{track.extension}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-tuner">{formatFileSize(track.sizeBytes)}</span>
+                        <span className="hidden sm:inline" aria-hidden="true">·</span>
+                        <span className="font-mono-tuner hidden sm:inline">
+                          {formatFileSize(track.sizeBytes)}
+                        </span>
                       </div>
                     </div>
                   </div>

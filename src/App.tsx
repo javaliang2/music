@@ -16,8 +16,10 @@ import {
 import { CURATED_STATIONS } from './data/stationSeeds.ts';
 import { HERO_STUDIO_IMAGE, STATION_ARTWORK_MAP } from './data/stationArtwork.ts';
 import { FmDialScale } from './components/FmDialScale.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PersonalLibrarySection } from './components/PersonalLibrarySection.tsx';
 import { PlayerBar } from './components/PlayerBar.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { SpectrumVisualizer } from './components/SpectrumVisualizer.tsx';
 import { StationArtwork } from './components/StationArtwork.tsx';
 import { StationDetailDrawer } from './components/StationDetailDrawer.tsx';
@@ -283,8 +285,40 @@ export default function App() {
           player.playRandom();
         }}
       />
+      <OfflineIndicator />
 
-      <main className="mx-auto max-w-[1280px] px-6">
+      <main className="mx-auto max-w-[1280px] px-4 sm:px-6">
+        {/* In-flow Mobile Navigation Switcher (does not count toward fixed sticky height) */}
+        <nav
+          aria-label="移动端频道切换"
+          className="flex md:hidden items-center gap-1.5 overflow-x-auto border-b border-white/10 py-2.5 text-xs font-medium"
+        >
+          {(
+            [
+              { id: 'discover', label: '发现电台' },
+              { id: 'regions', label: '地区频段' },
+              { id: 'genres', label: '音乐流派' },
+              { id: 'favorites', label: '我的收藏' },
+              { id: 'library', label: '个人曲库' },
+            ] as const
+          ).map((item) => {
+            const active = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectNav(item.id)}
+                className={`min-h-11 rounded-lg px-3.5 py-2 whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-[#E13B2B] text-[#F5F2EB]'
+                    : 'bg-[#14161A] text-[#9CA3AF] hover:text-[#F5F2EB]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
         {activeNav === 'library' ? (
           <PersonalLibrarySection
             session={webdavSession}
@@ -385,6 +419,10 @@ export default function App() {
                           </button>
                         </>
                       )}
+
+                      <div className="hidden md:block">
+                        <PWAInstallButton />
+                      </div>
                     </div>
 
                     {/* Real Error Feedback Banner */}
