@@ -81,9 +81,11 @@ cd /opt/xinghai-fm
 docker compose up -d --build
 ```
 
-- 默认监听 `3000` 端口。如需更换宿主机端口（例如改用 `8080`）：
+- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:3000`（不直接对公网开放端口，防止绕过防火墙暴露），供 Nginx / Caddy / Cloudflare Tunnel 反向代理使用。如需更换本地端口或临时对局域网开放（例如改用 `8080`）：
   ```bash
   PORT=8080 docker compose up -d --build
+  # 如无反向代理、确需直接开放端口监听（不推荐公网裸奔）：
+  BIND_HOST=0.0.0.0 PORT=3000 docker compose up -d --build
   ```
 - 检查运行状态与日志：
   ```bash
