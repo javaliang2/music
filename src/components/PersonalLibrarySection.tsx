@@ -238,11 +238,15 @@ export function PersonalLibrarySection({
                   <input
                     id="webdav-url"
                     type="url"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
                     value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
                     placeholder="https://dav.example.com/dav"
-                    className="mt-1.5 h-11 w-full rounded-lg border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
                   />
                 </div>
 
@@ -256,10 +260,13 @@ export function PersonalLibrarySection({
                   <input
                     id="webdav-path"
                     type="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={basePath}
                     onChange={(e) => setBasePath(e.target.value)}
                     placeholder="/Music 或 /"
-                    className="mt-1.5 h-11 w-full rounded-lg border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
                   />
                 </div>
 
@@ -274,11 +281,14 @@ export function PersonalLibrarySection({
                     <input
                       id="webdav-user"
                       type="text"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       autoComplete="username"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="WebDAV 账号"
-                      className="mt-1.5 h-11 w-full rounded-lg border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
                     />
                   </div>
 
@@ -391,13 +401,13 @@ export function PersonalLibrarySection({
       </div>
 
       {/* Breadcrumbs + Action Toolbar */}
-      <div className="mt-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <div className="mt-5 flex flex-col justify-between gap-3.5 md:mt-6 md:flex-row md:items-center md:gap-4">
+        <div className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-0.5 text-sm sm:mx-0 sm:flex-wrap sm:px-0">
           {currentPath !== '/' && (
             <button
               type="button"
               onClick={() => onNavigateFolder(parentPath)}
-              className="mr-2 flex h-9 items-center gap-1 rounded-lg border border-black/10 bg-white px-3 text-xs text-[#18191C] hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+              className="mr-1 flex h-10 shrink-0 items-center gap-1 rounded-xl border border-black/10 bg-white px-3 text-xs text-[#18191C] whitespace-nowrap transition-transform active:scale-95 hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24] sm:h-9 sm:rounded-lg"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>上一级</span>
@@ -407,7 +417,7 @@ export function PersonalLibrarySection({
           <button
             type="button"
             onClick={() => onNavigateFolder('/')}
-            className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+            className={`min-h-9 shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               currentPath === '/'
                 ? 'bg-black/10 text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]'
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
@@ -419,15 +429,15 @@ export function PersonalLibrarySection({
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
             return (
-              <div key={crumb.path} className="flex items-center gap-1">
+              <div key={crumb.path} className="flex shrink-0 items-center gap-1">
                 <ChevronRight
-                  className="h-3.5 w-3.5 text-[#717784] dark:text-[#6B7280]"
+                  className="h-3.5 w-3.5 shrink-0 text-[#717784] dark:text-[#6B7280]"
                   aria-hidden="true"
                 />
                 <button
                   type="button"
                   onClick={() => onNavigateFolder(crumb.path)}
-                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                  className={`min-h-9 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     isLast
                       ? 'bg-black/10 text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]'
                       : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
@@ -440,31 +450,31 @@ export function PersonalLibrarySection({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           {filteredTracks.length > 0 && (
-            <>
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
               <button
                 type="button"
                 onClick={handlePlayAll}
-                className="flex h-10 items-center gap-2 rounded-lg bg-[#E13B2B] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-[#C93122] dark:text-[#F5F2EB]"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] hover:bg-[#C93122] dark:text-[#F5F2EB] sm:h-10 sm:rounded-lg"
               >
                 <Play className="h-3.5 w-3.5" />
-                <span>播放当前目录 ({filteredTracks.length})</span>
+                <span>播放全部 ({filteredTracks.length})</span>
               </button>
               <button
                 type="button"
                 onClick={handleShufflePlay}
-                className="flex h-10 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24] sm:h-10 sm:rounded-lg"
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 <span>随机播放</span>
               </button>
-            </>
+            </div>
           )}
 
           <div className="relative w-full sm:w-64">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF]"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF] sm:left-3 sm:h-3.5 sm:w-3.5"
               aria-hidden="true"
             />
             <input
@@ -473,14 +483,14 @@ export function PersonalLibrarySection({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="筛选目录或歌曲…"
               aria-label="筛选个人曲库"
-              className="h-10 w-full rounded-lg border border-black/10 bg-white pr-8 pl-9 text-xs text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+              className="h-11 w-full rounded-xl border border-black/10 bg-white pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:h-10 sm:rounded-lg sm:pl-9 sm:text-xs"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="清空筛选"
-                className="absolute top-1/2 right-2 -translate-y-1/2 p-1 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -566,7 +576,7 @@ export function PersonalLibrarySection({
               return (
                 <div
                   key={track.id}
-                  className={`flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition-colors sm:gap-4 sm:px-6 ${
+                  className={`flex min-h-[62px] items-center justify-between gap-3 px-4 py-3 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
                     isCurrent
                       ? 'bg-[#EFECE6]/70 dark:bg-[#181B22]'
                       : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
@@ -577,7 +587,7 @@ export function PersonalLibrarySection({
                       type="button"
                       onClick={() => onPlayTrack(track, filteredTracks)}
                       aria-label={isLive ? `暂停 ${track.title}` : `播放 ${track.title}`}
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                         isCurrent
                           ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
                           : 'border border-black/10 bg-[#F7F6F3] text-[#18191C] hover:border-black/25 dark:border-white/15 dark:bg-[#191C22] dark:text-[#F5F2EB] dark:hover:border-white/30'
@@ -600,7 +610,9 @@ export function PersonalLibrarySection({
                       <button
                         type="button"
                         onClick={() => onPlayTrack(track, filteredTracks)}
-                        className="block max-w-full truncate text-left text-sm font-semibold text-[#18191C] hover:underline focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
+                        className={`block max-w-full truncate text-left text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                          isCurrent ? 'text-[#E13B2B]' : 'text-[#18191C] dark:text-[#F5F2EB]'
+                        }`}
                       >
                         {track.title}
                       </button>
@@ -619,13 +631,11 @@ export function PersonalLibrarySection({
                     </div>
                   </div>
 
-                  <div className="hidden text-xs text-[#717784] dark:text-[#6B7280] md:block">
-                    {isCurrent && (
-                      <span className="font-mono-tuner text-[#E13B2B]">
-                        {isLive ? '正在播放' : isBuffering ? '缓冲中' : '已暂停'}
-                      </span>
-                    )}
-                  </div>
+                  {isCurrent && (
+                    <span className="font-mono-tuner shrink-0 text-[11px] font-medium text-[#E13B2B] md:text-xs">
+                      {isLive ? '正在播放' : isBuffering ? '缓冲中' : '已暂停'}
+                    </span>
+                  )}
                 </div>
               );
             })}

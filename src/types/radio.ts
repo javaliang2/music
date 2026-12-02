@@ -39,6 +39,9 @@ export interface RadioStation {
   language: string;
   streamUrl: string;
   fallbackUrl?: string;
+  fallbackCodec?: string;
+  fallbackBitrate?: number;
+  fallbackIsHls?: boolean;
   isHls?: boolean;
   requiresProxy?: boolean;
   codec: string;
@@ -52,3 +55,17 @@ export interface RadioStation {
 }
 
 export type PlaybackStatus = 'idle' | 'connecting' | 'playing' | 'paused' | 'error';
+
+export type EqPreset = 'balanced' | 'bass' | 'vocal' | 'flat';
+
+export type BoostDb = 0 | 3 | 6;
+
+export type AudioChannelMode = 'enhanced' | 'direct';
+
+export interface AudioSettings {
+  eqPreset: EqPreset;
+  boostDb: BoostDb;
+  preferHighQuality: boolean;
+  smartIosRouting: boolean;
+}
+

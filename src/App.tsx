@@ -93,6 +93,7 @@ export default function App() {
   const genreSectionRef = useRef<HTMLDivElement | null>(null);
   const mobileResultsRef = useRef<HTMLDivElement | null>(null);
   const mobileDiscoverDirectoryRef = useRef<HTMLElement | null>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -274,6 +275,14 @@ export default function App() {
     setTimeout(() => {
       mobileDiscoverDirectoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 40);
+  };
+
+  const handleOpenMobileSearch = () => {
+    setActiveNav('regions');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => {
+      mobileSearchInputRef.current?.focus();
+    }, 120);
   };
 
   const handleDesktopRegionSelect = (regionId: RegionCode) => {
@@ -461,9 +470,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F3] pb-32 text-[#18191C] dark:bg-[#0B0C0E] dark:text-[#F5F2EB] md:pb-28">
+    <div className="min-h-screen bg-[#F7F6F3] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#0B0C0E] dark:text-[#F5F2EB] md:pb-28">
       <TopBar
         activeNav={activeNav}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
         onSelectNav={handleSelectNav}
         onRandomTune={() => {
           if (activeNav === 'library') setActiveNav('discover');
@@ -473,33 +484,6 @@ export default function App() {
       <OfflineIndicator />
 
       <main className="mx-auto max-w-[1280px] px-4 sm:px-6">
-        {/* Mobile Workspace Quick Strip (non-sticky, 0px sticky budget) */}
-        <div className="flex items-center justify-between gap-3 pt-3.5 pb-0.5 md:hidden">
-          <span className="truncate text-[11px] font-medium tracking-wide text-[#5A606D] dark:text-[#9CA3AF]">
-            {activeNav === 'library'
-              ? 'WebDAV 私人云盘曲库'
-              : `全球华语广播与时事 · ${stations.length} 套频率`}
-          </span>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-            className="flex h-9 items-center gap-1.5 rounded-xl border border-black/10 bg-white/95 px-3 text-xs font-medium text-[#18191C] shadow-2xs whitespace-nowrap shrink-0 transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/12 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
-          >
-            {isDark ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                <span>日间模式</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                <span>夜间模式</span>
-              </>
-            )}
-          </button>
-        </div>
-
         {activeNav === 'library' ? (
           <>
             <div className="hidden items-center justify-end pt-6 md:flex">
@@ -543,9 +527,23 @@ export default function App() {
             {/* ============================================================== */}
             {/* MOBILE NATIVE APP VIEWS (< md)                                 */}
             {/* ============================================================== */}
-            <div className="space-y-6 pt-3 pb-4 md:hidden">
+            <div className="space-y-6 pt-3.5 pb-4 md:hidden">
               {activeNav === 'discover' && (
                 <>
+                  {/* Mobile Quick Search Bar */}
+                  <button
+                    type="button"
+                    onClick={handleOpenMobileSearch}
+                    className="flex h-11 w-full items-center gap-2.5 rounded-2xl border border-black/[0.08] bg-white px-3.5 text-left text-xs text-[#717784] shadow-2xs transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-[#13151A] dark:text-[#9CA3AF]"
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-[#5A606D] dark:text-[#9CA3AF]" aria-hidden="true" />
+                    <span className="truncate">
+                      {searchQuery.trim()
+                        ? `搜索：${searchQuery}`
+                        : `搜索 ${stations.length} 套华语电台、城市或 FM 频率…`}
+                    </span>
+                  </button>
+
                   {/* Mobile Active Tuner Card */}
                   {activeStation && (
                     <section
@@ -557,7 +555,7 @@ export default function App() {
                           type="button"
                           onClick={() => setNowPlayingOpen(true)}
                           aria-label="展开全屏播放器"
-                          className={`h-[84px] w-[84px] shrink-0 overflow-hidden rounded-2xl border border-black/10 shadow-sm transition-transform active:scale-95 dark:border-white/15 ${
+                          className={`h-[80px] w-[80px] shrink-0 overflow-hidden rounded-2xl border border-black/10 shadow-sm transition-transform active:scale-95 dark:border-white/15 ${
                             isHeroPlaying ? 'ring-2 ring-[#E13B2B]/45 ring-offset-2 ring-offset-white dark:ring-offset-[#15181F]' : ''
                           }`}
                         >
@@ -577,7 +575,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setNowPlayingOpen(true)}
-                            className="font-serif-editorial mt-1 block w-full truncate text-left text-[19px] leading-snug font-bold text-[#18191C] dark:text-[#F5F2EB]"
+                            className="font-serif-editorial mt-1 block w-full truncate text-left text-[18px] leading-snug font-bold text-[#18191C] dark:text-[#F5F2EB]"
                           >
                             {activeStation.name}
                           </button>
@@ -637,7 +635,7 @@ export default function App() {
                         )}
 
                       {/* Compact Thumb Action Row */}
-                      <div className="mt-4 flex items-center gap-2">
+                      <div className="mt-3.5 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => player.playStation(activeStation)}
@@ -866,7 +864,7 @@ export default function App() {
                 </>
               )}
 
-              {/* Mobile Tab 2: 频道探索 (Regions + Genres + Search) */}
+              {/* Mobile Tab 2: 频道探索 (Search + Regions + Genres) */}
               {(activeNav === 'regions' || activeNav === 'genres') && (
                 <>
                   <div>
@@ -874,11 +872,38 @@ export default function App() {
                       频道探索
                     </h1>
                     <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-                      点选地区卡片或流派标签，立即定位对应实时广播
+                      支持搜索电台、按地区频段或流派即时收听
                     </p>
                   </div>
 
-                  {/* 3-Column Compact Region Cards Grid */}
+                  {/* Mobile Native Search Bar */}
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      ref={mobileSearchInputRef}
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="搜索电台名称、城市、新闻或 FM 频率…"
+                      aria-label="搜索电台名称、城市或频率"
+                      className="h-11 w-full rounded-2xl border border-black/[0.08] bg-white pr-11 pl-10 text-sm text-[#18191C] shadow-2xs placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/10 dark:bg-[#13151A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="清空搜索"
+                        className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#5A606D] active:scale-90 dark:text-[#9CA3AF]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 2-Column Legible Region Cards Grid */}
                   <div>
                     <div className="mb-2.5 flex items-center justify-between">
                       <span className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
@@ -888,13 +913,13 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setRegionFilter('all')}
-                          className="text-xs font-medium text-[#E13B2B]"
+                          className="min-h-8 px-1 text-xs font-medium text-[#E13B2B]"
                         >
                           查看全部地区
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
                       {MOBILE_REGION_CARDS.map((card) => {
                         const active = regionFilter === card.id;
                         return (
@@ -902,21 +927,21 @@ export default function App() {
                             key={card.id}
                             type="button"
                             onClick={() => handleMobileRegionCardSelect(card.id)}
-                            className={`min-h-[54px] rounded-xl border p-2.5 text-left transition-all active:scale-[0.97] ${
+                            className={`min-h-[64px] rounded-2xl border p-3 text-left transition-all active:scale-[0.98] ${
                               active
                                 ? 'border-[#E13B2B] bg-[#FEF2F2] shadow-xs dark:bg-[#1E1415]'
                                 : 'border-black/[0.08] bg-white shadow-2xs dark:border-white/10 dark:bg-[#13151A]'
                             }`}
                           >
-                            <div className="flex items-baseline justify-between gap-1">
-                              <span className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                            <div className="flex items-baseline justify-between gap-1.5">
+                              <span className="truncate text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                                 {card.label}
                               </span>
-                              <span className="font-mono-tuner shrink-0 text-[11px] font-medium text-[#E13B2B]">
+                              <span className="font-mono-tuner shrink-0 text-xs font-semibold text-[#E13B2B]">
                                 {regionCounts[card.id] ?? 0}
                               </span>
                             </div>
-                            <p className="mt-0.5 truncate text-[10px] text-[#5A606D] dark:text-[#9CA3AF]">
+                            <p className="mt-1 truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
                               {card.desc}
                             </p>
                           </button>
@@ -934,7 +959,7 @@ export default function App() {
                           key={genre.id}
                           type="button"
                           onClick={() => applyGenreSelection(genre.id)}
-                          className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                          className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                             active
                               ? 'bg-[#18191C] text-white shadow-xs dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
                               : 'border border-black/[0.08] bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
@@ -948,7 +973,7 @@ export default function App() {
 
                   {/* Filtered Results (scroll anchor when tapping any region card) */}
                   <div ref={mobileResultsRef} className="scroll-mt-4">
-                    <div className="mb-2 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                    <div className="mb-2.5 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
                       <span>
                         筛选结果 · {activeRegionLabel} · {filteredStations.length} 套
                       </span>
@@ -956,7 +981,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={resetFilters}
-                          className="font-medium text-[#E13B2B]"
+                          className="min-h-8 px-1 font-medium text-[#E13B2B]"
                         >
                           重置条件
                         </button>
@@ -972,7 +997,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={resetFilters}
-                          className="mt-4 flex h-10 items-center gap-1.5 rounded-xl bg-[#EFECE6] px-4 text-xs text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]"
+                          className="mt-4 flex h-11 items-center gap-1.5 rounded-xl bg-[#EFECE6] px-4 text-xs font-medium text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>查看全部频道</span>
@@ -988,7 +1013,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowAllMobileList(true)}
-                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
+                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] transition-transform active:scale-[0.99] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
                       >
                         显示全部 {filteredStations.length} 个结果
                       </button>
@@ -1000,13 +1025,29 @@ export default function App() {
               {/* Mobile Tab 3: 我的收藏 */}
               {activeNav === 'favorites' && (
                 <>
-                  <div>
-                    <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
-                      我的收藏电台
-                    </h1>
-                    <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-                      已收藏 {filteredStations.length} 套频率 · 保存在本地设备
-                    </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                        我的收藏电台
+                      </h1>
+                      <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                        已收藏 {filteredStations.length} 套频率 · 保存在本地设备
+                      </p>
+                    </div>
+                    {filteredStations.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pick =
+                            filteredStations[Math.floor(Math.random() * filteredStations.length)];
+                          if (pick) player.playStation(pick);
+                        }}
+                        className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#E13B2B] px-3.5 text-xs font-semibold text-white shadow-xs shadow-[#E13B2B]/25 whitespace-nowrap transition-transform active:scale-95 dark:text-[#F5F2EB]"
+                      >
+                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>随机听收藏</span>
+                      </button>
+                    )}
                   </div>
 
                   {filteredStations.length === 0 ? (
@@ -1846,6 +1887,14 @@ export default function App() {
         isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
         elapsedSeconds={player.elapsedSeconds}
         sleepSecondsLeft={player.sleepSecondsLeft}
+        audioSettings={player.audioSettings}
+        channelMode={player.channelMode}
+        directReason={player.directReason}
+        activeStreamQuality={player.activeStreamQuality}
+        onEqPresetChange={player.setEqPreset}
+        onBoostDbChange={player.setBoostDb}
+        onPreferHighQualityChange={player.setPreferHighQuality}
+        onSmartIosRoutingChange={player.setSmartIosRouting}
         onClose={() => setNowPlayingOpen(false)}
         onTogglePlayPause={player.togglePlayPause}
         onPrev={player.playPrev}

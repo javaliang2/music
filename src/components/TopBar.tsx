@@ -1,9 +1,12 @@
+import { Moon, Sun } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 export type NavSection = 'discover' | 'regions' | 'genres' | 'favorites' | 'library';
 
 interface TopBarProps {
   activeNav: NavSection;
+  isDark: boolean;
+  onToggleTheme: () => void;
   onSelectNav: (section: NavSection) => void;
   onRandomTune: () => void;
 }
@@ -16,9 +19,15 @@ const NAV_ITEMS: { id: NavSection; label: string }[] = [
   { id: 'library', label: '个人曲库' },
 ];
 
-export function TopBar({ activeNav, onSelectNav, onRandomTune }: TopBarProps) {
+export function TopBar({
+  activeNav,
+  isDark,
+  onToggleTheme,
+  onSelectNav,
+  onRandomTune,
+}: TopBarProps) {
   return (
-    <header className="relative z-40 border-b border-black/10 bg-[#F7F6F3]/90 backdrop-blur-md dark:border-white/10 dark:bg-[#0B0C0E]/90 md:sticky md:top-0">
+    <header className="relative z-40 border-b border-black/[0.08] bg-[#F7F6F3]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B0C0E]/95 md:sticky md:top-0">
       <div className="mx-auto flex h-13 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-auto md:gap-8 md:py-4">
         {/* Zone 1: Single-line wordmark */}
         <button
@@ -59,11 +68,25 @@ export function TopBar({ activeNav, onSelectNav, onRandomTune }: TopBarProps) {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action on desktop; compact install + roam on mobile single row */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: 1 primary action on desktop; compact mobile app controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB] md:hidden"
+          >
+            {isDark ? (
+              <Sun className="h-[18px] w-[18px] text-[#E13B2B]" aria-hidden="true" />
+            ) : (
+              <Moon className="h-[18px] w-[18px] text-[#E13B2B]" aria-hidden="true" />
+            )}
+          </button>
+
           <div className="md:hidden">
             <PWAInstallButton compact />
           </div>
+
           <button
             type="button"
             onClick={onRandomTune}

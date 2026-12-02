@@ -182,15 +182,15 @@ export function PlayerBar({
         </div>
       )}
 
-      {/* Compact Mini-Player Row (50px height on mobile, full horizontal bar on desktop) */}
+      {/* Compact Mini-Player Row (48px height on mobile, full horizontal bar on desktop) */}
       {hasMedia && (
-        <div className="mx-auto flex h-[50px] max-w-[1280px] items-center justify-between gap-2 px-3 md:h-auto md:gap-4 md:px-6 md:py-2.5">
+        <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-2 px-3 md:h-auto md:gap-4 md:px-6 md:py-2.5">
           {/* Left: Tapping identity expands Full-Screen Player Sheet on mobile */}
           <button
             type="button"
             onClick={onOpenNowPlaying}
             aria-label="展开全屏播放器"
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#E13B2B] md:gap-3"
+            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity active:opacity-75 focus-visible:outline-2 focus-visible:outline-[#E13B2B] md:gap-3"
           >
             {isWebDav ? (
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-[#EFECE6] text-[#E13B2B] dark:border-white/10 dark:bg-[#181B22] md:h-11 md:w-11">
@@ -264,7 +264,7 @@ export function PlayerBar({
               aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
               className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 md:bg-[#E13B2B] md:shadow-sm md:shadow-[#E13B2B]/25 md:hover:scale-105 md:hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E13B2B] shadow-sm shadow-[#E13B2B]/30 md:h-auto md:w-auto md:bg-transparent md:shadow-none">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E13B2B] shadow-sm shadow-[#E13B2B]/30 md:h-auto md:w-auto md:bg-transparent md:shadow-none">
                 {isConnecting ? (
                   <Loader2 className="h-4 w-4 animate-spin md:h-5 md:w-5" />
                 ) : isPlaying ? (
@@ -279,7 +279,7 @@ export function PlayerBar({
               type="button"
               onClick={onNext}
               aria-label={isWebDav ? '下一首歌曲' : '下一家电台'}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
             >
               <SkipForward className="h-4 w-4" />
             </button>
@@ -410,16 +410,17 @@ export function PlayerBar({
         </div>
       )}
 
-      {/* Mobile Native 4-Tab Bottom Navigation Bar (52px height, <=15% total sticky height) */}
+      {/* Mobile Native 4-Tab Bottom Navigation Bar (48px height, <=15% total sticky height) */}
       <nav
         aria-label="底部主导航"
-        className="grid h-[52px] grid-cols-4 items-center border-t border-black/[0.06] dark:border-white/[0.06] md:hidden"
+        className="grid h-12 grid-cols-4 items-center border-t border-black/[0.06] dark:border-white/[0.06] md:hidden"
       >
         {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => onSelectNav(id)}
+            aria-current={isActive ? 'page' : undefined}
             className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
               isActive
                 ? 'text-[#E13B2B]'
@@ -432,8 +433,8 @@ export function PlayerBar({
                 className="absolute top-0 h-0.5 w-6 rounded-full bg-[#E13B2B]"
               />
             )}
-            <Icon className="h-5 w-5" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
-            <span className={`text-[11px] tracking-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
+            <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+            <span className={`text-[10px] tracking-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
               {label}
             </span>
           </button>

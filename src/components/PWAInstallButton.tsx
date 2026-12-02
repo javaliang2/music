@@ -38,7 +38,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         onClick={handleClick}
         className={
           compact
-            ? 'flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]'
+            ? 'flex h-10 min-h-[40px] items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]'
             : 'flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]'
         }
       >
@@ -59,7 +59,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border border-black/10 bg-white p-6 text-[#18191C] shadow-2xl dark:border-white/15 dark:bg-[#121418] dark:text-[#F5F2EB] sm:rounded-2xl"
+            className="animate-sheet-up w-full max-w-md rounded-t-3xl border border-black/10 bg-white p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-[#18191C] shadow-2xl dark:border-white/15 dark:bg-[#121418] dark:text-[#F5F2EB] sm:rounded-2xl sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
