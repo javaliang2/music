@@ -61,7 +61,7 @@ cd /opt
 git clone https://github.com/lje02/music.git
 
 # 3. 进入项目目录
-cd /opt/music
+cd music
 ```
 
 > **如果是私有仓库（Private）**：
