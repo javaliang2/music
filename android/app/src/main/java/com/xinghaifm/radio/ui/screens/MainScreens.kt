@@ -1,0 +1,1050 @@
+package com.xinghaifm.radio.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.model.GenreCategory
+import com.xinghaifm.radio.model.PlaybackStatus
+import com.xinghaifm.radio.model.RadioStation
+import com.xinghaifm.radio.model.RegionCode
+import com.xinghaifm.radio.model.SourceMode
+import com.xinghaifm.radio.model.WebDavEntry
+import com.xinghaifm.radio.ui.AppTab
+import com.xinghaifm.radio.ui.RadioUiState
+import com.xinghaifm.radio.ui.components.FmDialScaleRow
+import com.xinghaifm.radio.ui.components.GlassCard
+import com.xinghaifm.radio.ui.components.LiveSpectrumBars
+import com.xinghaifm.radio.ui.components.StationArtworkTile
+import com.xinghaifm.radio.ui.components.StationRowItem
+import com.xinghaifm.radio.ui.theme.AccentCrimson
+import com.xinghaifm.radio.ui.theme.LocalGlassPalette
+
+@Composable
+fun DiscoverTabScreen(
+    state: RadioUiState,
+    bottomInsetPadding: PaddingValues,
+    onPlayStation: (RadioStation) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onOpenDetail: (RadioStation) -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onSelectRegion: (RegionCode) -> Unit,
+    onSwitchToExplore: () -> Unit,
+    onNextStation: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val activeStation = state.currentStation
+    val filtered = state.filteredStations
+    var showAll by remember { mutableStateOf(false) }
+    val visibleStations = if (showAll || state.regionFilter != RegionCode.ALL) filtered else filtered.take(20)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomInsetPadding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Active Tuner Hero Glass Card
+        if (activeStation != null) {
+            item(key = "active_tuner") {
+                val isPlaying = state.sourceMode == SourceMode.RADIO && state.status == PlaybackStatus.PLAYING
+                val isConnecting = state.sourceMode == SourceMode.RADIO && state.status == PlaybackStatus.CONNECTING
+                val isFav = activeStation.id in state.favorites
+
+                GlassCard(cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(onClick = onOpenNowPlaying),
+                            ) {
+                                StationArtworkTile(station = activeStation, modifier = Modifier.matchParentSize())
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${activeStation.frequency} · ${activeStation.city} · ${activeStation.genre.label}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = AccentCrimson,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = activeStation.name,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = glass.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable(onClick = onOpenNowPlaying),
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = activeStation.currentProgram,
+                                        fontSize = 12.sp,
+                                        color = glass.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    LiveSpectrumBars(
+                                        status = if (state.sourceMode == SourceMode.RADIO) state.status else PlaybackStatus.IDLE,
+                                        barCount = 8,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (state.sourceMode == SourceMode.RADIO && state.errorMessage != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = AccentCrimson.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, AccentCrimson.copy(alpha = 0.35f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (state.isReconnecting) {
+                                            "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
+                                        } else {
+                                            state.errorMessage
+                                        },
+                                        fontSize = 12.sp,
+                                        color = AccentCrimson,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "换台",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AccentCrimson,
+                                        modifier = Modifier
+                                            .clickable(onClick = onNextStation)
+                                            .padding(start = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = { onPlayStation(activeStation) },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                            ) {
+                                when {
+                                    isConnecting -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("连接中…", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    isPlaying -> {
+                                        Icon(Icons.Rounded.Pause, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("暂停收听", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    else -> {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("立即收听", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+
+                            GlassActionSquareButton(onClick = onOpenNowPlaying) {
+                                Icon(Icons.Rounded.OpenInFull, contentDescription = "展开全屏", tint = glass.textPrimary, modifier = Modifier.size(18.dp))
+                            }
+                            GlassActionSquareButton(onClick = { onToggleFavorite(activeStation.id) }) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "收藏",
+                                    tint = if (isFav) AccentCrimson else glass.textSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            GlassActionSquareButton(onClick = { onOpenDetail(activeStation) }) {
+                                Icon(Icons.Rounded.CalendarMonth, contentDescription = "节目单", tint = glass.textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        FmDialScaleRow(
+                            stations = state.stations,
+                            activeStation = activeStation,
+                            onSelectStation = onPlayStation,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Featured Cities Horizontal Carousel
+        item(key = "featured_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("城市频率精选", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                Text(
+                    text = "全部 ${state.stations.size} 台 ›",
+                    fontSize = 12.sp,
+                    color = glass.textSecondary,
+                    modifier = Modifier.clickable(onClick = onSwitchToExplore),
+                )
+            }
+        }
+
+        item(key = "featured_row") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(state.featuredStations, key = { it.id }) { station ->
+                    val isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id
+                    GlassCard(
+                        active = isCurrent,
+                        cornerRadius = 22.dp,
+                        modifier = Modifier
+                            .width(178.dp)
+                            .clickable { onPlayStation(station) },
+                    ) {
+                        Column {
+                            StationArtworkTile(
+                                station = station,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(104.dp),
+                            )
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "${station.frequency} · ${station.city}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = AccentCrimson,
+                                    maxLines = 1,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = station.name.substringBefore("·").trim(),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recent Stations Row
+        if (state.recentStations.isNotEmpty()) {
+            item(key = "recent_row") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("最近收听", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.recentStations, key = { it.id }) { station ->
+                            val isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id
+                            GlassCard(
+                                active = isCurrent,
+                                cornerRadius = 16.dp,
+                                modifier = Modifier
+                                    .width(168.dp)
+                                    .clickable { onPlayStation(station) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    StationArtworkTile(
+                                        station = station,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = station.name.substringBefore("·").trim(),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isCurrent) AccentCrimson else glass.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${station.frequency} · ${station.city}",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.sp,
+                                            color = glass.textSecondary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Region Strip + Station Directory
+        item(key = "directory_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "全球华语电台 · ${state.regionFilter.label}",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = glass.textPrimary,
+                    )
+                    Text(
+                        text = "${filtered.size} 套频率",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = glass.textSecondary,
+                    )
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(RegionCode.entries, key = { it.id }) { region ->
+                        val active = state.regionFilter == region
+                        Surface(
+                            onClick = { onSelectRegion(region) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (active) AccentCrimson else glass.controlFill,
+                            border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
+                        ) {
+                            Text(
+                                text = region.label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (active) Color.White else glass.textSecondary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "directory_card") {
+            GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    visibleStations.forEachIndexed { idx, station ->
+                        StationRowItem(
+                            station = station,
+                            isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                            status = state.status,
+                            isFavorite = station.id in state.favorites,
+                            onPlayClick = { onPlayStation(station) },
+                            onFavoriteClick = { onToggleFavorite(station.id) },
+                            onDetailClick = { onOpenDetail(station) },
+                        )
+                        if (idx < visibleStations.lastIndex) {
+                            HorizontalDivider(color = glass.divider)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!showAll && state.regionFilter == RegionCode.ALL && filtered.size > 20) {
+            item(key = "expand_btn") {
+                OutlinedButton(
+                    onClick = { showAll = true },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                ) {
+                    Text("展开全部 ${filtered.size} 个全球电台", fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExploreTabScreen(
+    state: RadioUiState,
+    bottomInsetPadding: PaddingValues,
+    onSearchChange: (String) -> Unit,
+    onSelectRegion: (RegionCode) -> Unit,
+    onSelectGenre: (GenreCategory) -> Unit,
+    onResetFilters: () -> Unit,
+    onPlayStation: (RadioStation) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onOpenDetail: (RadioStation) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val filtered = state.filteredStations
+    val activeStation = state.currentStation
+    val hasFilter = state.regionFilter != RegionCode.ALL ||
+        state.genreFilter != GenreCategory.ALL ||
+        state.searchQuery.isNotBlank()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomInsetPadding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "search_bar") {
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("搜索电台名称、城市、新闻或 FM 频率…", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "清空")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        item(key = "region_grid") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("按地区与资讯分类收听", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = glass.textSecondary)
+                    if (state.regionFilter != RegionCode.ALL) {
+                        Text(
+                            text = "查看全部地区",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentCrimson,
+                            modifier = Modifier.clickable { onSelectRegion(RegionCode.ALL) },
+                        )
+                    }
+                }
+
+                val rows = RegionCode.mobileCards.chunked(2)
+                rows.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        pair.forEach { region ->
+                            val selected = state.regionFilter == region
+                            GlassCard(
+                                active = selected,
+                                cornerRadius = 18.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        onSelectRegion(if (selected) RegionCode.ALL else region)
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = region.label,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = glass.textPrimary,
+                                        )
+                                        Text(
+                                            text = "${state.regionCounts[region] ?: 0}",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AccentCrimson,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = region.desc,
+                                        fontSize = 11.sp,
+                                        color = glass.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "genre_chips") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(GenreCategory.entries, key = { it.id }) { genre ->
+                    val active = state.genreFilter == genre
+                    Surface(
+                        onClick = { onSelectGenre(genre) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) glass.textPrimary else glass.controlFill,
+                        border = BorderStroke(1.dp, glass.controlBorder),
+                    ) {
+                        Text(
+                            text = genre.label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (active) glass.background else glass.textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "results_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "筛选结果 · ${state.regionFilter.label} · ${filtered.size} 套",
+                    fontSize = 12.sp,
+                    color = glass.textSecondary,
+                )
+                if (hasFilter) {
+                    Text(
+                        text = "重置条件",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCrimson,
+                        modifier = Modifier.clickable(onClick = onResetFilters),
+                    )
+                }
+            }
+        }
+
+        item(key = "results_card") {
+            if (filtered.isEmpty()) {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 36.dp, horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Rounded.Radio, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(32.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("没有找到符合条件的电台", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(onClick = onResetFilters) {
+                            Text("查看全部频道")
+                        }
+                    }
+                }
+            } else {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        filtered.forEachIndexed { idx, station ->
+                            StationRowItem(
+                                station = station,
+                                isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                                status = state.status,
+                                isFavorite = station.id in state.favorites,
+                                onPlayClick = { onPlayStation(station) },
+                                onFavoriteClick = { onToggleFavorite(station.id) },
+                                onDetailClick = { onOpenDetail(station) },
+                            )
+                            if (idx < filtered.lastIndex) {
+                                HorizontalDivider(color = glass.divider)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FavoritesTabScreen(
+    state: RadioUiState,
+    bottomInsetPadding: PaddingValues,
+    onPlayStation: (RadioStation) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onOpenDetail: (RadioStation) -> Unit,
+    onExploreClick: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val favStations = state.stations.filter { it.id in state.favorites }
+    val activeStation = state.currentStation
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomInsetPadding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "fav_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("我的收藏电台", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                    Text("已收藏 ${favStations.size} 套频率 · 保存在本机", fontSize = 12.sp, color = glass.textSecondary)
+                }
+                if (favStations.isNotEmpty()) {
+                    Button(
+                        onClick = { onPlayStation(favStations.random()) },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("随机听", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        item(key = "fav_list") {
+            if (favStations.isEmpty()) {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp, horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Rounded.FavoriteBorder, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(34.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text("尚未收藏任何电台", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("轻点电台右侧心形按钮，即可一键加入常听列表", fontSize = 12.sp, color = glass.textSecondary)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onExploreClick,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("去发现全球华语电台", color = Color.White)
+                        }
+                    }
+                }
+            } else {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        favStations.forEachIndexed { idx, station ->
+                            StationRowItem(
+                                station = station,
+                                isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                                status = state.status,
+                                isFavorite = true,
+                                onPlayClick = { onPlayStation(station) },
+                                onFavoriteClick = { onToggleFavorite(station.id) },
+                                onDetailClick = { onOpenDetail(station) },
+                            )
+                            if (idx < favStations.lastIndex) {
+                                HorizontalDivider(color = glass.divider)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.recentStations.isNotEmpty()) {
+            item(key = "fav_recents") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("最近收听记录", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            state.recentStations.forEachIndexed { idx, station ->
+                                StationRowItem(
+                                    station = station,
+                                    isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                                    status = state.status,
+                                    isFavorite = station.id in state.favorites,
+                                    onPlayClick = { onPlayStation(station) },
+                                    onFavoriteClick = { onToggleFavorite(station.id) },
+                                    onDetailClick = { onOpenDetail(station) },
+                                )
+                                if (idx < state.recentStations.lastIndex) {
+                                    HorizontalDivider(color = glass.divider)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryTabScreen(
+    state: RadioUiState,
+    bottomInsetPadding: PaddingValues,
+    onConnect: (url: String, basePath: String, user: String, pass: String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onDisconnect: () -> Unit,
+    onPlayTrack: (WebDavEntry, List<WebDavEntry>) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    var serverUrl by rememberSaveable { mutableStateOf(state.webdavSavedUrl) }
+    var basePath by rememberSaveable { mutableStateOf(state.webdavSavedPath.ifBlank { "/" }) }
+    var username by rememberSaveable { mutableStateOf(state.webdavSavedUser) }
+    var password by rememberSaveable { mutableStateOf("") }
+
+    val tracksOnly = state.webdavEntries.filter { !it.isDirectory }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomInsetPadding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "webdav_header") {
+            Column {
+                Text("WebDAV 个人曲库", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                Text("直连 NAS / Alist / 网盘无损曲库 · 凭据仅留存在当前内存会话", fontSize = 12.sp, color = glass.textSecondary)
+            }
+        }
+
+        if (state.webdavConnection == null) {
+            item(key = "webdav_form") {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = AccentCrimson)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("连接 WebDAV 服务器", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedTextField(
+                            value = serverUrl,
+                            onValueChange = { serverUrl = it },
+                            label = { Text("服务器地址 (例: https://nas.example.com:5006)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = basePath,
+                            onValueChange = { basePath = it },
+                            label = { Text("音乐根目录路径 (默认 /)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = { Text("账号") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("密码 / 应用专用密码") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (state.webdavError != null) {
+                            Text(state.webdavError, fontSize = 12.sp, color = AccentCrimson)
+                        }
+
+                        Button(
+                            onClick = { onConnect(serverUrl, basePath, username, password) },
+                            enabled = !state.webdavLoading && serverUrl.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                        ) {
+                            if (state.webdavLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("正在握手验证…", color = Color.White)
+                            } else {
+                                Text("连接并浏览曲库", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            item(key = "webdav_connected_bar") {
+                GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = Color(0xFF10B981))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.webdavConnection.serverUrl,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "当前路径: ${state.webdavCurrentPath}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = glass.textSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                        IconButton(onClick = { onNavigate(state.webdavCurrentPath) }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+                        }
+                        OutlinedButton(onClick = onDisconnect, shape = RoundedCornerShape(12.dp)) {
+                            Text("断开", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            if (state.webdavCurrentPath != "/") {
+                item(key = "webdav_up") {
+                    val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
+                        if (it.isBlank()) "/" else "/$it/"
+                    }
+                    GlassCard(
+                        cornerRadius = 16.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigate(parent) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = AccentCrimson)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("返回上级目录", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            if (state.webdavLoading) {
+                item(key = "webdav_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = AccentCrimson)
+                    }
+                }
+            } else {
+                item(key = "webdav_list") {
+                    if (state.webdavEntries.isEmpty()) {
+                        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "此目录下没有子文件夹或受支持的音频文件",
+                                modifier = Modifier.padding(24.dp),
+                                color = glass.textSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    } else {
+                        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column {
+                                state.webdavEntries.forEachIndexed { idx, entry ->
+                                    val isPlayingTrack = state.sourceMode == SourceMode.WEBDAV && state.currentTrack?.id == entry.id
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (isPlayingTrack) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
+                                            .clickable {
+                                                if (entry.isDirectory) onNavigate(entry.path)
+                                                else onPlayTrack(entry, tracksOnly)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.AudioFile,
+                                            contentDescription = null,
+                                            tint = if (entry.isDirectory) Color(0xFFF59E0B) else AccentCrimson,
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (entry.isDirectory) entry.name else entry.title,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isPlayingTrack) AccentCrimson else glass.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (!entry.isDirectory) {
+                                                Text(
+                                                    text = "${entry.extension} · ${formatSize(entry.sizeBytes)}" +
+                                                        if (entry.artist.isNotBlank()) " · ${entry.artist}" else "",
+                                                    fontSize = 11.sp,
+                                                    color = glass.textSecondary,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (idx < state.webdavEntries.lastIndex) {
+                                        HorizontalDivider(color = glass.divider)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassActionSquareButton(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = glass.controlFill,
+        border = BorderStroke(1.dp, glass.controlBorder),
+        modifier = Modifier.size(44.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+private fun formatSize(bytes: Long): String {
+    if (bytes <= 0L) return "未知大小"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) String.format(java.util.Locale.US, "%.1f MB", mb) else "${bytes / 1024} KB"
+}
