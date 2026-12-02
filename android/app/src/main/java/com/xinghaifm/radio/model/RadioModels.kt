@@ -90,7 +90,7 @@ enum class EqPreset(val id: String, val label: String) {
 enum class ThemePreference(val id: String, val label: String) {
     SYSTEM("system", "跟随系统"),
     LIGHT("light", "日间玻璃"),
-    DARK("dark", "夜间暗影"),
+    DARK("dark", "柔雾深灰"),
 }
 
 data class WebDavEntry(

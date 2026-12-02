@@ -38,12 +38,15 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,17 +54,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.MainViewModel
+import com.xinghaifm.radio.ui.components.LocalCachedCovers
 import com.xinghaifm.radio.ui.components.MiniPlayerBar
 import com.xinghaifm.radio.ui.components.NowPlayingModalSheet
+import com.xinghaifm.radio.ui.components.PlaybackSettingsModalSheet
 import com.xinghaifm.radio.ui.components.StationDetailModalSheet
 import com.xinghaifm.radio.ui.screens.DiscoverTabScreen
 import com.xinghaifm.radio.ui.screens.ExploreTabScreen
@@ -82,7 +89,15 @@ class MainActivity : ComponentActivity() {
             RequestNotificationPermissionIfNeeded()
 
             XinghaiTheme(preference = state.themePreference) {
-                XinghaiMainScaffold(viewModel = viewModel)
+                XinghaiMainScaffold(
+                    viewModel = viewModel,
+                    onSyncSystemBars = { isDark ->
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = !isDark
+                            isAppearanceLightNavigationBars = !isDark
+                        }
+                    },
+                )
             }
         }
     }
@@ -108,10 +123,20 @@ private fun RequestNotificationPermissionIfNeeded() {
 }
 
 @Composable
-private fun XinghaiMainScaffold(viewModel: MainViewModel) {
+private fun XinghaiMainScaffold(
+    viewModel: MainViewModel,
+    onSyncSystemBars: (Boolean) -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val glass = LocalGlassPalette.current
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            onSyncSystemBars(glass.isDark)
+        }
+    }
 
+    CompositionLocalProvider(LocalCachedCovers provides state.cachedCovers) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -153,6 +178,7 @@ private fun XinghaiMainScaffold(viewModel: MainViewModel) {
                         val next = if (glass.isDark) ThemePreference.LIGHT else ThemePreference.DARK
                         viewModel.setThemePreference(next)
                     },
+                    onOpenSettings = { viewModel.setSettingsOpen(true) },
                 )
             },
         ) { innerPadding ->
@@ -246,6 +272,21 @@ private fun XinghaiMainScaffold(viewModel: MainViewModel) {
             )
         }
 
+        if (state.settingsOpen) {
+            PlaybackSettingsModalSheet(
+                state = state,
+                onDismiss = { viewModel.setSettingsOpen(false) },
+                onVolumeChange = viewModel::setVolume,
+                onToggleMute = viewModel::toggleMute,
+                onEqPresetChange = viewModel::setEqPreset,
+                onBoostDbChange = viewModel::setBoostDb,
+                onSetSleepTimer = viewModel::setSleepTimer,
+                onThemePreferenceChange = viewModel::setThemePreference,
+                onRefreshCovers = { viewModel.refreshCoverCache(force = true) },
+                onClearCoverCache = viewModel::clearCoverCache,
+            )
+        }
+
         state.detailStation?.let { station ->
             StationDetailModalSheet(
                 station = station,
@@ -257,6 +298,7 @@ private fun XinghaiMainScaffold(viewModel: MainViewModel) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -264,6 +306,7 @@ private fun TopGlassHeader(
     isDark: Boolean,
     onRandomTune: () -> Unit,
     onToggleTheme: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     Surface(
@@ -310,6 +353,22 @@ private fun TopGlassHeader(
                         Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(5.dp))
                         Text("漫游", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                    }
+                }
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = CircleShape,
+                    color = glass.controlFill,
+                    border = BorderStroke(1.dp, glass.controlBorder),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "播放与音效设置",
+                            tint = glass.textPrimary,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                 }
                 Surface(

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { STATION_ARTWORK_MAP } from '../data/stationArtwork.ts';
+import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type {
   AudioChannelMode,
   AudioSettings,
@@ -1470,10 +1470,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
         ],
       });
     } else if (currentStation) {
-      const stationCover =
-        currentStation.artworkKey && STATION_ARTWORK_MAP[currentStation.artworkKey]
-          ? STATION_ARTWORK_MAP[currentStation.artworkKey]
-          : null;
+      const stationCover = resolveStationArtworkUrl(currentStation);
       const artworkList = stationCover
         ? [
             { src: stationCover, sizes: '800x600', type: 'image/jpeg' },
