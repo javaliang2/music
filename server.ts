@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
@@ -146,6 +147,20 @@ function isMusicRelevant(raw: RadioBrowserRaw): boolean {
   );
 }
 
+function scoreStreamQuality(raw: RadioBrowserRaw): number {
+  const codec = (raw.codec || '').toUpperCase();
+  const bitrate = raw.bitrate > 0 ? Math.min(raw.bitrate, 512) : 64;
+  let codecBonus = 0;
+  if (codec.includes('FLAC')) codecBonus = 120;
+  else if (codec.includes('AAC')) codecBonus = 36;
+  else if (codec.includes('OGG') || codec.includes('OPUS')) codecBonus = 28;
+  else if (codec.includes('MP3')) codecBonus = 12;
+
+  const streamUrl = (raw.url_resolved || raw.url || '').trim();
+  const httpsBonus = streamUrl.startsWith('https://') ? 8 : 0;
+  return bitrate + codecBonus + httpsBonus;
+}
+
 async function fetchLiveStations(): Promise<RadioStation[]> {
   const now = Date.now();
   if (now - cache.fetchedAt < CACHE_TTL_MS && cache.stations.length > CURATED_STATIONS.length) {
@@ -171,13 +186,15 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
   ];
   const hosts = ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
 
-  const liveItems: RadioStation[] = [];
-  const seenUrls = new Set(
+  const curatedUrls = new Set(
     CURATED_STATIONS.flatMap((s) =>
       [s.streamUrl, s.fallbackUrl].filter((u): u is string => Boolean(u)).map((u) => u.replace(/^https?:\/\//, '').toLowerCase())
     )
   );
-  const seenNames = new Set(CURATED_STATIONS.map((s) => s.name.trim().toLowerCase()));
+  const curatedNames = new Set(CURATED_STATIONS.map((s) => s.name.trim().toLowerCase()));
+
+  const candidatesByName = new Map<string, RadioBrowserRaw[]>();
+  const seenUrls = new Set<string>(curatedUrls);
 
   for (const host of hosts) {
     try {
@@ -201,7 +218,7 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
         })
       );
 
-      let idx = 0;
+      let foundAny = false;
       for (const batch of results) {
         for (const raw of batch) {
           if (!isMusicRelevant(raw)) continue;
@@ -210,85 +227,127 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
 
           const normUrl = streamUrl.replace(/^https?:\/\//, '').toLowerCase();
           const cleanName = raw.name.trim().replace(/\s+/g, ' ');
-          if (!cleanName || seenUrls.has(normUrl) || seenNames.has(cleanName.toLowerCase())) continue;
+          const nameKey = cleanName.toLowerCase();
+          if (!cleanName || curatedNames.has(nameKey) || seenUrls.has(normUrl)) continue;
 
           seenUrls.add(normUrl);
-          seenNames.add(cleanName.toLowerCase());
-
-          const regionInfo = REGION_MAP[raw.countrycode] || {
-            region: 'global_net' as const,
-            label: '全球网络',
-            defaultCity: '全球华语网络',
-          };
-          const genreInfo = classifyGenre(cleanName, raw.tags || '');
-          const freq = extractFrequency(cleanName, raw.tags || '', idx++);
-          const isHls = raw.hls === 1 || streamUrl.includes('.m3u8');
-          const requiresProxy = streamUrl.startsWith('http://');
-          const rawCity = raw.state && raw.state.trim().length > 0 && raw.state.trim().length < 18 ? raw.state.trim() : '';
-          const countrySuffix = CITY_COUNTRY_SUFFIX[raw.countrycode];
-          const city = rawCity
-            ? countrySuffix && !rawCity.includes(countrySuffix)
-              ? `${rawCity} · ${countrySuffix}`
-              : rawCity
-            : regionInfo.defaultCity;
-
-          const displayLang =
-            raw.language && raw.language.trim()
-              ? raw.language
-                  .split(',')
-                  .slice(0, 2)
-                  .map((l) => l.trim())
-                  .map((l) =>
-                    l === 'chinese' || l === 'mandarin'
-                      ? '华语'
-                      : l === 'cantonese'
-                        ? '粤语'
-                        : l === 'hokkien'
-                          ? '闽南语'
-                          : l === 'english'
-                            ? '英语'
-                            : l
-                  )
-                  .join(' / ')
-              : raw.countrycode === 'HK' || raw.countrycode === 'MO'
-                ? '粤语 / 华语'
-                : '华语';
-
-          liveItems.push({
-            id: `rb-${raw.stationuuid.slice(0, 12)}`,
-            name: cleanName,
-            subtitle: `${regionInfo.label}实时在线音乐广播`,
-            frequency: freq.label,
-            frequencyNum: freq.num,
-            region: regionInfo.region,
-            regionLabel: regionInfo.label,
-            city,
-            genre: genreInfo.genre,
-            genreLabel: genreInfo.label,
-            language: displayLang,
-            streamUrl,
-            isHls,
-            requiresProxy,
-            codec: raw.codec && raw.codec !== 'UNKNOWN' ? raw.codec : isHls ? 'AAC' : 'MP3',
-            bitrate: raw.bitrate > 0 ? raw.bitrate : 128,
-            description: `来自${city}的实时在线华语音乐广播，支持跨终端即时调频收听。`,
-            currentProgram: `${genreInfo.label} · 24小时直播信号`,
-            schedule: [
-              { time: '06:00 - 12:00', title: '早间城市音乐广播', host: '直播主持' },
-              { time: '12:00 - 18:00', title: '午后好歌不间断', host: '音乐编辑' },
-              { time: '18:00 - 00:00', title: '晚间调频精选夜', host: '值班DJ' },
-            ],
-            source: 'live',
-          });
+          foundAny = true;
+          const group = candidatesByName.get(nameKey);
+          if (group) {
+            group.push(raw);
+          } else {
+            candidatesByName.set(nameKey, [raw]);
+          }
         }
       }
-      if (liveItems.length > 0) break;
+      if (foundAny) break;
     } catch {
       // Try next Radio Browser mirror
     }
   }
 
-  const merged = [...CURATED_STATIONS, ...liveItems.slice(0, 64)];
+  const scoredLive: { station: RadioStation; rank: number }[] = [];
+  let idx = 0;
+
+  for (const group of candidatesByName.values()) {
+    group.sort((a, b) => scoreStreamQuality(b) - scoreStreamQuality(a));
+    const primary = group[0];
+    const secondary = group.length > 1 ? group[group.length - 1] : undefined;
+
+    const cleanName = primary.name.trim().replace(/\s+/g, ' ');
+    const streamUrl = (primary.url_resolved || primary.url || '').trim();
+    const regionInfo = REGION_MAP[primary.countrycode] || {
+      region: 'global_net' as const,
+      label: '全球网络',
+      defaultCity: '全球华语网络',
+    };
+    const genreInfo = classifyGenre(cleanName, primary.tags || '');
+    const freq = extractFrequency(cleanName, primary.tags || '', idx++);
+    const isHls = primary.hls === 1 || streamUrl.includes('.m3u8');
+    const requiresProxy = streamUrl.startsWith('http://');
+    const rawCity =
+      primary.state && primary.state.trim().length > 0 && primary.state.trim().length < 18
+        ? primary.state.trim()
+        : '';
+    const countrySuffix = CITY_COUNTRY_SUFFIX[primary.countrycode];
+    const city = rawCity
+      ? countrySuffix && !rawCity.includes(countrySuffix)
+        ? `${rawCity} · ${countrySuffix}`
+        : rawCity
+      : regionInfo.defaultCity;
+
+    const displayLang =
+      primary.language && primary.language.trim()
+        ? primary.language
+            .split(',')
+            .slice(0, 2)
+            .map((l) => l.trim())
+            .map((l) =>
+              l === 'chinese' || l === 'mandarin'
+                ? '华语'
+                : l === 'cantonese'
+                  ? '粤语'
+                  : l === 'hokkien'
+                    ? '闽南语'
+                    : l === 'english'
+                      ? '英语'
+                      : l
+            )
+            .join(' / ')
+        : primary.countrycode === 'HK' || primary.countrycode === 'MO'
+          ? '粤语 / 华语'
+          : '华语';
+
+    const secondaryUrl = secondary ? (secondary.url_resolved || secondary.url || '').trim() : undefined;
+    const secondaryIsHls = secondary ? secondary.hls === 1 || Boolean(secondaryUrl?.includes('.m3u8')) : undefined;
+    const secondaryCodec = secondary
+      ? secondary.codec && secondary.codec !== 'UNKNOWN'
+        ? secondary.codec
+        : secondaryIsHls
+          ? 'AAC'
+          : 'MP3'
+      : undefined;
+    const secondaryBitrate = secondary ? (secondary.bitrate > 0 ? secondary.bitrate : 64) : undefined;
+
+    const station: RadioStation = {
+      id: `rb-${primary.stationuuid.slice(0, 12)}`,
+      name: cleanName,
+      subtitle: `${regionInfo.label}实时在线音乐广播`,
+      frequency: freq.label,
+      frequencyNum: freq.num,
+      region: regionInfo.region,
+      regionLabel: regionInfo.label,
+      city,
+      genre: genreInfo.genre,
+      genreLabel: genreInfo.label,
+      language: displayLang,
+      streamUrl,
+      fallbackUrl: secondaryUrl && secondaryUrl !== streamUrl ? secondaryUrl : undefined,
+      fallbackCodec: secondaryUrl && secondaryUrl !== streamUrl ? secondaryCodec : undefined,
+      fallbackBitrate: secondaryUrl && secondaryUrl !== streamUrl ? secondaryBitrate : undefined,
+      fallbackIsHls: secondaryUrl && secondaryUrl !== streamUrl ? secondaryIsHls : undefined,
+      isHls,
+      requiresProxy,
+      codec: primary.codec && primary.codec !== 'UNKNOWN' ? primary.codec : isHls ? 'AAC' : 'MP3',
+      bitrate: primary.bitrate > 0 ? primary.bitrate : 128,
+      description: `来自${city}的实时在线华语音乐广播，支持跨终端即时调频收听。`,
+      currentProgram: `${genreInfo.label} · 24小时直播信号`,
+      schedule: [
+        { time: '06:00 - 12:00', title: '早间城市音乐广播', host: '直播主持' },
+        { time: '12:00 - 18:00', title: '午后好歌不间断', host: '音乐编辑' },
+        { time: '18:00 - 00:00', title: '晚间调频精选夜', host: '值班DJ' },
+      ],
+      source: 'live',
+    };
+
+    const rank = scoreStreamQuality(primary) + Math.min(80, (primary.votes || 0) * 0.5);
+    scoredLive.push({ station, rank });
+  }
+
+  scoredLive.sort((a, b) => b.rank - a.rank);
+  const liveItems = scoredLive.slice(0, 64).map((item) => item.station);
+
+  const merged = [...CURATED_STATIONS, ...liveItems];
   cache = {
     stations: merged,
     fetchedAt: now,
@@ -416,10 +475,16 @@ async function createServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+        watch: null,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -431,7 +496,7 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Xinghai FM server running on http://0.0.0.0:${PORT}`);
   });
 }
