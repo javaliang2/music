@@ -1,4 +1,4 @@
-import { Moon, Sun } from 'lucide-react';
+import { Moon, SlidersHorizontal, Sun } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 export type NavSection = 'discover' | 'regions' | 'genres' | 'favorites' | 'library';
@@ -9,6 +9,7 @@ interface TopBarProps {
   onToggleTheme: () => void;
   onSelectNav: (section: NavSection) => void;
   onRandomTune: () => void;
+  onOpenSettings: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; label: string }[] = [
@@ -25,6 +26,7 @@ export function TopBar({
   onToggleTheme,
   onSelectNav,
   onRandomTune,
+  onOpenSettings,
 }: TopBarProps) {
   return (
     <header className="ios-glass-bar relative z-40 pt-[env(safe-area-inset-top)] md:sticky md:top-0">
@@ -62,13 +64,23 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action on desktop; compact mobile glass controls */}
+        {/* Zone 3: Top controls including settings, theme, and random tune */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="播放与音效设置"
+            title="播放与音效设置"
+            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:h-9 md:w-9"
+          >
+            <SlidersHorizontal className="h-[18px] w-[18px] md:h-4 md:w-4" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={onToggleTheme}
             aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB] md:hidden"
+            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:hidden"
           >
             {isDark ? (
               <Sun className="h-[18px] w-[18px] text-[#E13B2B]" aria-hidden="true" />

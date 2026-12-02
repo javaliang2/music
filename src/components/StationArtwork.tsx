@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Radio } from 'lucide-react';
-import { STATION_ARTWORK_MAP } from '../data/stationArtwork.ts';
+import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type { RadioStation } from '../types/radio.ts';
 
 interface StationArtworkProps {
@@ -22,7 +22,7 @@ const REGION_PALETTE: Record<string, string> = {
 
 export function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const imgPath = station.artworkKey ? STATION_ARTWORK_MAP[station.artworkKey] : undefined;
+  const imgPath = resolveStationArtworkUrl(station);
 
   if (imgPath && !imgFailed) {
     return (

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,23 +40,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.data.resolveCoverLocation
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
-import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.ui.theme.AccentCrimson
 import com.xinghaifm.radio.ui.theme.LocalGlassPalette
 import kotlin.math.abs
+
+val LocalCachedCovers = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 
 @Composable
 fun GlassCard(
@@ -83,45 +91,41 @@ fun StationArtworkTile(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val gradientColors = when (station.region) {
-        RegionCode.MAINLAND -> listOf(Color(0xFF9F1239), Color(0xFFE13B2B))
-        RegionCode.HONGKONG -> listOf(Color(0xFF1E3A8A), Color(0xFF4F46E5))
-        RegionCode.TAIWAN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7))
-        RegionCode.MACAU -> listOf(Color(0xFF7C2D12), Color(0xFFD97706))
-        RegionCode.SOUTHEAST_ASIA -> listOf(Color(0xFF047857), Color(0xFF0D9488))
-        RegionCode.AMERICAS_OCEANIA -> listOf(Color(0xFF312E81), Color(0xFF6366F1))
-        RegionCode.GLOBAL_NET -> listOf(Color(0xFF4C1D95), Color(0xFFDB2777))
-        RegionCode.NEWS -> listOf(Color(0xFF1F2937), Color(0xFFDC2626))
-        RegionCode.ALL -> listOf(Color(0xFF334155), Color(0xFF1E293B))
-    }
+    val location = resolveCoverLocation(station)
+    val cachedBitmap = LocalCachedCovers.current[location.key]
 
     Box(
-        modifier = modifier
-            .background(Brush.linearGradient(gradientColors)),
+        modifier = modifier.background(Color(0xFF2B3242)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(4.dp),
-        ) {
-            Text(
-                text = station.frequency.replace("FM ", "").replace("AM ", ""),
-                color = Color.White,
-                fontSize = if (compact) 12.sp else 17.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
+        if (cachedBitmap != null) {
+            Image(
+                bitmap = cachedBitmap,
+                contentDescription = "${station.city} · ${station.name}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
-            if (!compact) {
-                Text(
-                    text = station.city.substringBefore("·").trim(),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        } else {
+            Image(
+                painter = painterResource(id = location.fallbackRes),
+                contentDescription = "${station.city} · ${station.name}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (!compact) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.28f),
+                            )
+                        )
+                    )
+            )
         }
     }
 }

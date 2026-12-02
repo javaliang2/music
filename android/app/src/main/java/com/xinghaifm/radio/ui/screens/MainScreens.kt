@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +80,7 @@ import com.xinghaifm.radio.ui.components.StationArtworkTile
 import com.xinghaifm.radio.ui.components.StationRowItem
 import com.xinghaifm.radio.ui.theme.AccentCrimson
 import com.xinghaifm.radio.ui.theme.LocalGlassPalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun DiscoverTabScreen(
@@ -96,8 +99,11 @@ fun DiscoverTabScreen(
     val filtered = state.filteredStations
     var showAll by remember { mutableStateOf(false) }
     val visibleStations = if (showAll || state.regionFilter != RegionCode.ALL) filtered else filtered.take(20)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -406,7 +412,16 @@ fun DiscoverTabScreen(
                     items(RegionCode.entries, key = { it.id }) { region ->
                         val active = state.regionFilter == region
                         Surface(
-                            onClick = { onSelectRegion(region) },
+                            onClick = {
+                                onSelectRegion(region)
+                                scope.launch {
+                                    var headerIndex = 0
+                                    if (activeStation != null) headerIndex += 1
+                                    headerIndex += 2 // featured_header + featured_row
+                                    if (state.recentStations.isNotEmpty()) headerIndex += 1
+                                    listState.animateScrollToItem(headerIndex)
+                                }
+                            },
                             shape = RoundedCornerShape(999.dp),
                             color = if (active) AccentCrimson else glass.controlFill,
                             border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
@@ -479,8 +494,11 @@ fun ExploreTabScreen(
     val hasFilter = state.regionFilter != RegionCode.ALL ||
         state.genreFilter != GenreCategory.ALL ||
         state.searchQuery.isNotBlank()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -542,6 +560,9 @@ fun ExploreTabScreen(
                                     .weight(1f)
                                     .clickable {
                                         onSelectRegion(if (selected) RegionCode.ALL else region)
+                                        scope.launch {
+                                            listState.animateScrollToItem(3)
+                                        }
                                     },
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {

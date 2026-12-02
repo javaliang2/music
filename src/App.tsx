@@ -18,11 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import { CURATED_STATIONS } from './data/stationSeeds.ts';
-import { HERO_STUDIO_IMAGE, STATION_ARTWORK_MAP } from './data/stationArtwork.ts';
+import { HERO_STUDIO_IMAGE, resolveStationArtworkUrl } from './data/stationArtwork.ts';
 import { FmDialScale } from './components/FmDialScale.tsx';
 import { NowPlayingSheet } from './components/NowPlayingSheet.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PersonalLibrarySection } from './components/PersonalLibrarySection.tsx';
+import { PlaybackSettingsModal } from './components/PlaybackSettingsModal.tsx';
 import { PlayerBar } from './components/PlayerBar.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { SpectrumVisualizer } from './components/SpectrumVisualizer.tsx';
@@ -79,6 +80,7 @@ export default function App() {
   const [showAllMobileList, setShowAllMobileList] = useState(false);
   const [detailStation, setDetailStation] = useState<RadioStation | null>(null);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   // WebDAV in-memory session state (never stored in localStorage)
@@ -322,10 +324,7 @@ export default function App() {
   );
 
   const activeStation = player.currentStation || stations[0] || null;
-  const heroImageUrl =
-    activeStation?.artworkKey && STATION_ARTWORK_MAP[activeStation.artworkKey]
-      ? STATION_ARTWORK_MAP[activeStation.artworkKey]
-      : HERO_STUDIO_IMAGE;
+  const heroImageUrl = activeStation ? resolveStationArtworkUrl(activeStation) : HERO_STUDIO_IMAGE;
 
   const isHeroPlaying = player.sourceMode === 'radio' && player.status === 'playing';
   const isHeroConnecting = player.sourceMode === 'radio' && player.status === 'connecting';
@@ -461,12 +460,12 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#F2F3F7] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#08090C] dark:text-[#F5F2EB] md:pb-32">
+    <div className="relative min-h-screen overflow-x-clip bg-[#F2F3F7] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#232936] dark:text-[#F5F2EB] md:pb-32">
       {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-36 -right-32 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
-        <div className="absolute top-[34%] -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(71,85,105,0.18)_0%,rgba(71,85,105,0)_68%)]" />
-        <div className="absolute -bottom-32 right-[10%] h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.75)_0%,rgba(255,255,255,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.08)_0%,rgba(225,59,43,0)_68%)]" />
+        <div className="absolute top-[34%] -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(148,163,184,0.16)_0%,rgba(148,163,184,0)_68%)]" />
+        <div className="absolute -bottom-32 right-[10%] h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.75)_0%,rgba(255,255,255,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.1)_0%,rgba(225,59,43,0)_68%)]" />
       </div>
 
       <TopBar
@@ -478,6 +477,7 @@ export default function App() {
           if (activeNav === 'library') setActiveNav('discover');
           player.playRandom();
         }}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
       <OfflineIndicator />
 
@@ -929,7 +929,7 @@ export default function App() {
                           onClick={() => applyGenreSelection(genre.id)}
                           className={`min-h-11 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 ${
                             active
-                              ? 'bg-[#18191C] text-white shadow-sm dark:bg-white/90 dark:text-[#08090C]'
+                              ? 'bg-[#18191C] text-white shadow-sm dark:bg-white/90 dark:text-[#232936]'
                               : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
                           }`}
                         >
@@ -1887,6 +1887,24 @@ export default function App() {
         onClose={() => setDetailStation(null)}
         onPlay={player.playStation}
         onToggleFavorite={player.toggleFavorite}
+      />
+
+      <PlaybackSettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        volume={player.volume}
+        isMuted={player.isMuted}
+        onVolumeChange={player.setVolume}
+        onToggleMute={player.toggleMute}
+        audioSettings={player.audioSettings}
+        onEqPresetChange={player.setEqPreset}
+        onBoostDbChange={player.setBoostDb}
+        onPreferHighQualityChange={player.setPreferHighQuality}
+        onSmartIosRoutingChange={player.setSmartIosRouting}
+        sleepSecondsLeft={player.sleepSecondsLeft}
+        onSetSleepTimer={player.setSleepTimer}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
       />
     </div>
   );

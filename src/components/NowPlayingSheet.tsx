@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { STATION_ARTWORK_MAP } from '../data/stationArtwork.ts';
+import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type {
   ActiveStreamQuality,
   AudioSourceMode,
@@ -161,7 +161,7 @@ export function NowPlayingSheet({
 
   const displayCodec = activeStreamQuality?.codec || station?.codec;
   const displayBitrate = activeStreamQuality?.bitrate || station?.bitrate;
-  const ambientImg = !isWebDav && station?.artworkKey ? STATION_ARTWORK_MAP[station.artworkKey] : undefined;
+  const ambientImg = !isWebDav && station ? resolveStationArtworkUrl(station) : undefined;
 
   const channelSummary =
     channelMode === 'enhanced'

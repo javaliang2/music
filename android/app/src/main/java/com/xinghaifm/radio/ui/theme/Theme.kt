@@ -51,20 +51,20 @@ private val LightGlass = GlassPalette(
 
 private val DarkGlass = GlassPalette(
     isDark = true,
-    background = Color(0xFF08090C),
-    cardFill = Color(0xCC161920),
-    cardActiveFill = Color(0xE01F232E),
-    cardBorder = Color(0x26FFFFFF),
-    cardActiveBorder = Color(0x88E13B2B),
-    controlFill = Color(0xB8212530),
-    controlBorder = Color(0x26FFFFFF),
-    dockFill = Color(0xE614171E),
-    dockBorder = Color(0x29FFFFFF),
-    textPrimary = Color(0xFFF5F2EB),
-    textSecondary = Color(0xFF9CA3AF),
-    divider = Color(0x14FFFFFF),
-    ambientGlowTop = Color(0x2AE13B2B),
-    ambientGlowSide = Color(0x26475569),
+    background = Color(0xFF282E3B),
+    cardFill = Color(0xD8343B4B),
+    cardActiveFill = Color(0xEC453B49),
+    cardBorder = Color(0x40FFFFFF),
+    cardActiveBorder = Color(0x99E13B2B),
+    controlFill = Color(0xCE3E4659),
+    controlBorder = Color(0x38FFFFFF),
+    dockFill = Color(0xEC303746),
+    dockBorder = Color(0x42FFFFFF),
+    textPrimary = Color(0xFFF7F8FC),
+    textSecondary = Color(0xFFC8CFDD),
+    divider = Color(0x22FFFFFF),
+    ambientGlowTop = Color(0x26E13B2B),
+    ambientGlowSide = Color(0x3094A3B8),
 )
 
 val LocalGlassPalette = staticCompositionLocalOf { LightGlass }
@@ -85,12 +85,12 @@ fun XinghaiTheme(
     val colorScheme = if (useDark) {
         darkColorScheme(
             primary = AccentCrimson,
-            onPrimary = Color(0xFFF5F2EB),
+            onPrimary = Color(0xFFF7F8FC),
             background = palette.background,
-            surface = Color(0xFF14171E),
+            surface = Color(0xFF2C3341),
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
-            surfaceVariant = Color(0xFF1D212B),
+            surfaceVariant = Color(0xFF394254),
             onSurfaceVariant = palette.textSecondary,
         )
     } else {

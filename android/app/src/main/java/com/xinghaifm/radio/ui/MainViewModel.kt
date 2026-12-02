@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.xinghaifm.radio.data.CoverCacheManager
+import com.xinghaifm.radio.data.CoverLocation
 import com.xinghaifm.radio.data.PreferencesStore
 import com.xinghaifm.radio.data.StationCatalog
 import com.xinghaifm.radio.data.WebDavAuthHolder
@@ -31,6 +34,7 @@ import com.xinghaifm.radio.model.WebDavConnection
 import com.xinghaifm.radio.model.WebDavEntry
 import com.xinghaifm.radio.player.PlaybackBridge
 import com.xinghaifm.radio.player.RadioPlaybackService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +68,7 @@ data class RadioUiState(
     val trackPositionMs: Long = 0L,
     val trackDurationMs: Long = 0L,
     val sleepSecondsLeft: Int? = null,
+    val activeSleepMinutes: Int? = null,
     val volume: Float = 0.9f,
     val isMuted: Boolean = false,
     val favorites: List<String> = emptyList(),
@@ -82,7 +87,14 @@ data class RadioUiState(
     val webdavError: String? = null,
     // Active modal sheets
     val nowPlayingOpen: Boolean = false,
+    val settingsOpen: Boolean = false,
     val detailStation: RadioStation? = null,
+    // Network city cover cache state
+    val cachedCovers: Map<String, ImageBitmap> = emptyMap(),
+    val coverCacheCount: Int = 0,
+    val coverCacheTotal: Int = CoverLocation.entries.size,
+    val coverCacheBytes: Long = 0L,
+    val coverCacheDownloading: Boolean = false,
 ) {
     val filteredStations: List<RadioStation>
         get() {
@@ -121,6 +133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = PreferencesStore(application)
     private val webDavClient = WebDavClient()
+    private val coverCacheManager = CoverCacheManager(application)
 
     private val _uiState = MutableStateFlow(
         RadioUiState(
@@ -147,6 +160,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var reconnectCount = 0
     private var reconnectJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var coverSyncJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -176,6 +190,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         connectMediaController()
         startTickerLoop()
+        initCoverCache()
+    }
+
+    private fun initCoverCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (diskMap, summary) = coverCacheManager.loadDiskCache()
+            _uiState.update {
+                it.copy(
+                    cachedCovers = diskMap,
+                    coverCacheCount = summary.cachedCount,
+                    coverCacheTotal = summary.totalCount,
+                    coverCacheBytes = summary.totalBytes,
+                )
+            }
+            refreshCoverCache(force = false)
+        }
+    }
+
+    fun refreshCoverCache(force: Boolean = true) {
+        coverSyncJob?.cancel()
+        coverSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(coverCacheDownloading = true) }
+            try {
+                coverCacheManager.syncMissingCovers(
+                    stations = _uiState.value.stations,
+                    forceRefresh = force,
+                ) { map, summary ->
+                    _uiState.update {
+                        it.copy(
+                            cachedCovers = map,
+                            coverCacheCount = summary.cachedCount,
+                            coverCacheTotal = summary.totalCount,
+                            coverCacheBytes = summary.totalBytes,
+                        )
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(coverCacheDownloading = false) }
+            }
+        }
+    }
+
+    fun clearCoverCache() {
+        coverSyncJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            val (emptyMap, summary) = coverCacheManager.clearCache()
+            _uiState.update {
+                it.copy(
+                    cachedCovers = emptyMap,
+                    coverCacheCount = summary.cachedCount,
+                    coverCacheTotal = summary.totalCount,
+                    coverCacheBytes = summary.totalBytes,
+                    coverCacheDownloading = false,
+                )
+            }
+        }
     }
 
     private fun connectMediaController() {
@@ -507,11 +577,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSleepTimer(minutes: Int?) {
         sleepTimerJob?.cancel()
         if (minutes == null || minutes <= 0) {
-            _uiState.update { it.copy(sleepSecondsLeft = null) }
+            _uiState.update { it.copy(sleepSecondsLeft = null, activeSleepMinutes = null) }
             return
         }
         val total = minutes * 60
-        _uiState.update { it.copy(sleepSecondsLeft = total) }
+        _uiState.update { it.copy(sleepSecondsLeft = total, activeSleepMinutes = minutes) }
         sleepTimerJob = viewModelScope.launch {
             var remaining = total
             while (remaining > 0) {
@@ -520,7 +590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(sleepSecondsLeft = remaining) }
             }
             pausePlayback()
-            _uiState.update { it.copy(sleepSecondsLeft = null) }
+            _uiState.update { it.copy(sleepSecondsLeft = null, activeSleepMinutes = null) }
         }
     }
 
@@ -604,6 +674,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNowPlayingOpen(open: Boolean) {
         _uiState.update { it.copy(nowPlayingOpen = open) }
+    }
+
+    fun setSettingsOpen(open: Boolean) {
+        _uiState.update { it.copy(settingsOpen = open) }
     }
 
     fun setDetailStation(station: RadioStation?) {
@@ -703,6 +777,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         PlaybackBridge.onPreviousRequested = null
         reconnectJob?.cancel()
         sleepTimerJob?.cancel()
+        coverSyncJob?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onCleared()
