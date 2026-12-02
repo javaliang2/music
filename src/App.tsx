@@ -464,9 +464,9 @@ export default function App() {
     <div className="relative min-h-screen overflow-x-clip bg-[#F2F3F7] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#08090C] dark:text-[#F5F2EB] md:pb-32">
       {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-28 -right-24 h-[420px] w-[420px] rounded-full bg-[#E13B2B]/[0.07] blur-[120px] dark:bg-[#E13B2B]/[0.13]" />
-        <div className="absolute top-[38%] -left-32 h-[380px] w-[380px] rounded-full bg-[#64748B]/[0.08] blur-[120px] dark:bg-[#475569]/[0.14]" />
-        <div className="absolute -bottom-24 right-[15%] h-[340px] w-[340px] rounded-full bg-white/80 blur-[100px] dark:bg-[#E13B2B]/[0.06]" />
+        <div className="absolute -top-36 -right-32 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
+        <div className="absolute top-[34%] -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(71,85,105,0.18)_0%,rgba(71,85,105,0)_68%)]" />
+        <div className="absolute -bottom-32 right-[10%] h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.75)_0%,rgba(255,255,255,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.08)_0%,rgba(225,59,43,0)_68%)]" />
       </div>
 
       <TopBar

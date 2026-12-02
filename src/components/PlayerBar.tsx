@@ -177,7 +177,7 @@ export function PlayerBar({
             value={Math.min(trackCurrentTime, trackDuration)}
             onChange={(e) => onSeekTrack(parseFloat(e.target.value))}
             aria-label="拖动调节歌曲播放进度"
-            className="studio-slider block h-2 w-full"
+            className="studio-slider block h-5 w-full"
           />
         </div>
       )}
@@ -421,7 +421,7 @@ export function PlayerBar({
             type="button"
             onClick={() => onSelectNav(id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+            className={`relative isolate flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
               isActive
                 ? 'text-[#E13B2B]'
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'

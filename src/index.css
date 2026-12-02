@@ -94,54 +94,48 @@
   }
 
   .ios-glass-card {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.58) 100%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.76);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.72) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.82);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.92),
-      0 12px 30px -14px rgba(15, 23, 42, 0.11),
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 10px 26px -14px rgba(15, 23, 42, 0.1),
       0 1px 3px rgba(15, 23, 42, 0.04);
   }
 
   html.dark .ios-glass-card {
-    background: linear-gradient(180deg, rgba(35, 39, 49, 0.62) 0%, rgba(20, 22, 29, 0.54) 100%);
+    background: linear-gradient(180deg, rgba(35, 39, 49, 0.78) 0%, rgba(20, 22, 29, 0.72) 100%);
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      0 16px 38px -14px rgba(0, 0, 0, 0.68);
+      inset 0 1px 0 rgba(255, 255, 255, 0.15),
+      0 14px 32px -14px rgba(0, 0, 0, 0.65);
   }
 
   .ios-glass-card-active {
-    background: linear-gradient(180deg, rgba(255, 250, 249, 0.86) 0%, rgba(255, 242, 240, 0.72) 100%);
-    -webkit-backdrop-filter: blur(24px) saturate(190%);
-    backdrop-filter: blur(24px) saturate(190%);
+    background: linear-gradient(180deg, rgba(255, 250, 249, 0.94) 0%, rgba(255, 242, 240, 0.84) 100%);
     border: 1px solid rgba(225, 59, 43, 0.45);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 14px 32px -14px rgba(225, 59, 43, 0.22);
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      0 12px 28px -14px rgba(225, 59, 43, 0.22);
   }
 
   html.dark .ios-glass-card-active {
-    background: linear-gradient(180deg, rgba(48, 29, 32, 0.72) 0%, rgba(27, 20, 23, 0.66) 100%);
+    background: linear-gradient(180deg, rgba(52, 30, 33, 0.86) 0%, rgba(29, 20, 23, 0.8) 100%);
     border: 1px solid rgba(225, 59, 43, 0.5);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      0 16px 36px -14px rgba(225, 59, 43, 0.25);
+      0 14px 32px -14px rgba(225, 59, 43, 0.24);
   }
 
   .ios-glass-control {
-    background: rgba(255, 255, 255, 0.66);
-    -webkit-backdrop-filter: blur(18px) saturate(175%);
-    backdrop-filter: blur(18px) saturate(175%);
-    border: 1px solid rgba(255, 255, 255, 0.78);
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.84);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
       0 3px 10px -4px rgba(15, 23, 42, 0.08);
   }
 
   html.dark .ios-glass-control {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.09);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.14),

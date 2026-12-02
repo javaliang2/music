@@ -12,7 +12,7 @@ function getInitialTheme(): AppTheme {
   } catch {
     // Ignore storage errors
   }
-  return document.documentElement.classList.contains('dark') ? 'dark' : 'dark';
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
 export function useTheme() {

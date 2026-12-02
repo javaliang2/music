@@ -142,6 +142,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
   volumeRef.current = volume;
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
+  const trackCurrentTimeRef = useRef(trackCurrentTime);
+  trackCurrentTimeRef.current = trackCurrentTime;
 
   const getActiveAudio = useCallback((): HTMLAudioElement | null => {
     return activeChannelRef.current === 'enhanced'
@@ -822,9 +824,9 @@ export function useRadioPlayer(stations: RadioStation[]) {
         const station = currentStationRef.current;
         if (!station) return;
 
-        // If enhanced proxy stream fails on initial attempt, try native direct stream before fallback
-        if (channel === 'enhanced' && reconnectAttemptRef.current === 0 && retryStepRef.current === 0) {
-          startRadioPlayback(station, 0, true, true, 'fallback');
+        // If enhanced stream fails before reconnect loop, fall back to native direct channel
+        if (channel === 'enhanced' && reconnectAttemptRef.current === 0) {
+          startRadioPlayback(station, retryStepRef.current, true, true, 'fallback');
           return;
         }
 
@@ -1559,10 +1561,10 @@ export function useRadioPlayer(stations: RadioStation[]) {
         }
       });
       safeSetHandler('seekbackward', (details) => {
-        seekTrack(Math.max(0, trackCurrentTime - (details.seekOffset || 10)));
+        seekTrack(Math.max(0, trackCurrentTimeRef.current - (details.seekOffset || 10)));
       });
       safeSetHandler('seekforward', (details) => {
-        seekTrack(trackCurrentTime + (details.seekOffset || 10));
+        seekTrack(trackCurrentTimeRef.current + (details.seekOffset || 10));
       });
     } else {
       safeSetHandler('seekto', null);
@@ -1589,7 +1591,6 @@ export function useRadioPlayer(stations: RadioStation[]) {
     sourceMode,
     status,
     togglePlayPause,
-    trackCurrentTime,
   ]);
 
   return {
