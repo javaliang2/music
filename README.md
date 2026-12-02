@@ -80,9 +80,11 @@ cd /opt/music
 docker compose up -d --build
 ```
 
-- 默认监听 `3000` 端口。如需更换宿主机端口（例如改用 `8080`）：
+- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:8000`（不直接对公网开放端口）。如需更换宿主机端口（例如改用 `8080`）：
   ```bash
   PORT=8080 docker compose up -d --build
+  # 如无反向代理、确需直接开放端口监听（不推荐公网裸奔）：
+  BIND_HOST=0.0.0.0 PORT=8000 docker compose up -d --build
   ```
 - 检查运行状态与日志：
   ```bash
@@ -91,7 +93,7 @@ docker compose up -d --build
   ```
 - 验证接口是否正常：
   ```bash
-  curl http://127.0.0.1:3000/api/health
+  curl http://127.0.0.1:8000/api/health
   ```
   返回 `{"ok":true}` 即表示服务已就绪。
 
@@ -102,10 +104,10 @@ cd /opt/music
 npm install
 npm run build
 npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
-NODE_ENV=production PORT=3000 node server.mjs
+NODE_ENV=production PORT=8000 node server.mjs
 ```
 
-> 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=3000 pm2 start server.mjs --name xinghai-fm`
+> 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=8000 pm2 start server.mjs --name xinghai-fm`
 
 ---
 

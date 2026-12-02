@@ -15,7 +15,7 @@ import type { GenreCategory, RadioStation, RegionCode } from './src/types/radio.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 8000 : 3000);
 const CACHE_TTL_MS = 20 * 60 * 1000;
 
 interface RadioBrowserRaw {
