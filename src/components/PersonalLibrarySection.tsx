@@ -187,7 +187,7 @@ export function PersonalLibrarySection({
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className="min-h-10 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-all active:scale-95 hover:border-black/25 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:border-white/30 dark:hover:bg-[#1B1E24] md:rounded-lg"
+                    className="ios-glass-control min-h-10 rounded-full px-3.5 py-2 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
                   >
                     {preset.label}
                   </button>
@@ -198,14 +198,14 @@ export function PersonalLibrarySection({
               </p>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 border-y border-black/10 divide-x divide-black/10 py-4 text-xs dark:border-white/10 dark:divide-white/10 sm:mt-8">
-              <div className="pr-4">
+            <div className="ios-glass-card mt-6 grid grid-cols-2 divide-x divide-black/[0.08] rounded-2xl py-4 text-xs dark:divide-white/[0.1] sm:mt-8">
+              <div className="px-4">
                 <div className="text-[#5A606D] dark:text-[#9CA3AF]">支持音频格式</div>
                 <div className="font-mono-tuner mt-1 font-medium text-[#18191C] dark:text-[#F5F2EB]">
                   FLAC · MP3 · M4A · WAV
                 </div>
               </div>
-              <div className="pl-4">
+              <div className="px-4">
                 <div className="text-[#5A606D] dark:text-[#9CA3AF]">凭据与隐私</div>
                 <div className="mt-1 font-medium text-[#18191C] dark:text-[#F5F2EB]">
                   仅内存会话中继，不落盘保存密码
@@ -218,7 +218,7 @@ export function PersonalLibrarySection({
           <div className="lg:col-span-7">
             <form
               onSubmit={handleSubmit}
-              className="rounded-2xl border border-black/10 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#121418] dark:shadow-none sm:rounded-xl sm:p-8"
+              className="ios-glass-card rounded-[28px] p-5 sm:p-8"
             >
               <h2 className="font-serif-editorial text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 配置 WebDAV 连接
@@ -246,7 +246,7 @@ export function PersonalLibrarySection({
                     value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
                     placeholder="https://dav.example.com/dav"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
+                    className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                   />
                 </div>
 
@@ -266,7 +266,7 @@ export function PersonalLibrarySection({
                     value={basePath}
                     onChange={(e) => setBasePath(e.target.value)}
                     placeholder="/Music 或 /"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
+                    className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                   />
                 </div>
 
@@ -288,7 +288,7 @@ export function PersonalLibrarySection({
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="WebDAV 账号"
-                      className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-[#F7F6F3] px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:rounded-lg"
+                      className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                     />
                   </div>
 
@@ -307,7 +307,7 @@ export function PersonalLibrarySection({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="输入密码"
-                        className="h-11 w-full rounded-lg border border-black/15 bg-[#F7F6F3] pr-11 pl-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#0B0C0E] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                        className="ios-glass-inset h-11 w-full rounded-2xl pr-11 pl-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                       />
                       <button
                         type="button"
@@ -328,7 +328,7 @@ export function PersonalLibrarySection({
                 {error && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+                    className="flex items-start gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
                     <span>{error}</span>
@@ -339,7 +339,7 @@ export function PersonalLibrarySection({
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#E13B2B] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#C93122] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+                    className="ios-glass-btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
                   >
                     {isLoading ? (
                       <>
@@ -383,7 +383,7 @@ export function PersonalLibrarySection({
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+            className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>刷新目录</span>
@@ -392,7 +392,7 @@ export function PersonalLibrarySection({
           <button
             type="button"
             onClick={onDisconnect}
-            className="flex h-10 items-center gap-2 rounded-lg border border-black/10 px-3.5 text-xs font-medium text-[#374151] whitespace-nowrap shrink-0 hover:border-[#E13B2B]/60 hover:text-[#18191C] dark:border-white/15 dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
+            className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#374151] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
           >
             <Unplug className="h-3.5 w-3.5" />
             <span>断开连接</span>
@@ -407,7 +407,7 @@ export function PersonalLibrarySection({
             <button
               type="button"
               onClick={() => onNavigateFolder(parentPath)}
-              className="mr-1 flex h-10 shrink-0 items-center gap-1 rounded-xl border border-black/10 bg-white px-3 text-xs text-[#18191C] whitespace-nowrap transition-transform active:scale-95 hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24] sm:h-9 sm:rounded-lg"
+              className="ios-glass-control mr-1 flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-xs text-[#18191C] whitespace-nowrap transition-transform active:scale-95 dark:text-[#F5F2EB] sm:h-9"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>上一级</span>
@@ -417,9 +417,9 @@ export function PersonalLibrarySection({
           <button
             type="button"
             onClick={() => onNavigateFolder('/')}
-            className={`min-h-9 shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`min-h-9 shrink-0 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               currentPath === '/'
-                ? 'bg-black/10 text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]'
+                ? 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
             }`}
           >
@@ -437,9 +437,9 @@ export function PersonalLibrarySection({
                 <button
                   type="button"
                   onClick={() => onNavigateFolder(crumb.path)}
-                  className={`min-h-9 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  className={`min-h-9 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     isLast
-                      ? 'bg-black/10 text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]'
+                      ? 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
                       : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
                   }`}
                 >
@@ -456,7 +456,7 @@ export function PersonalLibrarySection({
               <button
                 type="button"
                 onClick={handlePlayAll}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] hover:bg-[#C93122] dark:text-[#F5F2EB] sm:h-10 sm:rounded-lg"
+                className="ios-glass-btn-primary flex h-11 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] dark:text-[#F5F2EB] sm:h-10"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span>播放全部 ({filteredTracks.length})</span>
@@ -464,7 +464,7 @@ export function PersonalLibrarySection({
               <button
                 type="button"
                 onClick={handleShufflePlay}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24] sm:h-10 sm:rounded-lg"
+                className="ios-glass-control flex h-11 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] dark:text-[#F5F2EB] sm:h-10"
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 <span>随机播放</span>
@@ -483,14 +483,14 @@ export function PersonalLibrarySection({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="筛选目录或歌曲…"
               aria-label="筛选个人曲库"
-              className="h-11 w-full rounded-xl border border-black/10 bg-white pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:h-10 sm:rounded-lg sm:pl-9 sm:text-xs"
+              className="ios-glass-control h-11 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:h-10 sm:pl-9 sm:text-xs"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="清空筛选"
-                className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -502,7 +502,7 @@ export function PersonalLibrarySection({
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-center gap-2.5 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+          className="mt-4 flex items-center gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-3 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
           <span>{error}</span>
@@ -510,9 +510,9 @@ export function PersonalLibrarySection({
       )}
 
       {/* Directory Listing */}
-      <div className="mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#111317] md:mt-6 md:rounded-xl">
+      <div className="ios-glass-card mt-5 overflow-hidden rounded-3xl md:mt-6">
         {isLoading ? (
-          <div className="divide-y divide-black/8 dark:divide-white/8">
+          <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center justify-between px-6 py-4">
                 <div className="flex items-center gap-3.5">
@@ -537,7 +537,7 @@ export function PersonalLibrarySection({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-black/8 dark:divide-white/8">
+          <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
             {/* Subfolders */}
             {filteredFolders.map((folder) => (
               <button
@@ -547,10 +547,10 @@ export function PersonalLibrarySection({
                   setSearchQuery('');
                   onNavigateFolder(folder.path);
                 }}
-                className="flex min-h-[58px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] sm:px-6"
+                className="flex min-h-[58px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] sm:px-6"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-[#EFECE6] text-[#374151] dark:border-white/10 dark:bg-[#171A20] dark:text-[#D1D5DB]">
+                  <div className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#374151] dark:text-[#D1D5DB]">
                     <Folder className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -578,8 +578,8 @@ export function PersonalLibrarySection({
                   key={track.id}
                   className={`flex min-h-[62px] items-center justify-between gap-3 px-4 py-3 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
                     isCurrent
-                      ? 'bg-[#EFECE6]/70 dark:bg-[#181B22]'
-                      : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
+                      ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
+                      : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
@@ -589,8 +589,8 @@ export function PersonalLibrarySection({
                       aria-label={isLive ? `暂停 ${track.title}` : `播放 ${track.title}`}
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                         isCurrent
-                          ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
-                          : 'border border-black/10 bg-[#F7F6F3] text-[#18191C] hover:border-black/25 dark:border-white/15 dark:bg-[#191C22] dark:text-[#F5F2EB] dark:hover:border-white/30'
+                          ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                          : 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
                       }`}
                     >
                       {isBuffering ? (
