@@ -14,7 +14,7 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=8000
 
 COPY package.json .npmrc ./
 RUN npm install --omit=dev --legacy-peer-deps --no-audit --no-fund && npm cache clean --force
@@ -25,7 +25,7 @@ COPY --from=builder /app/server.mjs ./server.mjs
 RUN chown -R node:node /app
 USER node
 
-EXPOSE 3000
+EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -qO- http://127.0.0.1:${PORT}/api/health >/dev/null 2>&1 || exit 1
