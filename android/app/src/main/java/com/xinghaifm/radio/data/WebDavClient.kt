@@ -1,0 +1,324 @@
+package com.xinghaifm.radio.data
+
+import android.util.Xml
+import com.xinghaifm.radio.model.WebDavConnection
+import com.xinghaifm.radio.model.WebDavEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Credentials
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.xmlpull.v1.XmlPullParser
+import java.io.StringReader
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
+
+object WebDavAuthHolder {
+    @Volatile
+    private var activeOrigin: String? = null
+
+    @Volatile
+    private var activeCredentialHeader: String? = null
+
+    fun setCredentials(serverUrl: String, username: String, password: String) {
+        activeOrigin = extractOrigin(serverUrl)
+        activeCredentialHeader = if (username.isNotBlank() || password.isNotBlank()) {
+            Credentials.basic(username, password, StandardCharsets.UTF_8)
+        } else {
+            null
+        }
+    }
+
+    fun clear() {
+        activeOrigin = null
+        activeCredentialHeader = null
+    }
+
+    fun authHeaderForUrl(url: String): String? {
+        val origin = activeOrigin ?: return null
+        val cred = activeCredentialHeader ?: return null
+        return if (extractOrigin(url) == origin) cred else null
+    }
+
+    private fun extractOrigin(rawUrl: String): String? = try {
+        val uri = URI(rawUrl)
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        val port = uri.port
+        if (port > 0) "$scheme://$host:$port" else "$scheme://$host"
+    } catch (_: Exception) {
+        null
+    }
+}
+
+class WebDavClient {
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val audioExtensions = setOf(
+        "mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "wma", "alac", "ape"
+    )
+
+    suspend fun listDirectory(
+        connection: WebDavConnection,
+        relativePath: String,
+    ): Result<Pair<String, List<WebDavEntry>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normalizedBase = normalizeFolderPath(connection.basePath)
+            val normalizedRel = normalizeFolderPath(relativePath)
+            val serverRoot = connection.serverUrl.trim().trimEnd('/')
+            val combinedPath = buildCombinedPath(normalizedBase, normalizedRel)
+            val targetUrl = "$serverRoot$combinedPath"
+
+            val propfindBody = """
+                <?xml version="1.0" encoding="utf-8" ?>
+                <D:propfind xmlns:D="DAV:">
+                  <D:prop>
+                    <D:displayname/>
+                    <D:getcontentlength/>
+                    <D:getcontenttype/>
+                    <D:resourcetype/>
+                  </D:prop>
+                </D:propfind>
+            """.trimIndent().toRequestBody("application/xml; charset=utf-8".toMediaType())
+
+            val reqBuilder = Request.Builder()
+                .url(targetUrl)
+                .method("PROPFIND", propfindBody)
+                .header("Depth", "1")
+                .header("User-Agent", "XinghaiFM-Android/1.0")
+
+            if (connection.username.isNotBlank() || connection.password.isNotBlank()) {
+                reqBuilder.header(
+                    "Authorization",
+                    Credentials.basic(connection.username, connection.password, StandardCharsets.UTF_8)
+                )
+            }
+
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 401 || resp.code == 403) {
+                    error("WebDAV 认证失败 (${resp.code})，请检查账号或应用专用密码")
+                }
+                if (!resp.isSuccessful && resp.code != 207) {
+                    error("WebDAV 服务器返回 HTTP ${resp.code}")
+                }
+                val xml = resp.body?.string().orEmpty()
+                val entries = parseMultiStatusXml(
+                    xml = xml,
+                    serverRoot = serverRoot,
+                    requestFullPath = combinedPath,
+                    basePath = normalizedBase,
+                )
+                normalizedRel to entries
+            }
+        }
+    }
+
+    private fun parseMultiStatusXml(
+        xml: String,
+        serverRoot: String,
+        requestFullPath: String,
+        basePath: String,
+    ): List<WebDavEntry> {
+        if (xml.isBlank()) return emptyList()
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        parser.setInput(StringReader(xml))
+
+        val items = mutableListOf<WebDavEntry>()
+        var inResponse = false
+        var currentTag = ""
+        var href = ""
+        var displayName = ""
+        var contentLength = 0L
+        var isCollection = false
+        var inResourceType = false
+
+        val serverRootPath = try {
+            URI(serverRoot).rawPath.orEmpty().trimEnd('/')
+        } catch (_: Exception) {
+            ""
+        }
+
+        var eventType = parser.eventType
+        while (eventType != XmlPullParser.END_DOCUMENT) {
+            when (eventType) {
+                XmlPullParser.START_TAG -> {
+                    val name = parser.name?.lowercase().orEmpty()
+                    currentTag = name
+                    when (name) {
+                        "response" -> {
+                            inResponse = true
+                            href = ""
+                            displayName = ""
+                            contentLength = 0L
+                            isCollection = false
+                        }
+                        "resourcetype" -> if (inResponse) inResourceType = true
+                        "collection" -> if (inResponse && inResourceType) isCollection = true
+                    }
+                }
+                XmlPullParser.TEXT -> {
+                    if (inResponse) {
+                        val text = parser.text?.trim().orEmpty()
+                        if (text.isNotEmpty()) {
+                            when (currentTag) {
+                                "href" -> href += text
+                                "displayname" -> displayName += text
+                                "getcontentlength" -> contentLength = text.toLongOrNull() ?: 0L
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val name = parser.name?.lowercase().orEmpty()
+                    if (name == "resourcetype") inResourceType = false
+                    if (name == "response" && inResponse) {
+                        inResponse = false
+                        val entry = buildEntry(
+                            rawHref = href,
+                            displayName = displayName,
+                            sizeBytes = contentLength,
+                            isDirectory = isCollection,
+                            serverRoot = serverRoot,
+                            serverRootPath = serverRootPath,
+                            requestFullPath = requestFullPath,
+                            basePath = basePath,
+                        )
+                        if (entry != null) {
+                            items.add(entry)
+                        }
+                    }
+                    currentTag = ""
+                }
+            }
+            eventType = parser.next()
+        }
+
+        return items.sortedWith(
+            compareByDescending<WebDavEntry> { it.isDirectory }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
+    private fun buildEntry(
+        rawHref: String,
+        displayName: String,
+        sizeBytes: Long,
+        isDirectory: Boolean,
+        serverRoot: String,
+        serverRootPath: String,
+        requestFullPath: String,
+        basePath: String,
+    ): WebDavEntry? {
+        if (rawHref.isBlank()) return null
+        val hrefPath = try {
+            if (rawHref.startsWith("http://") || rawHref.startsWith("https://")) {
+                URI(rawHref).rawPath.orEmpty()
+            } else {
+                rawHref
+            }
+        } catch (_: Exception) {
+            rawHref
+        }
+
+        val normalizedHrefPath = normalizeSlashPath(hrefPath, isDir = isDirectory)
+        val normalizedReqPath = normalizeSlashPath("$serverRootPath$requestFullPath", isDir = true)
+
+        // Skip self directory item returned in Depth: 1 PROPFIND
+        if (normalizedHrefPath.trimEnd('/') == normalizedReqPath.trimEnd('/')) {
+            return null
+        }
+
+        var relFromServer = normalizedHrefPath
+        if (serverRootPath.isNotEmpty() && relFromServer.startsWith(serverRootPath)) {
+            relFromServer = relFromServer.removePrefix(serverRootPath)
+        }
+
+        val decodedRel = decodePathSegments(relFromServer)
+        val basePrefix = if (basePath == "/") "" else basePath.trimEnd('/')
+        val appRelativePath = if (basePrefix.isNotEmpty() && decodedRel.startsWith(basePrefix)) {
+            decodedRel.removePrefix(basePrefix).ifBlank { "/" }
+        } else {
+            decodedRel
+        }
+
+        val fallbackName = decodedRel.trimEnd('/').substringAfterLast('/')
+        val resolvedName = displayName.ifBlank { fallbackName }
+        if (resolvedName.isBlank() || resolvedName.startsWith(".")) return null
+
+        if (isDirectory) {
+            return WebDavEntry(
+                id = appRelativePath,
+                name = resolvedName,
+                path = normalizeFolderPath(appRelativePath),
+                isDirectory = true,
+            )
+        }
+
+        val ext = resolvedName.substringAfterLast('.', "").lowercase()
+        if (ext !in audioExtensions) return null
+
+        val cleanTitle = resolvedName.substringBeforeLast('.').trim().ifBlank { resolvedName }
+        val parts = cleanTitle.split(" - ", limit = 2)
+        val artist = if (parts.size == 2) parts[0].trim() else ""
+        val title = if (parts.size == 2) parts[1].trim() else cleanTitle
+
+        val originRoot = try {
+            val uri = URI(serverRoot)
+            val portPart = if (uri.port > 0) ":${uri.port}" else ""
+            "${uri.scheme}://${uri.host}$portPart"
+        } catch (_: Exception) {
+            serverRoot
+        }
+        val streamUrl = if (rawHref.startsWith("http://") || rawHref.startsWith("https://")) {
+            rawHref
+        } else {
+            "$originRoot/${rawHref.trimStart('/')}"
+        }
+
+        return WebDavEntry(
+            id = streamUrl,
+            name = resolvedName,
+            path = appRelativePath,
+            isDirectory = false,
+            sizeBytes = sizeBytes,
+            extension = ext.uppercase(),
+            streamUrl = streamUrl,
+            title = title,
+            artist = artist,
+        )
+    }
+
+    private fun normalizeFolderPath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        return "/" + trimmed.trim('/') + "/"
+    }
+
+    private fun buildCombinedPath(base: String, rel: String): String {
+        val b = base.trim('/')
+        val r = rel.trim('/')
+        val joined = listOf(b, r).filter { it.isNotEmpty() }.joinToString("/")
+        return if (joined.isEmpty()) "/" else "/$joined/"
+    }
+
+    private fun normalizeSlashPath(path: String, isDir: Boolean): String {
+        val cleaned = "/" + path.trim('/')
+        return if (isDir && cleaned != "/") "$cleaned/" else cleaned
+    }
+
+    private fun decodePathSegments(path: String): String = try {
+        URLDecoder.decode(path, StandardCharsets.UTF_8.name())
+    } catch (_: Exception) {
+        path
+    }
+}

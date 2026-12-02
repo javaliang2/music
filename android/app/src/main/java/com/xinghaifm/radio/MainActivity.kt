@@ -1,0 +1,389 @@
+package com.xinghaifm.radio
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xinghaifm.radio.model.ThemePreference
+import com.xinghaifm.radio.ui.AppTab
+import com.xinghaifm.radio.ui.MainViewModel
+import com.xinghaifm.radio.ui.components.MiniPlayerBar
+import com.xinghaifm.radio.ui.components.NowPlayingModalSheet
+import com.xinghaifm.radio.ui.components.StationDetailModalSheet
+import com.xinghaifm.radio.ui.screens.DiscoverTabScreen
+import com.xinghaifm.radio.ui.screens.ExploreTabScreen
+import com.xinghaifm.radio.ui.screens.FavoritesTabScreen
+import com.xinghaifm.radio.ui.screens.LibraryTabScreen
+import com.xinghaifm.radio.ui.theme.AccentCrimson
+import com.xinghaifm.radio.ui.theme.LocalGlassPalette
+import com.xinghaifm.radio.ui.theme.XinghaiTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val viewModel: MainViewModel = viewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            RequestNotificationPermissionIfNeeded()
+
+            XinghaiTheme(preference = state.themePreference) {
+                XinghaiMainScaffold(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestNotificationPermissionIfNeeded() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = {},
+    )
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+@Composable
+private fun XinghaiMainScaffold(viewModel: MainViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val glass = LocalGlassPalette.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(glass.background),
+    ) {
+        // Subtle atmospheric refraction glows
+        Box(
+            modifier = Modifier
+                .size(340.dp)
+                .align(Alignment.TopEnd)
+                .offset(x = 110.dp, y = (-80).dp)
+                .background(
+                    Brush.radialGradient(listOf(glass.ambientGlowTop, Color.Transparent))
+                )
+        )
+        Box(
+            modifier = Modifier
+                .size(320.dp)
+                .align(Alignment.CenterStart)
+                .offset(x = (-130).dp)
+                .background(
+                    Brush.radialGradient(listOf(glass.ambientGlowSide, Color.Transparent))
+                )
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                TopGlassHeader(
+                    isDark = glass.isDark,
+                    onRandomTune = {
+                        if (state.activeTab == AppTab.LIBRARY) {
+                            viewModel.selectTab(AppTab.DISCOVER)
+                        }
+                        viewModel.playRandom()
+                    },
+                    onToggleTheme = {
+                        val next = if (glass.isDark) ThemePreference.LIGHT else ThemePreference.DARK
+                        viewModel.setThemePreference(next)
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding()),
+            ) {
+                val listBottomPadding = PaddingValues(bottom = 166.dp)
+                when (state.activeTab) {
+                    AppTab.DISCOVER -> DiscoverTabScreen(
+                        state = state,
+                        bottomInsetPadding = listBottomPadding,
+                        onPlayStation = viewModel::playStation,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onOpenDetail = viewModel::setDetailStation,
+                        onOpenNowPlaying = { viewModel.setNowPlayingOpen(true) },
+                        onSelectRegion = viewModel::setRegionFilter,
+                        onSwitchToExplore = { viewModel.selectTab(AppTab.EXPLORE) },
+                        onNextStation = viewModel::playNext,
+                    )
+                    AppTab.EXPLORE -> ExploreTabScreen(
+                        state = state,
+                        bottomInsetPadding = listBottomPadding,
+                        onSearchChange = viewModel::setSearchQuery,
+                        onSelectRegion = viewModel::setRegionFilter,
+                        onSelectGenre = viewModel::setGenreFilter,
+                        onResetFilters = viewModel::resetFilters,
+                        onPlayStation = viewModel::playStation,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onOpenDetail = viewModel::setDetailStation,
+                    )
+                    AppTab.FAVORITES -> FavoritesTabScreen(
+                        state = state,
+                        bottomInsetPadding = listBottomPadding,
+                        onPlayStation = viewModel::playStation,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onOpenDetail = viewModel::setDetailStation,
+                        onExploreClick = { viewModel.selectTab(AppTab.EXPLORE) },
+                    )
+                    AppTab.LIBRARY -> LibraryTabScreen(
+                        state = state,
+                        bottomInsetPadding = listBottomPadding,
+                        onConnect = viewModel::connectWebDav,
+                        onNavigate = viewModel::navigateWebDav,
+                        onDisconnect = viewModel::disconnectWebDav,
+                        onPlayTrack = viewModel::playWebDavTrack,
+                    )
+                }
+
+                // Floating Glass Bottom Dock (MiniPlayer + 4-Tab Bar)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MiniPlayerBar(
+                        state = state,
+                        onTogglePlayPause = viewModel::togglePlayPause,
+                        onNext = viewModel::playNext,
+                        onOpenNowPlaying = { viewModel.setNowPlayingOpen(true) },
+                    )
+                    FloatingBottomNavBar(
+                        activeTab = state.activeTab,
+                        onSelectTab = viewModel::selectTab,
+                    )
+                }
+            }
+        }
+
+        if (state.nowPlayingOpen) {
+            NowPlayingModalSheet(
+                state = state,
+                onDismiss = { viewModel.setNowPlayingOpen(false) },
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onPrev = viewModel::playPrev,
+                onNext = viewModel::playNext,
+                onRandom = viewModel::playRandom,
+                onSelectStation = viewModel::playStation,
+                onSeekTrack = viewModel::seekWebDavTrack,
+                onVolumeChange = viewModel::setVolume,
+                onToggleMute = viewModel::toggleMute,
+                onToggleFavorite = viewModel::toggleFavorite,
+                onSetSleepTimer = viewModel::setSleepTimer,
+                onEqPresetChange = viewModel::setEqPreset,
+                onBoostDbChange = viewModel::setBoostDb,
+                onOpenDetail = { state.currentStation?.let(viewModel::setDetailStation) },
+            )
+        }
+
+        state.detailStation?.let { station ->
+            StationDetailModalSheet(
+                station = station,
+                isCurrent = state.currentStation?.id == station.id,
+                isFavorite = station.id in state.favorites,
+                onDismiss = { viewModel.setDetailStation(null) },
+                onPlay = { viewModel.playStation(station) },
+                onToggleFavorite = { viewModel.toggleFavorite(station.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopGlassHeader(
+    isDark: Boolean,
+    onRandomTune: () -> Unit,
+    onToggleTheme: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    Surface(
+        color = glass.dockFill,
+        border = BorderStroke(1.dp, glass.dockBorder),
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(AccentCrimson),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text("星海调频", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                    Text("Media3 原生广播", fontSize = 10.sp, color = glass.textSecondary)
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onRandomTune,
+                    shape = RoundedCornerShape(999.dp),
+                    color = glass.controlFill,
+                    border = BorderStroke(1.dp, glass.controlBorder),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("漫游", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                    }
+                }
+                Surface(
+                    onClick = onToggleTheme,
+                    shape = CircleShape,
+                    color = glass.controlFill,
+                    border = BorderStroke(1.dp, glass.controlBorder),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "切换主题",
+                            tint = AccentCrimson,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomNavBar(
+    activeTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = glass.dockFill,
+        border = BorderStroke(1.dp, glass.dockBorder),
+        shadowElevation = 10.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            AppTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                val icon = when (tab) {
+                    AppTab.DISCOVER -> Icons.Rounded.Radio
+                    AppTab.EXPLORE -> Icons.Rounded.Explore
+                    AppTab.FAVORITES -> Icons.Rounded.Favorite
+                    AppTab.LIBRARY -> Icons.Rounded.LibraryMusic
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) AccentCrimson.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 7.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = if (selected) AccentCrimson else glass.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = tab.label,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) AccentCrimson else glass.textSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
