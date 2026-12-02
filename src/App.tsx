@@ -93,7 +93,6 @@ export default function App() {
   const genreSectionRef = useRef<HTMLDivElement | null>(null);
   const mobileResultsRef = useRef<HTMLDivElement | null>(null);
   const mobileDiscoverDirectoryRef = useRef<HTMLElement | null>(null);
-  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -277,14 +276,6 @@ export default function App() {
     }, 40);
   };
 
-  const handleOpenMobileSearch = () => {
-    setActiveNav('regions');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => {
-      mobileSearchInputRef.current?.focus();
-    }, 120);
-  };
-
   const handleDesktopRegionSelect = (regionId: RegionCode) => {
     applyRegionSelection(regionId);
     if (activeNav === 'favorites' && regionId !== 'all') {
@@ -385,8 +376,8 @@ export default function App() {
         key={station.id}
         className={`flex min-h-[66px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
           isCurrent
-            ? 'bg-[#FEF2F2]/70 dark:bg-[#191417]'
-            : 'active:bg-black/[0.04] dark:active:bg-white/[0.04]'
+            ? 'bg-[#E13B2B]/[0.08] dark:bg-[#E13B2B]/[0.13]'
+            : 'active:bg-black/[0.04] dark:active:bg-white/[0.05]'
         }`}
       >
         <button
@@ -397,13 +388,13 @@ export default function App() {
           <span
             className={`relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-shadow ${
               isCurrent
-                ? 'border-[#E13B2B] shadow-xs shadow-[#E13B2B]/20'
-                : 'border-black/[0.08] dark:border-white/10'
+                ? 'border-[#E13B2B] shadow-xs shadow-[#E13B2B]/25'
+                : 'border-white/70 dark:border-white/15'
             }`}
           >
             <StationArtwork station={station} compact className="h-full w-full" />
             {isCurrent ? (
-              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[#E13B2B] backdrop-blur-[1px]">
+              <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[#E13B2B] backdrop-blur-xs">
                 {isBuffering ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : isLive ? (
@@ -415,7 +406,7 @@ export default function App() {
             ) : (
               <span
                 aria-hidden="true"
-                className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/55 text-white"
+                className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-xs"
               >
                 <Play className="h-2.5 w-2.5 translate-x-[0.5px]" />
               </span>
@@ -447,7 +438,7 @@ export default function App() {
             type="button"
             onClick={() => setDetailStation(station)}
             aria-label={`查看 ${station.name} 节目单`}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
           >
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -456,7 +447,7 @@ export default function App() {
             type="button"
             onClick={() => player.toggleFavorite(station.id)}
             aria-label={isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
           >
             <Heart
               className={`h-4 w-4 transition-transform ${
@@ -470,7 +461,14 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F3] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#0B0C0E] dark:text-[#F5F2EB] md:pb-28">
+    <div className="relative min-h-screen overflow-x-clip bg-[#F2F3F7] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#08090C] dark:text-[#F5F2EB] md:pb-32">
+      {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-28 -right-24 h-[420px] w-[420px] rounded-full bg-[#E13B2B]/[0.07] blur-[120px] dark:bg-[#E13B2B]/[0.13]" />
+        <div className="absolute top-[38%] -left-32 h-[380px] w-[380px] rounded-full bg-[#64748B]/[0.08] blur-[120px] dark:bg-[#475569]/[0.14]" />
+        <div className="absolute -bottom-24 right-[15%] h-[340px] w-[340px] rounded-full bg-white/80 blur-[100px] dark:bg-[#E13B2B]/[0.06]" />
+      </div>
+
       <TopBar
         activeNav={activeNav}
         isDark={isDark}
@@ -491,7 +489,7 @@ export default function App() {
                 type="button"
                 onClick={toggleTheme}
                 aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-                className="flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-white px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
               >
                 {isDark ? (
                   <>
@@ -530,33 +528,19 @@ export default function App() {
             <div className="space-y-6 pt-3.5 pb-4 md:hidden">
               {activeNav === 'discover' && (
                 <>
-                  {/* Mobile Quick Search Bar */}
-                  <button
-                    type="button"
-                    onClick={handleOpenMobileSearch}
-                    className="flex h-11 w-full items-center gap-2.5 rounded-2xl border border-black/[0.08] bg-white px-3.5 text-left text-xs text-[#717784] shadow-2xs transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-[#13151A] dark:text-[#9CA3AF]"
-                  >
-                    <Search className="h-4 w-4 shrink-0 text-[#5A606D] dark:text-[#9CA3AF]" aria-hidden="true" />
-                    <span className="truncate">
-                      {searchQuery.trim()
-                        ? `搜索：${searchQuery}`
-                        : `搜索 ${stations.length} 套华语电台、城市或 FM 频率…`}
-                    </span>
-                  </button>
-
                   {/* Mobile Active Tuner Card */}
                   {activeStation && (
                     <section
                       aria-label="当前调频电台"
-                      className="rounded-3xl border border-black/[0.08] bg-gradient-to-b from-white to-[#FAF9F6] p-4 shadow-[0_12px_30px_-14px_rgba(24,25,28,0.14)] dark:border-white/[0.1] dark:from-[#161920] dark:to-[#111318] dark:shadow-[0_14px_34px_-14px_rgba(0,0,0,0.7)]"
+                      className="ios-glass-card rounded-[28px] p-4"
                     >
                       <div className="flex items-center gap-3.5">
                         <button
                           type="button"
                           onClick={() => setNowPlayingOpen(true)}
                           aria-label="展开全屏播放器"
-                          className={`h-[80px] w-[80px] shrink-0 overflow-hidden rounded-2xl border border-black/10 shadow-sm transition-transform active:scale-95 dark:border-white/15 ${
-                            isHeroPlaying ? 'ring-2 ring-[#E13B2B]/45 ring-offset-2 ring-offset-white dark:ring-offset-[#15181F]' : ''
+                          className={`h-[80px] w-[80px] shrink-0 overflow-hidden rounded-2xl border border-white/75 shadow-sm transition-transform active:scale-95 dark:border-white/15 ${
+                            isHeroPlaying ? 'ring-2 ring-[#E13B2B]/55 ring-offset-2 ring-offset-white/60 dark:ring-offset-[#15181F]' : ''
                           }`}
                         >
                           <StationArtwork station={activeStation} className="h-full w-full" />
@@ -597,7 +581,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E] dark:bg-[#D97706]/10 dark:text-[#FCD34D]"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/80 px-3 py-2 text-xs text-[#92400E] backdrop-blur-md dark:bg-[#D97706]/15 dark:text-[#FCD34D]"
                           >
                             <span className="flex items-center gap-1.5 truncate">
                               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -621,7 +605,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
                           >
                             <span className="truncate">{player.errorMessage}</span>
                             <button
@@ -639,7 +623,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => player.playStation(activeStation)}
-                          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-4 text-sm font-semibold text-white shadow-sm shadow-[#E13B2B]/25 transition-all active:scale-[0.98] dark:text-[#F5F2EB]"
+                          className="ios-glass-btn-primary flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold text-white transition-transform active:scale-[0.98] dark:text-[#F5F2EB]"
                         >
                           {isHeroConnecting ? (
                             <>
@@ -663,7 +647,7 @@ export default function App() {
                           type="button"
                           onClick={() => setNowPlayingOpen(true)}
                           aria-label="打开全屏调频面板"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#18191C] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#F5F2EB]"
+                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
                         >
                           <Maximize2 className="h-4 w-4" />
                         </button>
@@ -674,7 +658,7 @@ export default function App() {
                           aria-label={
                             player.favorites.includes(activeStation.id) ? '取消收藏' : '收藏'
                           }
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#5A606D] transition-transform active:scale-95 dark:text-[#9CA3AF]"
                         >
                           <Heart
                             className={`h-4 w-4 ${
@@ -689,7 +673,7 @@ export default function App() {
                           type="button"
                           onClick={() => setDetailStation(activeStation)}
                           aria-label="查看节目单"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#F7F6F3] text-[#5A606D] transition-all active:scale-95 dark:border-white/15 dark:bg-[#191C23] dark:text-[#9CA3AF]"
+                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#5A606D] transition-transform active:scale-95 dark:text-[#9CA3AF]"
                         >
                           <CalendarClock className="h-4 w-4" />
                         </button>
@@ -731,10 +715,8 @@ export default function App() {
                             key={station.id}
                             type="button"
                             onClick={() => player.playStation(station)}
-                            className={`w-[56vw] max-w-[208px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-all active:scale-[0.98] ${
-                              isCurrent
-                                ? 'border-[#E13B2B]/70 bg-white shadow-sm dark:bg-[#181B22]'
-                                : 'border-black/[0.08] bg-white shadow-2xs dark:border-white/10 dark:bg-[#13151A]'
+                            className={`w-[56vw] max-w-[208px] shrink-0 snap-start overflow-hidden rounded-[22px] text-left transition-transform active:scale-[0.98] ${
+                              isCurrent ? 'ios-glass-card-active' : 'ios-glass-card'
                             }`}
                           >
                             <div className="relative aspect-[4/3] w-full overflow-hidden">
@@ -743,7 +725,7 @@ export default function App() {
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
                               />
-                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-[#F5F2EB] shadow-sm backdrop-blur-sm">
+                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/45 text-[#F5F2EB] shadow-sm backdrop-blur-md">
                                 {isLive ? (
                                   <Pause className="h-4 w-4 text-[#E13B2B]" />
                                 ) : (
@@ -784,13 +766,11 @@ export default function App() {
                               key={s.id}
                               type="button"
                               onClick={() => player.playStation(s)}
-                              className={`flex w-44 shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${
-                                isCurrent
-                                  ? 'border-[#E13B2B]/60 bg-white shadow-xs dark:bg-[#181B22]'
-                                  : 'border-black/[0.08] bg-white dark:border-white/10 dark:bg-[#13151A]'
+                              className={`flex w-44 shrink-0 items-center gap-2.5 rounded-2xl p-2.5 text-left transition-transform active:scale-[0.98] ${
+                                isCurrent ? 'ios-glass-card-active' : 'ios-glass-card'
                               }`}
                             >
-                              <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
+                              <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-white/70 dark:border-white/15">
                                 <StationArtwork station={s} compact className="h-full w-full" />
                               </span>
                               <div className="min-w-0">
@@ -835,10 +815,10 @@ export default function App() {
                             key={region.id}
                             type="button"
                             onClick={() => handleMobileDiscoverRegionSelect(region.id)}
-                            className={`min-h-10 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                            className={`min-h-10 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 ${
                               active
-                                ? 'bg-[#E13B2B] text-white shadow-xs shadow-[#E13B2B]/25 dark:text-[#F5F2EB]'
-                                : 'border border-black/[0.08] bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                                ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                                : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
                             }`}
                           >
                             {region.label}
@@ -847,7 +827,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
+                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                       {mobileVisibleStations.map(renderMobileStationRow)}
                     </div>
 
@@ -855,7 +835,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowAllMobileList(true)}
-                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
+                        className="ios-glass-control mt-3 flex h-11 w-full items-center justify-center rounded-2xl text-xs font-medium text-[#18191C] transition-transform active:scale-[0.99] dark:text-[#F5F2EB]"
                       >
                         展开全部 {filteredStations.length} 个全球电台
                       </button>
@@ -867,15 +847,6 @@ export default function App() {
               {/* Mobile Tab 2: 频道探索 (Search + Regions + Genres) */}
               {(activeNav === 'regions' || activeNav === 'genres') && (
                 <>
-                  <div>
-                    <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
-                      频道探索
-                    </h1>
-                    <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-                      支持搜索电台、按地区频段或流派即时收听
-                    </p>
-                  </div>
-
                   {/* Mobile Native Search Bar */}
                   <div className="relative">
                     <Search
@@ -883,20 +854,19 @@ export default function App() {
                       aria-hidden="true"
                     />
                     <input
-                      ref={mobileSearchInputRef}
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="搜索电台名称、城市、新闻或 FM 频率…"
                       aria-label="搜索电台名称、城市或频率"
-                      className="h-11 w-full rounded-2xl border border-black/[0.08] bg-white pr-11 pl-10 text-sm text-[#18191C] shadow-2xs placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/10 dark:bg-[#13151A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                      className="ios-glass-control h-11 w-full rounded-2xl pr-11 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                     />
                     {searchQuery && (
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
                         aria-label="清空搜索"
-                        className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#5A606D] active:scale-90 dark:text-[#9CA3AF]"
+                        className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#5A606D] active:scale-90 dark:text-[#9CA3AF]"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -927,10 +897,8 @@ export default function App() {
                             key={card.id}
                             type="button"
                             onClick={() => handleMobileRegionCardSelect(card.id)}
-                            className={`min-h-[64px] rounded-2xl border p-3 text-left transition-all active:scale-[0.98] ${
-                              active
-                                ? 'border-[#E13B2B] bg-[#FEF2F2] shadow-xs dark:bg-[#1E1415]'
-                                : 'border-black/[0.08] bg-white shadow-2xs dark:border-white/10 dark:bg-[#13151A]'
+                            className={`min-h-[64px] rounded-2xl p-3 text-left transition-transform active:scale-[0.98] ${
+                              active ? 'ios-glass-card-active' : 'ios-glass-card'
                             }`}
                           >
                             <div className="flex items-baseline justify-between gap-1.5">
@@ -959,10 +927,10 @@ export default function App() {
                           key={genre.id}
                           type="button"
                           onClick={() => applyGenreSelection(genre.id)}
-                          className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                          className={`min-h-11 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 ${
                             active
-                              ? 'bg-[#18191C] text-white shadow-xs dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
-                              : 'border border-black/[0.08] bg-white text-[#5A606D] dark:border-transparent dark:bg-[#14161A] dark:text-[#9CA3AF]'
+                              ? 'bg-[#18191C] text-white shadow-sm dark:bg-white/90 dark:text-[#08090C]'
+                              : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
                           }`}
                         >
                           {genre.label}
@@ -989,7 +957,7 @@ export default function App() {
                     </div>
 
                     {filteredStations.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center rounded-2xl border border-black/10 bg-white px-6 py-12 text-center dark:border-white/10 dark:bg-[#111317]">
+                      <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-12 text-center">
                         <Radio className="h-7 w-7 text-[#717784] dark:text-[#6B7280]" />
                         <p className="mt-2.5 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                           没有找到符合条件的电台
@@ -997,14 +965,14 @@ export default function App() {
                         <button
                           type="button"
                           onClick={resetFilters}
-                          className="mt-4 flex h-11 items-center gap-1.5 rounded-xl bg-[#EFECE6] px-4 text-xs font-medium text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]"
+                          className="ios-glass-control mt-4 flex h-11 items-center gap-1.5 rounded-2xl px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>查看全部频道</span>
                         </button>
                       </div>
                     ) : (
-                      <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
+                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                         {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
@@ -1013,7 +981,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowAllMobileList(true)}
-                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-white text-xs font-medium text-[#18191C] transition-transform active:scale-[0.99] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB]"
+                        className="ios-glass-control mt-3 flex h-11 w-full items-center justify-center rounded-2xl text-xs font-medium text-[#18191C] transition-transform active:scale-[0.99] dark:text-[#F5F2EB]"
                       >
                         显示全部 {filteredStations.length} 个结果
                       </button>
@@ -1042,7 +1010,7 @@ export default function App() {
                             filteredStations[Math.floor(Math.random() * filteredStations.length)];
                           if (pick) player.playStation(pick);
                         }}
-                        className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#E13B2B] px-3.5 text-xs font-semibold text-white shadow-xs shadow-[#E13B2B]/25 whitespace-nowrap transition-transform active:scale-95 dark:text-[#F5F2EB]"
+                        className="ios-glass-btn-primary flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white whitespace-nowrap transition-transform active:scale-95 dark:text-[#F5F2EB]"
                       >
                         <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>随机听收藏</span>
@@ -1051,7 +1019,7 @@ export default function App() {
                   </div>
 
                   {filteredStations.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-black/[0.08] bg-white px-6 py-14 text-center shadow-2xs dark:border-white/10 dark:bg-[#111317]">
+                    <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-14 text-center">
                       <Heart className="h-8 w-8 text-[#717784] dark:text-[#6B7280]" />
                       <h2 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                         尚未收藏任何电台
@@ -1062,13 +1030,13 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleSelectNav('regions')}
-                        className="mt-5 flex h-11 items-center gap-2 rounded-xl bg-[#E13B2B] px-5 text-xs font-semibold text-white shadow-sm shadow-[#E13B2B]/25 transition-all active:scale-95 dark:text-[#F5F2EB]"
+                        className="ios-glass-btn-primary mt-5 flex h-11 items-center gap-2 rounded-2xl px-5 text-xs font-semibold text-white transition-transform active:scale-95 dark:text-[#F5F2EB]"
                       >
                         <span>去发现全球华语电台</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
+                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                       {filteredStations.map(renderMobileStationRow)}
                     </div>
                   )}
@@ -1078,7 +1046,7 @@ export default function App() {
                       <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         最近收听记录
                       </h2>
-                      <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xs divide-y divide-black/[0.06] dark:border-white/10 dark:bg-[#111317] dark:divide-white/[0.06]">
+                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                         {recentStations.map(renderMobileStationRow)}
                       </div>
                     </section>
@@ -1123,7 +1091,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => activeStation && player.playStation(activeStation)}
-                          className="flex h-11 items-center gap-2.5 rounded-lg bg-[#E13B2B] px-6 text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+                          className="ios-glass-btn-primary flex h-11 items-center gap-2.5 rounded-full px-6 text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
                         >
                           {isHeroConnecting ? (
                             <>
@@ -1148,7 +1116,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => player.toggleFavorite(activeStation.id)}
-                              className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                              className="ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
                             >
                               <Heart
                                 className={`h-4 w-4 ${
@@ -1168,7 +1136,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setDetailStation(activeStation)}
-                              className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#374151] whitespace-nowrap shrink-0 transition-colors hover:border-black/25 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/10 dark:bg-transparent dark:text-[#D1D5DB] dark:hover:border-white/20 dark:hover:text-[#F5F2EB]"
+                              className="ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#374151] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
                             >
                               <CalendarClock
                                 className="h-4 w-4 text-[#5A606D] dark:text-[#9CA3AF]"
@@ -1183,7 +1151,7 @@ export default function App() {
                           type="button"
                           onClick={toggleTheme}
                           aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-                          className="flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]"
+                          className="ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
                         >
                           {isDark ? (
                             <>
@@ -1207,7 +1175,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#D97706]/40 bg-[#FEF3C7] px-3.5 py-2.5 text-xs text-[#92400E] dark:bg-[#D97706]/10 dark:text-[#FCD34D]"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/80 px-3.5 py-2.5 text-xs text-[#92400E] backdrop-blur-md dark:bg-[#D97706]/15 dark:text-[#FCD34D]"
                           >
                             <div className="flex items-center gap-2">
                               <Loader2
@@ -1235,7 +1203,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
                           >
                             <div className="flex items-center gap-2">
                               <AlertCircle
@@ -1289,7 +1257,7 @@ export default function App() {
 
                   {/* Right Column: Editorial Photography Frame */}
                   <div className="lg:col-span-6">
-                    <div className="relative h-96 overflow-hidden rounded-2xl border border-black/10 bg-[#14161A] dark:border-white/10 lg:h-full lg:min-h-[430px]">
+                    <div className="relative h-96 overflow-hidden rounded-[28px] border border-white/75 bg-[#14161A] shadow-[0_24px_60px_-20px_rgba(15,23,42,0.28)] dark:border-white/15 dark:shadow-[0_26px_64px_-18px_rgba(0,0,0,0.85)] lg:h-full lg:min-h-[430px]">
                       {!heroImgFailed ? (
                         <img
                           src={heroImageUrl}
@@ -1310,7 +1278,7 @@ export default function App() {
 
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent"
                       />
 
                       <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
@@ -1333,7 +1301,7 @@ export default function App() {
                           type="button"
                           onClick={player.playRandom}
                           aria-label="随机切换全球华语电台"
-                          className="flex h-10 items-center gap-1.5 rounded-lg border border-white/20 bg-black/55 px-3.5 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                          className="flex h-10 items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-4 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 backdrop-blur-xl transition-colors hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
                         >
                           <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>换个城市听</span>
@@ -1344,8 +1312,8 @@ export default function App() {
                 </div>
 
                 {/* Full-width 4-Column Broadcast Index Strip */}
-                <div className="mt-10 grid grid-cols-4 divide-x divide-black/10 border-y border-black/10 dark:divide-white/10 dark:border-white/10">
-                  <div className="py-4 pr-4">
+                <div className="ios-glass-card mt-10 grid grid-cols-4 divide-x divide-black/[0.08] rounded-2xl dark:divide-white/[0.1]">
+                  <div className="px-5 py-4">
                     <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">收录可用频段</div>
                     <div className="font-mono-tuner mt-1 text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                       {stations.length}{' '}
@@ -1366,7 +1334,7 @@ export default function App() {
                       流行 · 粤语 · 民谣 · 国风 · 新闻
                     </div>
                   </div>
-                  <div className="py-4 pl-5">
+                  <div className="px-5 py-4">
                     <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">私人云端曲库</div>
                     <button
                       type="button"
@@ -1400,10 +1368,8 @@ export default function App() {
                           key={s.id}
                           type="button"
                           onClick={() => player.playStation(s)}
-                          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
-                            isCurrent
-                              ? 'border-[#E13B2B]/60 bg-white shadow-xs dark:bg-[#181B21]'
-                              : 'border-black/10 bg-white hover:border-black/20 hover:bg-[#EFECE6]/50 dark:border-white/10 dark:bg-[#13151A] dark:hover:border-white/20 dark:hover:bg-[#171A20]'
+                          className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                            isCurrent ? 'ios-glass-card-active' : 'ios-glass-card'
                           }`}
                         >
                           <div className="min-w-0">
@@ -1416,7 +1382,7 @@ export default function App() {
                               {s.name}
                             </div>
                           </div>
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFECE6] text-[#18191C] dark:bg-white/10 dark:text-[#F5F2EB]">
+                          <span className="ios-glass-control flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#18191C] dark:text-[#F5F2EB]">
                             {isLive ? (
                               <Pause className="h-3.5 w-3.5" />
                             ) : (
@@ -1452,10 +1418,8 @@ export default function App() {
                       return (
                         <article
                           key={station.id}
-                          className={`group flex flex-col overflow-hidden rounded-xl border transition-colors ${
-                            isCurrent
-                              ? 'border-[#E13B2B]/70 bg-white shadow-sm dark:bg-[#17191E]'
-                              : 'border-black/10 bg-white hover:border-black/20 dark:border-white/10 dark:bg-[#131519] dark:hover:border-white/20'
+                          className={`group flex flex-col overflow-hidden rounded-2xl transition-transform ${
+                            isCurrent ? 'ios-glass-card-active' : 'ios-glass-card'
                           }`}
                         >
                           <button
@@ -1465,7 +1429,7 @@ export default function App() {
                             className="relative aspect-[4/3] w-full overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
                           >
                             <StationArtwork station={station} className="h-full w-full" />
-                            <div className="absolute right-3 bottom-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-[#F5F2EB] backdrop-blur-sm transition-transform duration-150 group-hover:scale-105 group-hover:bg-[#E13B2B]">
+                            <div className="absolute right-3 bottom-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/50 text-[#F5F2EB] backdrop-blur-md transition-transform duration-150 group-hover:scale-105 group-hover:bg-[#E13B2B]">
                               {isLive ? (
                                 <Pause className="h-4 w-4" aria-hidden="true" />
                               ) : (
@@ -1493,7 +1457,7 @@ export default function App() {
                               </p>
                             </div>
 
-                            <div className="mt-3 flex items-center justify-between border-t border-black/8 pt-2.5 text-xs dark:border-white/8">
+                            <div className="mt-3 flex items-center justify-between border-t border-black/[0.08] pt-2.5 text-xs dark:border-white/[0.08]">
                               <button
                                 type="button"
                                 onClick={() => setDetailStation(station)}
@@ -1532,7 +1496,7 @@ export default function App() {
                 className="scroll-mt-20 pt-2 pb-14"
                 aria-label="全球华语广播与新闻目录"
               >
-                <div className="flex flex-col gap-5 border-t border-black/10 pt-8 dark:border-white/10">
+                <div className="flex flex-col gap-5 border-t border-black/[0.08] pt-8 dark:border-white/[0.08]">
                   <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
                     <div>
                       <h2 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
@@ -1559,14 +1523,14 @@ export default function App() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="搜索电台名称、城市、新闻或 FM 频率…"
                         aria-label="搜索电台名称、城市或频率"
-                        className="h-10 w-full rounded-lg border border-black/10 bg-white pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                        className="ios-glass-control h-10 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery('')}
                           aria-label="清空搜索"
-                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1579,7 +1543,7 @@ export default function App() {
                     <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
                       地区频段
                     </span>
-                    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFECE6] p-1 dark:bg-[#14161A]">
+                    <div className="ios-glass-inset flex flex-wrap items-center gap-1 rounded-2xl p-1">
                       {REGION_FILTERS.map((region) => {
                         const active = regionFilter === region.id;
                         return (
@@ -1587,9 +1551,9 @@ export default function App() {
                             key={region.id}
                             type="button"
                             onClick={() => handleDesktopRegionSelect(region.id)}
-                            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                            className={`rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                               active
-                                ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
+                                ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
                                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
                             }`}
                           >
@@ -1608,7 +1572,7 @@ export default function App() {
                     <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
                       音乐流派
                     </span>
-                    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFECE6] p-1 dark:bg-[#14161A]">
+                    <div className="ios-glass-inset flex flex-wrap items-center gap-1 rounded-2xl p-1">
                       {GENRE_FILTERS.map((genre) => {
                         const active = genreFilter === genre.id;
                         return (
@@ -1616,9 +1580,9 @@ export default function App() {
                             key={genre.id}
                             type="button"
                             onClick={() => applyGenreSelection(genre.id)}
-                            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                            className={`rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                               active
-                                ? 'bg-[#18191C] text-white dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
+                                ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
                                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
                             }`}
                           >
@@ -1631,9 +1595,9 @@ export default function App() {
                 </div>
 
                 {/* Station Directory List */}
-                <div className="mt-6 rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#111317]">
+                <div className="ios-glass-card mt-6 overflow-hidden rounded-3xl">
                   {isLoadingStations && stations.length <= CURATED_STATIONS.length ? (
-                    <div className="divide-y divide-black/8 dark:divide-white/8">
+                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                       {Array.from({ length: 6 }).map((_, idx) => (
                         <div key={idx} className="flex items-center justify-between px-5 py-4">
                           <div className="flex items-center gap-4">
@@ -1666,14 +1630,14 @@ export default function App() {
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="mt-5 flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-[#EFECE6] px-4 text-xs font-medium text-[#18191C] hover:bg-[#E6E2DA] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
+                        className="ios-glass-control mt-5 flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>浏览全部电台</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="divide-y divide-black/8 dark:divide-white/8">
+                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                       {filteredStations.map((station) => {
                         const isCurrent =
                           player.sourceMode === 'radio' && activeStation?.id === station.id;
@@ -1686,8 +1650,8 @@ export default function App() {
                             key={station.id}
                             className={`flex items-center justify-between gap-4 px-6 py-3.5 transition-colors ${
                               isCurrent
-                                ? 'bg-[#EFECE6]/70 dark:bg-[#181B22]'
-                                : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
+                                ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
+                                : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                             }`}
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-5">
@@ -1697,10 +1661,10 @@ export default function App() {
                                 aria-label={
                                   isLive ? `暂停 ${station.name}` : `播放 ${station.name}`
                                 }
-                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                                   isCurrent
-                                    ? 'bg-[#E13B2B] text-white dark:text-[#F5F2EB]'
-                                    : 'border border-black/10 bg-[#F7F6F3] text-[#18191C] hover:border-black/25 dark:border-white/15 dark:bg-[#191C22] dark:text-[#F5F2EB] dark:hover:border-white/30'
+                                    ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                                    : 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
                                 }`}
                               >
                                 {isBuffering ? (
@@ -1754,7 +1718,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => setDetailStation(station)}
                                 aria-label={`查看 ${station.name} 节目单`}
-                                className="flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                                className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
                               >
                                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
                                 <span>节目单</span>
@@ -1766,7 +1730,7 @@ export default function App() {
                                 aria-label={
                                   isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`
                                 }
-                                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
                               >
                                 <Heart
                                   className={`h-4 w-4 ${
@@ -1787,7 +1751,7 @@ export default function App() {
         )}
 
         {/* Quiet Editorial Footer (Desktop) */}
-        <footer className="hidden border-t border-black/10 py-8 text-xs text-[#717784] dark:border-white/10 dark:text-[#6B7280] md:block">
+        <footer className="hidden border-t border-black/[0.08] py-8 text-xs text-[#717784] dark:border-white/[0.08] dark:text-[#6B7280] md:block">
           <div className="flex items-center justify-between gap-4">
             <p>星海调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
             <div className="flex flex-wrap items-center gap-5">

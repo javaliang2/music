@@ -38,8 +38,8 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         onClick={handleClick}
         className={
           compact
-            ? 'flex h-10 min-h-[40px] items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]'
-            : 'flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-colors hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:border-white/15 dark:bg-[#14161A] dark:text-[#F5F2EB] dark:hover:bg-[#1C1F24]'
+            ? 'ios-glass-control flex h-10 min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]'
+            : 'ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]'
         }
       >
         {isInstallable ? (
@@ -55,21 +55,21 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           role="dialog"
           aria-modal="true"
           aria-label="将星海调频安装到手机桌面"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-xs dark:bg-black/75 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-md dark:bg-black/70 sm:items-center sm:p-4"
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="animate-sheet-up w-full max-w-md rounded-t-3xl border border-black/10 bg-white p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-[#18191C] shadow-2xl dark:border-white/15 dark:bg-[#121418] dark:text-[#F5F2EB] sm:rounded-2xl sm:pb-6"
+            className="ios-glass-sheet animate-sheet-up w-full max-w-md rounded-t-[34px] border p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-[#18191C] dark:text-[#F5F2EB] sm:rounded-[30px] sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
+            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/25 sm:hidden" />
 
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <img
                   src="/pwa-192x192.png"
                   alt="星海调频应用图标"
-                  className="h-14 w-14 rounded-2xl border border-black/10 object-cover dark:border-white/15"
+                  className="h-14 w-14 rounded-2xl border border-white/70 object-cover shadow-md dark:border-white/15"
                 />
                 <div>
                   <h2 className="font-serif-editorial text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
@@ -85,7 +85,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="关闭安装引导"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#5A606D] hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -139,7 +139,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                   const ok = await install();
                   if (ok) setShowGuide(false);
                 }}
-                className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#E13B2B] text-sm font-semibold text-white hover:bg-[#C93122] dark:text-[#F5F2EB]"
+                className="ios-glass-btn-primary mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-white dark:text-[#F5F2EB]"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>立即弹出系统安装窗口</span>
@@ -149,7 +149,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-black/10 bg-[#EFECE6] text-sm font-medium text-[#18191C] hover:bg-[#E6E2DA] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
+              className="ios-glass-control mt-3 flex h-11 w-full items-center justify-center rounded-2xl text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]"
             >
               知道了
             </button>

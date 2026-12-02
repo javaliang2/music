@@ -43,9 +43,9 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
         </span>
       </div>
 
-      <div className="relative select-none overflow-hidden rounded-xl border border-black/[0.08] bg-[#EFECE5] px-3 py-2.5 shadow-inner dark:border-white/10 dark:bg-[#0E1014] md:rounded-lg md:py-3">
+      <div className="ios-glass-inset relative select-none overflow-hidden rounded-2xl px-3 py-2.5 md:py-3">
         {/* Tick marks */}
-        <div className="font-mono-tuner relative mb-2 flex justify-between text-[9px] text-[#717784] dark:text-[#6B7280] sm:text-[10px]">
+        <div className="font-mono-tuner relative mb-2 flex justify-between text-[9px] text-[#5A606D] dark:text-[#9CA3AF] sm:text-[10px]">
           {ticks.map((t) => (
             <div key={t} className="flex flex-col items-center gap-1">
               <span>{t}</span>
@@ -82,7 +82,7 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
           <div
             aria-hidden="true"
             style={{ left: `${activePercent}%` }}
-            className="pointer-events-none absolute -top-3 -bottom-1 z-30 w-0.5 -translate-x-1/2 bg-[#E13B2B] transition-all duration-200"
+            className="pointer-events-none absolute -top-3 -bottom-1 z-30 w-0.5 -translate-x-1/2 bg-[#E13B2B] shadow-[0_0_8px_rgba(225,59,43,0.65)] transition-all duration-200"
           />
         </div>
 

@@ -17,6 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { STATION_ARTWORK_MAP } from '../data/stationArtwork.ts';
 import type {
   ActiveStreamQuality,
   AudioSourceMode,
@@ -160,6 +161,7 @@ export function NowPlayingSheet({
 
   const displayCodec = activeStreamQuality?.codec || station?.codec;
   const displayBitrate = activeStreamQuality?.bitrate || station?.bitrate;
+  const ambientImg = !isWebDav && station?.artworkKey ? STATION_ARTWORK_MAP[station.artworkKey] : undefined;
 
   const channelSummary =
     channelMode === 'enhanced'
@@ -203,7 +205,7 @@ export function NowPlayingSheet({
       role="dialog"
       aria-modal="true"
       aria-label="正在播放控制面板"
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/55 backdrop-blur-md dark:bg-black/80 md:items-center md:justify-center md:p-6"
+      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-md dark:bg-black/70 md:items-center md:justify-center md:p-6"
       onClick={onClose}
     >
       <div
@@ -211,9 +213,26 @@ export function NowPlayingSheet({
           transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
-        className="animate-sheet-up no-scrollbar flex h-[92dvh] w-full flex-col overflow-y-auto rounded-t-3xl border-t border-black/10 bg-gradient-to-b from-[#FAF9F6] to-[#F4F2EC] px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] shadow-2xl dark:border-white/15 dark:from-[#12151C] dark:to-[#0B0C0E] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-3xl md:border md:px-7 md:py-6"
+        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[92dvh] w-full flex-col overflow-y-auto rounded-t-[34px] border-t px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Subtle Apple Music style diffused ambient refraction layer behind frosted glass */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 -top-24 -z-10 h-80 overflow-hidden opacity-30 dark:opacity-25"
+        >
+          {ambientImg ? (
+            <img
+              src={ambientImg}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-full w-full scale-125 object-cover blur-3xl saturate-150"
+            />
+          ) : (
+            <div className="mx-auto h-64 w-64 rounded-full bg-[#E13B2B]/30 blur-3xl" />
+          )}
+        </div>
+
         {/* Swipe-down gesture zone: Drag Handle + Sheet Header */}
         <div
           onTouchStart={handleTouchStart}
@@ -221,14 +240,14 @@ export function NowPlayingSheet({
           onTouchEnd={handleTouchEnd}
           className="touch-none select-none"
         >
-          <div className="mx-auto mb-1.5 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/20 md:hidden" />
+          <div className="mx-auto mb-1.5 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/25 md:hidden" />
 
           <div className="flex items-center justify-between gap-3 py-1">
             <button
               type="button"
               onClick={onClose}
               aria-label="收起播放器"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
             >
               <ChevronDown className="h-5 w-5" />
             </button>
@@ -252,7 +271,7 @@ export function NowPlayingSheet({
                   onOpenDetail();
                 }}
                 aria-label="查看电台节目单"
-                className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
               >
                 <CalendarClock className="h-5 w-5" />
               </button>
@@ -261,10 +280,10 @@ export function NowPlayingSheet({
         </div>
 
         {/* Cover Artwork Stage */}
-        <div className="mx-auto mt-2 w-full max-w-[216px] sm:mt-3 sm:max-w-[290px]">
+        <div className="mx-auto mt-2.5 w-full max-w-[216px] sm:mt-3 sm:max-w-[290px]">
           {isWebDav ? (
-            <div className="flex aspect-square w-full flex-col items-center justify-center rounded-3xl border border-black/[0.08] bg-gradient-to-br from-white via-[#F1EFE9] to-[#E6E2D9] p-5 shadow-[0_18px_40px_-14px_rgba(24,25,28,0.18)] dark:border-white/10 dark:from-[#1B1E25] dark:via-[#121419] dark:to-[#0B0C0E] dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.75)] sm:p-6">
-              <div className="flex h-24 w-24 items-center justify-center rounded-full border border-black/10 bg-white shadow-inner dark:border-white/15 dark:bg-[#0B0C0E] sm:h-32 sm:w-32">
+            <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
+              <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">
                 <Disc3
                   className={`h-12 w-12 text-[#E13B2B] sm:h-16 sm:w-16 ${isPlaying ? 'animate-spin' : ''}`}
                   style={{ animationDuration: '8s' }}
@@ -276,7 +295,7 @@ export function NowPlayingSheet({
             </div>
           ) : (
             station && (
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-3xl border border-black/[0.08] shadow-[0_18px_40px_-14px_rgba(24,25,28,0.22)] dark:border-white/10 dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.8)]">
+              <div className="aspect-[4/3] w-full overflow-hidden rounded-[28px] border border-white/75 shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:border-white/18 dark:shadow-[0_24px_54px_-14px_rgba(0,0,0,0.82)]">
                 <StationArtwork station={station} className="h-full w-full" />
               </div>
             )
@@ -318,7 +337,7 @@ export function NowPlayingSheet({
               type="button"
               onClick={() => onToggleFavorite(station.id)}
               aria-label={isFavorite ? '取消收藏' : '收藏电台'}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[#5A606D] hover:text-[#18191C] dark:border-white/10 dark:bg-[#15181E] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+              className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
             >
               <Heart
                 className={`h-5 w-5 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
@@ -386,7 +405,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onRandom}
             aria-label="随机漫游电台"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
           >
             <Shuffle className="h-5 w-5" />
           </button>
@@ -395,7 +414,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onPrev}
             aria-label={isWebDav ? '上一首' : '上一台'}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] shadow-xs transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/10 dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
+            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
           >
             <SkipBack className="h-5 w-5" />
           </button>
@@ -404,7 +423,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onTogglePlayPause}
             aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E13B2B] text-white shadow-lg shadow-[#E13B2B]/30 transition-transform active:scale-90 hover:bg-[#C93122] dark:text-[#F5F2EB]"
+            className="ios-glass-btn-primary flex h-16 w-16 items-center justify-center rounded-full text-white transition-transform active:scale-90 dark:text-[#F5F2EB]"
           >
             {isConnecting ? (
               <Loader2 className="h-7 w-7 animate-spin" />
@@ -419,7 +438,7 @@ export function NowPlayingSheet({
             type="button"
             onClick={onNext}
             aria-label={isWebDav ? '下一首' : '下一台'}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-[#18191C] shadow-xs transition-all active:scale-95 hover:bg-[#EFECE6] dark:border-white/10 dark:bg-[#161920] dark:text-[#F5F2EB] dark:hover:bg-[#1E222B]"
+            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
           >
             <SkipForward className="h-5 w-5" />
           </button>
@@ -453,7 +472,7 @@ export function NowPlayingSheet({
                   onSetSleepTimer(m);
                   setSleepPickerOpen(false);
                 }}
-                className="min-h-10 rounded-lg border border-black/10 bg-white px-3 text-xs font-medium text-[#18191C] hover:border-[#E13B2B] dark:border-white/15 dark:bg-[#15181E] dark:text-[#F5F2EB]"
+                className="ios-glass-control min-h-10 rounded-xl px-3 text-xs font-medium text-[#18191C] hover:border-[#E13B2B] dark:text-[#F5F2EB]"
               >
                 {m} 分钟
               </button>
@@ -465,7 +484,7 @@ export function NowPlayingSheet({
                   onSetSleepTimer(null);
                   setSleepPickerOpen(false);
                 }}
-                className="min-h-10 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]"
+                className="min-h-10 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]"
               >
                 取消定时
               </button>
@@ -518,7 +537,7 @@ export function NowPlayingSheet({
           <div
             role="radiogroup"
             aria-label="声音风格预设"
-            className="grid grid-cols-4 gap-1 rounded-xl bg-[#EFECE6] p-1 dark:bg-[#171A21]"
+            className="ios-glass-inset grid grid-cols-4 gap-1 rounded-2xl p-1"
           >
             {EQ_PRESET_ORDER.map((presetId) => {
               const cfg = EQ_PRESET_CONFIGS[presetId];
@@ -530,9 +549,9 @@ export function NowPlayingSheet({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onEqPresetChange(presetId)}
-                  className={`min-h-11 rounded-lg px-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                  className={`min-h-11 rounded-xl px-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
                     active
-                      ? 'bg-[#E13B2B] text-white shadow-xs dark:text-[#F5F2EB]'
+                      ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
                       : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
                   }`}
                 >
@@ -547,7 +566,7 @@ export function NowPlayingSheet({
             <div
               role="radiogroup"
               aria-label="响度增益档位"
-              className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-[#EFECE6] p-1 dark:bg-[#171A21]"
+              className="ios-glass-inset grid flex-1 grid-cols-3 gap-1 rounded-2xl p-1"
             >
               {BOOST_OPTIONS.map((opt) => {
                 const active = audioSettings.boostDb === opt.db;
@@ -558,9 +577,9 @@ export function NowPlayingSheet({
                     role="radio"
                     aria-checked={active}
                     onClick={() => onBoostDbChange(opt.db)}
-                    className={`font-mono-tuner min-h-11 rounded-lg px-2 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 ${
+                    className={`font-mono-tuner min-h-11 rounded-xl px-2 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 ${
                       active
-                        ? 'bg-[#18191C] text-white shadow-xs dark:bg-[#F5F2EB] dark:text-[#0B0C0E]'
+                        ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
                         : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
                     }`}
                   >
@@ -576,10 +595,10 @@ export function NowPlayingSheet({
                 role="switch"
                 aria-checked={audioSettings.preferHighQuality}
                 onClick={() => onPreferHighQualityChange(!audioSettings.preferHighQuality)}
-                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
                   audioSettings.preferHighQuality
-                    ? 'border-[#E13B2B]/50 bg-[#FEF2F2] text-[#B91C1C] dark:border-[#E13B2B]/45 dark:bg-[#1E1415] dark:text-[#FCA5A5]'
-                    : 'border-black/10 bg-white text-[#5A606D] dark:border-white/10 dark:bg-[#15181E] dark:text-[#9CA3AF]'
+                    ? 'border-[#E13B2B]/50 bg-[#E13B2B]/12 text-[#B91C1C] dark:border-[#E13B2B]/50 dark:bg-[#E13B2B]/18 dark:text-[#FCA5A5]'
+                    : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
                 }`}
               >
                 {audioSettings.preferHighQuality && (
@@ -593,10 +612,10 @@ export function NowPlayingSheet({
                 role="switch"
                 aria-checked={audioSettings.smartIosRouting}
                 onClick={() => onSmartIosRoutingChange(!audioSettings.smartIosRouting)}
-                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
                   audioSettings.smartIosRouting
-                    ? 'border-black/20 bg-white text-[#18191C] dark:border-white/25 dark:bg-[#1A1D24] dark:text-[#F5F2EB]'
-                    : 'border-black/10 bg-white text-[#5A606D] dark:border-white/10 dark:bg-[#15181E] dark:text-[#9CA3AF]'
+                    ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/15 dark:text-[#F5F2EB]'
+                    : 'ios-glass-control opacity-75 text-[#5A606D] dark:text-[#9CA3AF]'
                 }`}
               >
                 {audioSettings.smartIosRouting && (
@@ -607,7 +626,7 @@ export function NowPlayingSheet({
             </div>
           </div>
 
-          <p className="text-[11px] leading-relaxed text-[#717784] dark:text-[#6B7280]">
+          <p className="text-[11px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
             {EQ_PRESET_CONFIGS[audioSettings.eqPreset].shortDesc}
             {channelMode === 'enhanced'
               ? ' · 已启用防削波限幅保护，iOS 端可同步调节页面音量'

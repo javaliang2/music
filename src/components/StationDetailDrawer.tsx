@@ -76,7 +76,7 @@ export function StationDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-xs dark:bg-black/75 sm:items-stretch sm:justify-end"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md dark:bg-black/70 sm:items-stretch sm:justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={`${station.name} 节目详情`}
@@ -87,7 +87,7 @@ export function StationDetailDrawer({
           transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
-        className="animate-sheet-up flex max-h-[88dvh] w-full flex-col rounded-t-3xl border-t border-black/10 bg-white pb-[env(safe-area-inset-bottom)] text-[#18191C] shadow-2xl dark:border-white/15 dark:bg-[#121418] dark:text-[#F5F2EB] sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none sm:border-t-0 sm:border-l"
+        className="ios-glass-sheet animate-sheet-up flex max-h-[88dvh] w-full flex-col rounded-t-[34px] border-t pb-[env(safe-area-inset-bottom)] text-[#18191C] dark:text-[#F5F2EB] sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-l-[32px] sm:rounded-tr-none sm:border-t-0 sm:border-l"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -96,8 +96,8 @@ export function StationDetailDrawer({
           onTouchEnd={handleTouchEnd}
           className="touch-none select-none"
         >
-          <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
-          <div className="flex items-center justify-between border-b border-black/10 px-5 py-3 dark:border-white/10 sm:px-6 sm:py-4">
+          <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/25 sm:hidden" />
+          <div className="flex items-center justify-between border-b border-black/[0.08] px-5 py-3 dark:border-white/[0.1] sm:px-6 sm:py-4">
             <div className="flex items-center gap-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
               <Radio className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
               <span>电台档案与节目单</span>
@@ -106,7 +106,7 @@ export function StationDetailDrawer({
               type="button"
               onClick={onClose}
               aria-label="关闭电台详情"
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -114,7 +114,7 @@ export function StationDetailDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
-          <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl border border-black/10 dark:border-white/10 sm:rounded-xl">
+          <div className="aspect-[4/3] w-full overflow-hidden rounded-[26px] border border-white/75 shadow-lg dark:border-white/15">
             <StationArtwork station={station} className="h-full w-full" />
           </div>
 
@@ -143,7 +143,7 @@ export function StationDetailDrawer({
               <button
                 type="button"
                 onClick={() => onPlay(station)}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E13B2B] px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB] sm:h-11 sm:rounded-lg"
+                className="ios-glass-btn-primary flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white transition-transform active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB] sm:h-11"
               >
                 {isPlayingCurrent ? (
                   <>
@@ -162,10 +162,10 @@ export function StationDetailDrawer({
                 type="button"
                 onClick={() => onToggleFavorite(station.id)}
                 aria-label={isFavorite ? '取消收藏该电台' : '收藏该电台'}
-                className={`flex h-12 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#E13B2B] sm:h-11 sm:rounded-lg ${
+                className={`flex h-12 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#E13B2B] sm:h-11 ${
                   isFavorite
-                    ? 'border-[#E13B2B]/60 bg-[#E13B2B]/10 text-[#18191C] dark:bg-[#E13B2B]/15 dark:text-[#F5F2EB]'
-                    : 'border-black/10 bg-[#EFECE6] text-[#18191C] hover:bg-[#E6E2DA] dark:border-white/15 dark:bg-white/5 dark:text-[#D1D5DB] dark:hover:bg-white/10'
+                    ? 'border-[#E13B2B]/55 bg-[#E13B2B]/12 text-[#18191C] dark:bg-[#E13B2B]/18 dark:text-[#F5F2EB]'
+                    : 'ios-glass-control text-[#18191C] dark:text-[#D1D5DB]'
                 }`}
               >
                 <Heart

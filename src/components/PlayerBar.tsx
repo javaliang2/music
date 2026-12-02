@@ -154,7 +154,7 @@ export function PlayerBar({
     <div
       role="region"
       aria-label="电台与曲库播放控制栏"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[0.08] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#101217]/92"
+      className="ios-glass-dock fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[calc(100%-3rem)] md:max-w-[1232px] md:-translate-x-1/2 md:rounded-3xl md:border md:border-white/75 md:pb-0 md:shadow-[0_20px_50px_-14px_rgba(15,23,42,0.2)] md:dark:border-white/15 md:dark:shadow-[0_24px_56px_-12px_rgba(0,0,0,0.82)]"
     >
       {/* Mobile thin progress hairline for WebDAV tracks */}
       {isWebDav && trackDuration > 0 && (
@@ -168,7 +168,7 @@ export function PlayerBar({
 
       {/* Desktop Interactive seek progress bar for WebDAV tracks */}
       {isWebDav && trackDuration > 0 && (
-        <div className="mx-auto hidden max-w-[1280px] px-6 pt-1 md:block">
+        <div className="mx-auto hidden px-5 pt-2 md:block">
           <input
             type="range"
             min={0}
@@ -182,9 +182,9 @@ export function PlayerBar({
         </div>
       )}
 
-      {/* Compact Mini-Player Row (48px height on mobile, full horizontal bar on desktop) */}
+      {/* Compact Mini-Player Row (48px height on mobile, floating glass dock on desktop) */}
       {hasMedia && (
-        <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-2 px-3 md:h-auto md:gap-4 md:px-6 md:py-2.5">
+        <div className="mx-auto flex h-12 items-center justify-between gap-2 px-3 md:h-auto md:gap-4 md:px-5 md:py-2.5">
           {/* Left: Tapping identity expands Full-Screen Player Sheet on mobile */}
           <button
             type="button"
@@ -193,7 +193,7 @@ export function PlayerBar({
             className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity active:opacity-75 focus-visible:outline-2 focus-visible:outline-[#E13B2B] md:gap-3"
           >
             {isWebDav ? (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-[#EFECE6] text-[#E13B2B] dark:border-white/10 dark:bg-[#181B22] md:h-11 md:w-11">
+              <span className="ios-glass-control flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#E13B2B] md:h-11 md:w-11">
                 <Disc3
                   className={`h-4 w-4 md:h-5 md:w-5 ${isPlaying ? 'animate-spin' : ''}`}
                   style={{ animationDuration: '6s' }}
@@ -201,7 +201,7 @@ export function PlayerBar({
               </span>
             ) : (
               station && (
-                <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-black/10 dark:border-white/10 md:h-11 md:w-11">
+                <span className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-white/60 shadow-xs dark:border-white/15 md:h-11 md:w-11">
                   <StationArtwork station={station} compact className="h-full w-full" />
                 </span>
               )
@@ -248,12 +248,12 @@ export function PlayerBar({
           </button>
 
           {/* Center / Thumb Transport Controls */}
-          <div className="flex items-center gap-0.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onPrev}
               aria-label={isWebDav ? '上一首歌曲' : '上一家电台'}
-              className="hidden sm:flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="hidden sm:flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
             >
               <SkipBack className="h-4 w-4" />
             </button>
@@ -262,9 +262,9 @@ export function PlayerBar({
               type="button"
               onClick={onTogglePlayPause}
               aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 md:bg-[#E13B2B] md:shadow-sm md:shadow-[#E13B2B]/25 md:hover:scale-105 md:hover:bg-[#C93122] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 md:ios-glass-btn-primary md:hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E13B2B] shadow-sm shadow-[#E13B2B]/30 md:h-auto md:w-auto md:bg-transparent md:shadow-none">
+              <span className="ios-glass-btn-primary flex h-8 w-8 items-center justify-center rounded-full md:h-auto md:w-auto md:border-0 md:bg-transparent md:shadow-none">
                 {isConnecting ? (
                   <Loader2 className="h-4 w-4 animate-spin md:h-5 md:w-5" />
                 ) : isPlaying ? (
@@ -279,7 +279,7 @@ export function PlayerBar({
               type="button"
               onClick={onNext}
               aria-label={isWebDav ? '下一首歌曲' : '下一家电台'}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
             >
               <SkipForward className="h-4 w-4" />
             </button>
@@ -292,7 +292,7 @@ export function PlayerBar({
                 type="button"
                 onClick={() => onToggleFavorite(station.id)}
                 aria-label={isFavorite ? '取消收藏' : '收藏当前电台'}
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
                 <Heart
                   className={`h-4 w-4 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
@@ -307,7 +307,7 @@ export function PlayerBar({
                 onClick={() => setSleepMenuOpen((prev) => !prev)}
                 aria-label="睡眠定时设置"
                 aria-expanded={sleepMenuOpen}
-                className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:hover:bg-white/10 ${
+                className={`flex h-10 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:hover:bg-white/10 ${
                   sleepSecondsLeft !== null
                     ? 'text-[#E13B2B]'
                     : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
@@ -320,7 +320,7 @@ export function PlayerBar({
               </button>
 
               {sleepMenuOpen && (
-                <div className="absolute right-0 bottom-12 w-36 rounded-xl border border-black/10 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#181B20]">
+                <div className="ios-glass-sheet absolute right-0 bottom-13 w-36 rounded-2xl border p-1.5 shadow-2xl">
                   <div className="px-2.5 py-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
                     睡眠定时关闭
                   </div>
@@ -332,7 +332,7 @@ export function PlayerBar({
                         onSetSleepTimer(mins);
                         setSleepMenuOpen(false);
                       }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#18191C] hover:bg-black/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs text-[#18191C] hover:bg-black/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
                     >
                       <span>{mins} 分钟</span>
                     </button>
@@ -344,7 +344,7 @@ export function PlayerBar({
                         onSetSleepTimer(null);
                         setSleepMenuOpen(false);
                       }}
-                      className="mt-1 flex w-full items-center rounded-lg border-t border-black/10 px-2.5 py-2 text-left text-xs text-[#DC2626] hover:bg-black/5 dark:border-white/10 dark:text-[#F87171] dark:hover:bg-white/10"
+                      className="mt-1 flex w-full items-center rounded-xl border-t border-black/10 px-2.5 py-2 text-left text-xs text-[#DC2626] hover:bg-black/5 dark:border-white/10 dark:text-[#F87171] dark:hover:bg-white/10"
                     >
                       取消定时
                     </button>
@@ -358,7 +358,7 @@ export function PlayerBar({
                 type="button"
                 onClick={onOpenLibrary}
                 aria-label="返回个人曲库"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
                 <HardDrive className="h-4 w-4" />
               </button>
@@ -367,7 +367,7 @@ export function PlayerBar({
                 type="button"
                 onClick={onOpenDetail}
                 aria-label="打开节目单"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
                 <ListMusic className="h-4 w-4" />
               </button>
@@ -377,7 +377,7 @@ export function PlayerBar({
               type="button"
               onClick={onOpenNowPlaying}
               aria-label="打开播放器面板"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
             >
               <Maximize2 className="h-4 w-4" />
             </button>
@@ -387,7 +387,7 @@ export function PlayerBar({
                 type="button"
                 onClick={onToggleMute}
                 aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
               >
                 {isMuted || volume === 0 ? (
                   <VolumeX className="h-4 w-4" />
@@ -413,7 +413,7 @@ export function PlayerBar({
       {/* Mobile Native 4-Tab Bottom Navigation Bar (48px height, <=15% total sticky height) */}
       <nav
         aria-label="底部主导航"
-        className="grid h-12 grid-cols-4 items-center border-t border-black/[0.06] dark:border-white/[0.06] md:hidden"
+        className="grid h-12 grid-cols-4 items-center border-t border-black/[0.06] dark:border-white/[0.08] md:hidden"
       >
         {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
@@ -430,7 +430,7 @@ export function PlayerBar({
             {isActive && (
               <span
                 aria-hidden="true"
-                className="absolute top-0 h-0.5 w-6 rounded-full bg-[#E13B2B]"
+                className="absolute inset-x-3 inset-y-1 -z-10 rounded-2xl bg-[#E13B2B]/10 dark:bg-[#E13B2B]/15"
               />
             )}
             <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />

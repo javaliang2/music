@@ -9,7 +9,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="border-b border-[#D97706]/30 bg-[#FEF3C7] px-4 py-2 text-center text-xs text-[#92400E] dark:border-[#D97706]/40 dark:bg-[#D97706]/15 dark:text-[#FCD34D]"
+      className="border-b border-[#D97706]/30 bg-[#FEF3C7]/80 px-4 py-2 text-center text-xs text-[#92400E] backdrop-blur-xl dark:border-[#D97706]/40 dark:bg-[#D97706]/20 dark:text-[#FCD34D]"
     >
       <span className="inline-flex items-center gap-1.5">
         <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
