@@ -288,6 +288,7 @@ fun NowPlayingModalSheet(
     onCyclePlayMode: () -> Unit,
     onSelectStation: (RadioStation) -> Unit,
     onSeekTrack: (Long) -> Unit,
+    onRetryOnlineLyrics: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onToggleMute: () -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -455,9 +456,11 @@ fun NowPlayingModalSheet(
                         if (isTrack && showLyrics) {
                             SyncedLyricsStage(
                                 lyrics = state.currentTrackLyrics,
+                                sourceLabel = state.lyricsSourceLabel,
                                 loading = state.lyricsLoading,
                                 positionMs = state.trackPositionMs,
                                 onSeek = onSeekTrack,
+                                onRetryOnline = onRetryOnlineLyrics,
                                 onCloseLyrics = { showLyrics = false },
                             )
                         } else {
@@ -860,9 +863,11 @@ fun NowPlayingModalSheet(
 @Composable
 private fun SyncedLyricsStage(
     lyrics: List<LyricLine>,
+    sourceLabel: String?,
     loading: Boolean,
     positionMs: Long,
     onSeek: (Long) -> Unit,
+    onRetryOnline: () -> Unit,
     onCloseLyrics: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
@@ -883,7 +888,7 @@ private fun SyncedLyricsStage(
         cornerRadius = 24.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(248.dp),
+            .height(256.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             when {
@@ -894,28 +899,44 @@ private fun SyncedLyricsStage(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), color = AccentCrimson, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("正在读取歌词…", fontSize = 12.sp, color = glass.textSecondary)
+                        Text("正在读取与匹配歌词…", fontSize = 12.sp, color = glass.textSecondary)
                     }
                 }
                 lyrics.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .clickable(onClick = onCloseLyrics)
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(Icons.Rounded.Lyrics, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(28.dp))
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("未检测到 .lrc 同名或内嵌歌词", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("轻点返回专辑封面视图", fontSize = 11.sp, color = glass.textSecondary)
+                        Text("未找到本地或在线歌词", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onRetryOnline,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("尝试联网匹配歌词", fontSize = 12.sp)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "返回专辑封面视图",
+                            fontSize = 11.sp,
+                            color = glass.textSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onCloseLyrics)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
                     }
                 }
                 else -> {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 48.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 36.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
@@ -937,6 +958,57 @@ private fun SyncedLyricsStage(
                                     }
                                     .padding(vertical = 2.dp),
                             )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            onClick = onCloseLyrics,
+                            shape = RoundedCornerShape(999.dp),
+                            color = glass.nestedControlFill,
+                            border = BorderStroke(0.75.dp, glass.nestedControlBorder),
+                        ) {
+                            Text(
+                                text = "返回封面",
+                                fontSize = 10.sp,
+                                color = glass.textSecondary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+
+                        Surface(
+                            onClick = onRetryOnline,
+                            shape = RoundedCornerShape(999.dp),
+                            color = glass.nestedControlFill,
+                            border = BorderStroke(0.75.dp, glass.nestedControlBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!sourceLabel.isNullOrBlank()) {
+                                    Text(
+                                        text = sourceLabel,
+                                        fontSize = 10.sp,
+                                        color = AccentCrimson,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "重新联网匹配歌词",
+                                    tint = glass.textSecondary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1431,6 +1503,8 @@ fun PlaybackSettingsModalSheet(
     onClearCoverCache: () -> Unit,
     onAutoTrackCoversChange: (Boolean) -> Unit,
     onClearTrackCoverCache: () -> Unit,
+    onAutoFetchLyricsChange: (Boolean) -> Unit,
+    onClearLyricsCache: () -> Unit,
     onClearMediaAudioCache: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
@@ -1762,6 +1836,62 @@ fun PlaybackSettingsModalSheet(
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("清理专辑缓存", fontSize = 12.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = glass.divider)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("歌曲在线自动匹配歌词", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "本地与 WebDAV 歌曲缺少 .lrc 或内嵌歌词时，自动从 LRCLIB / Lyrics.ovh 拉取并缓存",
+                                fontSize = 11.sp,
+                                color = glass.textSecondary,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Switch(
+                            checked = state.autoFetchLyrics,
+                            onCheckedChange = onAutoFetchLyricsChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = AccentCrimson,
+                                uncheckedThumbColor = glass.textSecondary,
+                                uncheckedTrackColor = glass.nestedControlFill,
+                                uncheckedBorderColor = glass.nestedControlBorder,
+                            ),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "已缓存歌词 ${state.lyricsCacheCount} 份 · ${formatBytesCompact(state.lyricsCacheBytes)}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = glass.textSecondary,
+                        )
+                        OutlinedButton(
+                            onClick = onClearLyricsCache,
+                            enabled = state.lyricsCacheCount > 0,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("清理歌词缓存", fontSize = 12.sp)
                         }
                     }
                 }

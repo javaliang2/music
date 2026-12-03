@@ -9,11 +9,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
+import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 data class ParsedAudioTags(
     val title: String? = null,
@@ -24,7 +31,18 @@ data class ParsedAudioTags(
     val embeddedArtworkBytes: ByteArray? = null,
 )
 
+data class LyricsLoadResult(
+    val lines: List<LyricLine> = emptyList(),
+    val sourceLabel: String? = null,
+)
+
 class AudioTagAndLyricsHelper(private val context: Context) {
+
+    private val lyricsCacheFolder: File = File(context.cacheDir, "track_lyrics").apply {
+        if (!exists()) mkdirs()
+    }
+
+    private val failedNetworkKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -33,27 +51,341 @@ class AudioTagAndLyricsHelper(private val context: Context) {
         .followSslRedirects(true)
         .build()
 
-    suspend fun loadLyricsForTrack(track: AudioTrack, inlineLyrics: String? = null): List<LyricLine> =
-        withContext(Dispatchers.IO) {
-            val lrcUri = track.lrcUri
-            if (!lrcUri.isNullOrBlank()) {
-                val sidecarText = readTextFromUri(lrcUri)
-                if (!sidecarText.isNullOrBlank()) {
-                    val parsed = parseLrcText(sidecarText)
-                    if (parsed.isNotEmpty()) return@withContext parsed
+    fun cacheStats(): Pair<Int, Long> {
+        val files = lyricsCacheFolder.listFiles()?.filter { it.isFile && it.length() > MIN_LYRICS_CACHE_BYTES } ?: emptyList()
+        return files.size to files.sumOf { it.length() }
+    }
+
+    fun clearCache() {
+        failedNetworkKeys.clear()
+        lyricsCacheFolder.listFiles()?.forEach { file ->
+            if (file.isFile) file.delete()
+        }
+    }
+
+    fun resetNegativeCache() {
+        failedNetworkKeys.clear()
+    }
+
+    suspend fun loadLyricsForTrack(
+        track: AudioTrack,
+        inlineLyrics: String? = null,
+        allowNetwork: Boolean = true,
+        forceRefresh: Boolean = false,
+    ): LyricsLoadResult = withContext(Dispatchers.IO) {
+        if (!forceRefresh) {
+            readLocalOrEmbeddedLyrics(track, inlineLyrics)?.let { return@withContext it }
+        }
+
+        // 3. Disk cache for previously matched online lyrics
+        val key = trackLyricsCacheKey(track)
+        val cacheFile = File(lyricsCacheFolder, "lrc_$key.txt")
+        val now = System.currentTimeMillis()
+        if (!forceRefresh &&
+            cacheFile.exists() &&
+            cacheFile.length() > MIN_LYRICS_CACHE_BYTES &&
+            (now - cacheFile.lastModified()) <= LYRICS_CACHE_TTL_MS
+        ) {
+            val decoded = runCatching { decodeCachedPayload(cacheFile.readText(StandardCharsets.UTF_8)) }.getOrNull()
+            if (decoded != null) {
+                val parsed = parseLyricsAnyFormat(decoded.second)
+                if (parsed.isNotEmpty()) {
+                    return@withContext LyricsLoadResult(parsed, decoded.first ?: "缓存歌词")
                 }
             }
-            val rawEmbedded = inlineLyrics ?: readHeaderTags(track)?.embeddedLyrics
-            if (!rawEmbedded.isNullOrBlank()) {
-                val parsed = parseLrcText(rawEmbedded)
-                if (parsed.isNotEmpty()) return@withContext parsed
-                return@withContext rawEmbedded.lines()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .map { LyricLine(timeMs = -1L, text = it) }
-            }
-            emptyList()
         }
+
+        if (!allowNetwork) {
+            return@withContext LyricsLoadResult()
+        }
+        if (!forceRefresh && key in failedNetworkKeys) {
+            return@withContext LyricsLoadResult()
+        }
+
+        // 4. Online fallback lookup (LRCLIB synced LRC -> Lyrics.ovh plain lyrics)
+        val cleanTitle = cleanTrackMetadataForSearch(track.title)
+        val cleanArtist = cleanTrackMetadataForSearch(track.artist)
+        val cleanAlbum = cleanTrackMetadataForSearch(track.album)
+        if (!isSearchableLyricsQuery(cleanTitle, cleanArtist)) {
+            failedNetworkKeys.add(key)
+            return@withContext if (forceRefresh) {
+                readLocalOrEmbeddedLyrics(track, inlineLyrics) ?: LyricsLoadResult()
+            } else {
+                LyricsLoadResult()
+            }
+        }
+
+        val fetched = fetchFromLrcLib(
+            title = cleanTitle,
+            artist = cleanArtist,
+            album = cleanAlbum,
+            durationMs = track.durationMs,
+        ) ?: fetchFromLyricsOvh(
+            title = cleanTitle,
+            artist = cleanArtist,
+        )
+
+        if (fetched != null) {
+            val (rawText, sourceLabel, isInstrumental) = fetched
+            if (isInstrumental) {
+                return@withContext LyricsLoadResult(
+                    lines = listOf(LyricLine(timeMs = -1L, text = "纯音乐 · 请欣赏")),
+                    sourceLabel = sourceLabel,
+                )
+            }
+            val parsed = parseLyricsAnyFormat(rawText)
+            if (parsed.isNotEmpty()) {
+                failedNetworkKeys.remove(key)
+                writeLyricsCache(cacheFile, sourceLabel, rawText)
+                return@withContext LyricsLoadResult(parsed, sourceLabel)
+            }
+        }
+
+        failedNetworkKeys.add(key)
+        if (forceRefresh) {
+            readLocalOrEmbeddedLyrics(track, inlineLyrics) ?: LyricsLoadResult()
+        } else {
+            LyricsLoadResult()
+        }
+    }
+
+    private suspend fun readLocalOrEmbeddedLyrics(
+        track: AudioTrack,
+        inlineLyrics: String? = null,
+    ): LyricsLoadResult? {
+        val lrcUri = track.lrcUri
+        if (!lrcUri.isNullOrBlank()) {
+            val sidecarText = readTextFromUri(lrcUri)
+            if (!sidecarText.isNullOrBlank()) {
+                val parsed = parseLyricsAnyFormat(sidecarText)
+                if (parsed.isNotEmpty()) {
+                    return LyricsLoadResult(parsed, "本地 .lrc")
+                }
+            }
+        }
+        val rawEmbedded = inlineLyrics ?: readHeaderTags(track)?.embeddedLyrics
+        if (!rawEmbedded.isNullOrBlank()) {
+            val parsed = parseLyricsAnyFormat(rawEmbedded)
+            if (parsed.isNotEmpty()) {
+                return LyricsLoadResult(parsed, "内嵌歌词")
+            }
+        }
+        return null
+    }
+
+    private data class FetchedLyrics(
+        val rawText: String,
+        val sourceLabel: String,
+        val isInstrumental: Boolean = false,
+    )
+
+    private fun fetchFromLrcLib(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+    ): FetchedLyrics? {
+        val primaryArtist = extractPrimaryArtist(artist)
+        val durationSec = (durationMs / 1000L).toInt()
+
+        // Step A: Exact /api/get when both title and artist are present
+        if (title.isNotBlank() && primaryArtist.isNotBlank()) {
+            val url = buildString {
+                append("https://lrclib.net/api/get?track_name=")
+                append(encodeUrlComponent(title))
+                append("&artist_name=")
+                append(encodeUrlComponent(primaryArtist))
+                if (album.isNotBlank()) {
+                    append("&album_name=")
+                    append(encodeUrlComponent(album))
+                }
+                if (durationSec in 20..3600) {
+                    append("&duration=")
+                    append(durationSec)
+                }
+            }
+            val exactObj = executeJsonGet(url)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            if (exactObj != null) {
+                extractLrcLibResult(exactObj)?.let { return it }
+            }
+        }
+
+        // Step B: Fuzzy /api/search sorted by metadata & duration match + synced preference
+        val searchUrls = buildList {
+            if (title.isNotBlank() && primaryArtist.isNotBlank()) {
+                add(
+                    "https://lrclib.net/api/search?track_name=${encodeUrlComponent(title)}&artist_name=${encodeUrlComponent(primaryArtist)}"
+                )
+                add("https://lrclib.net/api/search?q=${encodeUrlComponent("$primaryArtist $title")}")
+            } else if (title.isNotBlank()) {
+                add("https://lrclib.net/api/search?q=${encodeUrlComponent(title)}")
+            }
+        }.distinct()
+
+        val normTitle = title.lowercase()
+        val normArtist = primaryArtist.lowercase()
+        val normAlbum = album.lowercase()
+        val minRequiredScore = if (normArtist.isNotBlank()) 6 else 4
+
+        for (searchUrl in searchUrls) {
+            val body = executeJsonGet(searchUrl) ?: continue
+            val arr = runCatching { JSONArray(body) }.getOrNull() ?: continue
+            var bestCandidate: FetchedLyrics? = null
+            var bestScore = Int.MIN_VALUE
+
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val extracted = extractLrcLibResult(item) ?: continue
+
+                val resTrack = item.optString("trackName").lowercase()
+                val resArtist = item.optString("artistName").lowercase()
+                val resAlbum = item.optString("albumName").lowercase()
+                val resDur = item.optDouble("duration", -1.0)
+
+                var score = 0
+                val titleMatched = normTitle.isNotBlank() &&
+                    (resTrack.contains(normTitle) || normTitle.contains(resTrack))
+                if (!titleMatched) continue
+                score += if (resTrack == normTitle) 5 else 3
+
+                if (normArtist.isNotBlank()) {
+                    if (resArtist.contains(normArtist) || normArtist.contains(resArtist)) {
+                        score += if (resArtist == normArtist) 6 else 4
+                    } else {
+                        score -= 4
+                    }
+                }
+                if (normAlbum.isNotBlank() && (resAlbum.contains(normAlbum) || normAlbum.contains(resAlbum))) {
+                    score += 2
+                }
+                if (durationSec > 0 && resDur > 0) {
+                    val diff = abs(resDur - durationSec)
+                    if (diff <= 6.0) score += 3
+                    else if (diff > 25.0) score -= 4
+                }
+                if (item.optString("syncedLyrics").isNotBlank()) {
+                    score += 4
+                }
+
+                if (score >= minRequiredScore && score > bestScore) {
+                    bestScore = score
+                    bestCandidate = extracted
+                }
+            }
+            if (bestCandidate != null) return bestCandidate
+        }
+        return null
+    }
+
+    private fun extractLrcLibResult(obj: JSONObject): FetchedLyrics? {
+        val synced = obj.optString("syncedLyrics").trim()
+        if (synced.isNotBlank() && parseLrcText(synced).isNotEmpty()) {
+            return FetchedLyrics(rawText = synced, sourceLabel = "LRCLIB 同步")
+        }
+        val plain = obj.optString("plainLyrics").trim()
+        if (plain.isNotBlank()) {
+            return FetchedLyrics(rawText = plain, sourceLabel = "LRCLIB 在线")
+        }
+        if (obj.optBoolean("instrumental", false)) {
+            return FetchedLyrics(rawText = "", sourceLabel = "LRCLIB · 纯音乐", isInstrumental = true)
+        }
+        return null
+    }
+
+    private fun fetchFromLyricsOvh(title: String, artist: String): FetchedLyrics? {
+        val primaryArtist = extractPrimaryArtist(artist)
+        if (primaryArtist.isBlank() || title.isBlank()) return null
+        val url = "https://api.lyrics.ovh/v1/${encodeUrlComponent(primaryArtist)}/${encodeUrlComponent(title)}"
+        val body = executeJsonGet(url) ?: return null
+        val lyrics = runCatching { JSONObject(body).optString("lyrics").trim() }.getOrNull()
+        if (lyrics.isNullOrBlank()) return null
+        return FetchedLyrics(rawText = lyrics, sourceLabel = "Lyrics.ovh")
+    }
+
+    private fun executeJsonGet(url: String): String? {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", LYRICS_USER_AGENT)
+            .header("Accept", "application/json")
+            .build()
+        return try {
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.string()?.takeIf { it.isNotBlank() }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun writeLyricsCache(file: File, sourceLabel: String, rawText: String) {
+        runCatching {
+            val payload = "$CACHE_SOURCE_PREFIX$sourceLabel\n$rawText"
+            val tmp = File(lyricsCacheFolder, "${file.name}.tmp")
+            tmp.writeText(payload, StandardCharsets.UTF_8)
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun decodeCachedPayload(text: String): Pair<String?, String> {
+        val firstNewline = text.indexOf('\n')
+        return if (firstNewline > 0 && text.startsWith(CACHE_SOURCE_PREFIX)) {
+            val src = text.substring(CACHE_SOURCE_PREFIX.length, firstNewline).trim().takeIf { it.isNotEmpty() }
+            val body = text.substring(firstNewline + 1)
+            src to body
+        } else {
+            null to text
+        }
+    }
+
+    private fun parseLyricsAnyFormat(raw: String): List<LyricLine> {
+        val synced = parseLrcText(raw)
+        if (synced.isNotEmpty()) return synced
+        return raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith(CACHE_SOURCE_PREFIX) }
+            .map { LyricLine(timeMs = -1L, text = it) }
+            .toList()
+    }
+
+    private fun trackLyricsCacheKey(track: AudioTrack): String {
+        val cleanTitle = cleanTrackMetadataForSearch(track.title).lowercase()
+        val cleanArtist = extractPrimaryArtist(cleanTrackMetadataForSearch(track.artist)).lowercase()
+        val identity = when {
+            cleanArtist.isNotBlank() && cleanTitle.isNotBlank() -> "lrc:$cleanArtist|$cleanTitle"
+            cleanTitle.isNotBlank() -> "lrc_t:$cleanTitle"
+            else -> "lrc_id:${track.id}"
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(StandardCharsets.UTF_8))
+        return digest.take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractPrimaryArtist(artist: String): String {
+        if (artist.isBlank()) return ""
+        return artist
+            .split(Regex("""\s*[/、&,]\s*|\s+feat\.?\s+|\s+ft\.?\s+""", RegexOption.IGNORE_CASE))
+            .firstOrNull()
+            ?.trim()
+            .orEmpty()
+    }
+
+    private fun isSearchableLyricsQuery(title: String, artist: String): Boolean {
+        if (title.length < 2) return false
+        val lower = title.lowercase()
+        val genericPrefixes = listOf("track", "audio", "recording", "voice", "rec_", "sound", "test")
+        if (artist.isBlank() && genericPrefixes.any { lower.startsWith(it) && lower.length <= 12 }) {
+            return false
+        }
+        return true
+    }
+
+    private fun encodeUrlComponent(value: String): String =
+        URLEncoder.encode(value.trim(), "UTF-8").replace("+", "%20")
 
     suspend fun readHeaderTags(track: AudioTrack): ParsedAudioTags? = withContext(Dispatchers.IO) {
         val bytes = readHeaderBytes(track, maxBytes = 262_144) ?: return@withContext null
@@ -407,6 +739,10 @@ class AudioTagAndLyricsHelper(private val context: Context) {
             ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
     companion object {
+        private const val LYRICS_USER_AGENT = "XinghaiFM-Android/1.1.2 (https://github.com)"
+        private const val LYRICS_CACHE_TTL_MS = 30L * 24 * 3600 * 1000
+        private const val MIN_LYRICS_CACHE_BYTES = 12L
+        private const val CACHE_SOURCE_PREFIX = "#XFM_SRC:"
         private val LRC_TAG_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
 
         fun parseLrcText(raw: String): List<LyricLine> {

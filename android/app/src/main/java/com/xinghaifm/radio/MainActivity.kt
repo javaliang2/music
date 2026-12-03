@@ -325,6 +325,7 @@ private fun XinghaiMainScaffold(
                 onCyclePlayMode = viewModel::cycleTrackPlayMode,
                 onSelectStation = viewModel::playStation,
                 onSeekTrack = viewModel::seekTrack,
+                onRetryOnlineLyrics = viewModel::retryOnlineLyrics,
                 onVolumeChange = viewModel::setVolume,
                 onToggleMute = viewModel::toggleMute,
                 onToggleFavorite = viewModel::toggleFavorite,
@@ -352,6 +353,8 @@ private fun XinghaiMainScaffold(
                 onClearCoverCache = viewModel::clearCoverCache,
                 onAutoTrackCoversChange = viewModel::setAutoFetchTrackCovers,
                 onClearTrackCoverCache = viewModel::clearTrackCoverCache,
+                onAutoFetchLyricsChange = viewModel::setAutoFetchLyrics,
+                onClearLyricsCache = viewModel::clearLyricsCache,
                 onClearMediaAudioCache = viewModel::clearMediaAudioCache,
             )
         }

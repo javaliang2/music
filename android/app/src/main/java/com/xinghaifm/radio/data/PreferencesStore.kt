@@ -154,6 +154,12 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_TRACK_COVERS, enabled).apply()
     }
 
+    fun loadAutoFetchLyrics(): Boolean = prefs.getBoolean(KEY_AUTO_FETCH_LYRICS, true)
+
+    fun saveAutoFetchLyrics(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_FETCH_LYRICS, enabled).apply()
+    }
+
     fun saveResumeSnapshot(snapshot: PlaybackResumeSnapshot) {
         val obj = JSONObject().apply {
             put("sourceMode", snapshot.sourceMode.name)
@@ -299,6 +305,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_LOCAL_FOLDERS = "local_folder_uris"
         private const val KEY_LOCAL_FILES = "local_file_uris"
         private const val KEY_AUTO_TRACK_COVERS = "auto_track_covers"
+        private const val KEY_AUTO_FETCH_LYRICS = "auto_fetch_lyrics"
         private const val KEY_RESUME_SNAPSHOT = "playback_resume_snapshot"
         private const val KEY_TRACK_META_CACHE = "local_track_meta_cache"
         private const val KEY_WEBDAV_URL = "webdav_url"

@@ -86,6 +86,7 @@ data class RadioUiState(
     val replayGainEnabled: Boolean = true,
     val activeReplayGainDb: Float = 0f,
     val currentTrackLyrics: List<LyricLine> = emptyList(),
+    val lyricsSourceLabel: String? = null,
     val lyricsLoading: Boolean = false,
     val status: PlaybackStatus = PlaybackStatus.IDLE,
     val errorMessage: String? = null,
@@ -140,11 +141,14 @@ data class RadioUiState(
     val coverCacheTotal: Int = StationCatalog.curatedStations.size,
     val coverCacheBytes: Long = 0L,
     val coverCacheDownloading: Boolean = false,
-    // Track album cover cache state (embedded + network)
+    // Track album cover & lyrics cache state
     val trackCovers: Map<String, ImageBitmap> = emptyMap(),
     val autoFetchTrackCovers: Boolean = true,
     val trackCoverCacheCount: Int = 0,
     val trackCoverCacheBytes: Long = 0L,
+    val autoFetchLyrics: Boolean = true,
+    val lyricsCacheCount: Int = 0,
+    val lyricsCacheBytes: Long = 0L,
     // Media3 SimpleCache 1GB stats
     val mediaCacheUsedBytes: Long = 0L,
     val mediaCacheMaxBytes: Long = PlaybackCacheManager.MAX_CACHE_BYTES,
@@ -315,6 +319,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localFolders = localScanner.toFolderEntries(prefs.loadLocalFolderUris()),
             localManualFileCount = prefs.loadLocalFileUris().size,
             autoFetchTrackCovers = prefs.loadAutoTrackCovers(),
+            autoFetchLyrics = prefs.loadAutoFetchLyrics(),
             webdavProfiles = profiles,
             activeWebDavProfileId = activeProfileId,
             webdavPinnedFolders = pinned,
@@ -436,6 +441,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val stations = _uiState.value.stations
             val (diskMap, summary) = coverCacheManager.loadDiskCache(stations)
             val (tcCount, tcBytes) = trackCoverManager.cacheStats()
+            val (lrcCount, lrcBytes) = tagHelper.cacheStats()
             _uiState.update {
                 it.copy(
                     cachedCovers = diskMap,
@@ -444,6 +450,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     coverCacheBytes = summary.totalBytes,
                     trackCoverCacheCount = tcCount,
                     trackCoverCacheBytes = tcBytes,
+                    lyricsCacheCount = lrcCount,
+                    lyricsCacheBytes = lrcBytes,
                 )
             }
             refreshCoverCache(force = false)
@@ -827,6 +835,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentStation = station,
                 currentTrackArt = null,
                 currentTrackLyrics = emptyList(),
+                lyricsSourceLabel = null,
                 activeReplayGainDb = 0f,
                 elapsedSeconds = 0,
                 status = PlaybackStatus.CONNECTING,
@@ -918,6 +927,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 trackPositionMs = startPositionMs,
                 trackDurationMs = track.durationMs,
                 currentTrackLyrics = emptyList(),
+                lyricsSourceLabel = null,
                 status = PlaybackStatus.CONNECTING,
                 errorMessage = null,
                 isReconnecting = false,
@@ -940,6 +950,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 trackPositionMs = 0L,
                 trackDurationMs = track.durationMs,
                 currentTrackLyrics = emptyList(),
+                lyricsSourceLabel = null,
             )
         }
         saveCurrentResumeSnapshot(0L)
@@ -973,10 +984,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         trackEnhanceJob?.cancel()
         trackEnhanceJob = viewModelScope.launch {
-            _uiState.update { it.copy(lyricsLoading = true, activeReplayGainDb = 0f) }
+            _uiState.update { it.copy(lyricsLoading = true, lyricsSourceLabel = null, activeReplayGainDb = 0f) }
             PlaybackBridge.activeReplayGainDb = 0f
             applyVolumeToController()
 
+            var resolvedTrack = track
             val tags = tagHelper.readHeaderTags(track)
             if (tags != null && _uiState.value.currentTrack?.id == track.id) {
                 val rgDb = tags.replayGainTrackDb ?: 0f
@@ -994,6 +1006,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     artist = track.artist.ifBlank { tags.artist.orEmpty() },
                     album = track.album.ifBlank { tags.album.orEmpty() },
                 )
+                resolvedTrack = updatedTrack
                 if (updatedTrack != track) {
                     _uiState.update { s ->
                         s.copy(
@@ -1004,12 +1017,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            val lyrics = tagHelper.loadLyricsForTrack(track, inlineLyrics = tags?.embeddedLyrics)
+            val lrcResult = tagHelper.loadLyricsForTrack(
+                track = resolvedTrack,
+                inlineLyrics = tags?.embeddedLyrics,
+                allowNetwork = _uiState.value.autoFetchLyrics,
+            )
+            val (lrcCount, lrcBytes) = tagHelper.cacheStats()
             if (_uiState.value.currentTrack?.id == track.id) {
                 _uiState.update {
                     it.copy(
-                        currentTrackLyrics = lyrics,
+                        currentTrackLyrics = lrcResult.lines,
+                        lyricsSourceLabel = lrcResult.sourceLabel,
                         lyricsLoading = false,
+                        lyricsCacheCount = lrcCount,
+                        lyricsCacheBytes = lrcBytes,
                     )
                 }
             }
@@ -1611,6 +1632,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     currentTrackArt = null,
                     trackCoverCacheCount = 0,
                     trackCoverCacheBytes = 0L,
+                )
+            }
+        }
+    }
+
+    fun retryOnlineLyrics() {
+        val track = _uiState.value.currentTrack ?: return
+        if (!_uiState.value.sourceMode.isTrackMode) return
+        trackEnhanceJob?.cancel()
+        trackEnhanceJob = viewModelScope.launch {
+            _uiState.update { it.copy(lyricsLoading = true) }
+            val result = tagHelper.loadLyricsForTrack(
+                track = track,
+                allowNetwork = true,
+                forceRefresh = true,
+            )
+            val (lrcCount, lrcBytes) = tagHelper.cacheStats()
+            if (_uiState.value.currentTrack?.id == track.id) {
+                _uiState.update {
+                    it.copy(
+                        currentTrackLyrics = result.lines,
+                        lyricsSourceLabel = result.sourceLabel,
+                        lyricsLoading = false,
+                        lyricsCacheCount = lrcCount,
+                        lyricsCacheBytes = lrcBytes,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setAutoFetchLyrics(enabled: Boolean) {
+        prefs.saveAutoFetchLyrics(enabled)
+        if (enabled) {
+            tagHelper.resetNegativeCache()
+        }
+        _uiState.update { it.copy(autoFetchLyrics = enabled) }
+        if (enabled && _uiState.value.currentTrack != null && _uiState.value.currentTrackLyrics.isEmpty()) {
+            retryOnlineLyrics()
+        }
+    }
+
+    fun clearLyricsCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            tagHelper.clearCache()
+            _uiState.update {
+                it.copy(
+                    lyricsCacheCount = 0,
+                    lyricsCacheBytes = 0L,
                 )
             }
         }
