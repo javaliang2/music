@@ -361,7 +361,7 @@ export function NowPlayingSheet({
           transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
-        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[92dvh] w-full flex-col overflow-y-auto rounded-t-[34px] border-t px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
+        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[100dvh] w-full flex-col justify-between overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Apple Music style diffused ambient refraction layer behind frosted glass */}
@@ -386,7 +386,7 @@ export function NowPlayingSheet({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="touch-none select-none"
+          className="shrink-0 touch-none select-none"
         >
           <div className="mx-auto mb-1.5 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/25 md:hidden" />
 
@@ -427,168 +427,171 @@ export function NowPlayingSheet({
           </div>
         </div>
 
-        {/* Cover Artwork Stage */}
-        <div className="mx-auto mt-3 w-full max-w-[230px] sm:mt-4 sm:max-w-[296px]">
-          {isWebDav ? (
-            <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
-              <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">
-                <Disc3
-                  className={`h-12 w-12 text-[#E13B2B] sm:h-16 sm:w-16 ${isPlaying ? 'animate-spin' : ''}`}
-                  style={{ animationDuration: '8s' }}
-                />
+        {/* Center Hero Stage */}
+        <div className="my-auto flex w-full flex-col justify-center py-4">
+          {/* Cover Artwork Stage */}
+          <div className="mx-auto w-full max-w-[250px] sm:max-w-[300px]">
+            {isWebDav ? (
+              <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
+                <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">
+                  <Disc3
+                    className={`h-12 w-12 text-[#E13B2B] sm:h-16 sm:w-16 ${isPlaying ? 'animate-spin' : ''}`}
+                    style={{ animationDuration: '8s' }}
+                  />
+                </div>
+                <span className="font-mono-tuner mt-3 text-xs text-[#5A606D] dark:text-[#9CA3AF] sm:mt-4">
+                  {track?.extension} 无损 / 云端直连
+                </span>
               </div>
-              <span className="font-mono-tuner mt-3 text-xs text-[#5A606D] dark:text-[#9CA3AF] sm:mt-4">
-                {track?.extension} 无损 / 云端直连
-              </span>
-            </div>
-          ) : (
-            station && (
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-[28px] border border-white/75 shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:border-white/18 dark:shadow-[0_24px_54px_-14px_rgba(0,0,0,0.82)]">
-                <StationArtwork station={station} className="h-full w-full" />
-              </div>
-            )
-          )}
-        </div>
+            ) : (
+              station && (
+                <div className="aspect-[4/3] w-full overflow-hidden rounded-[28px] border border-white/75 shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:border-white/18 dark:shadow-[0_24px_54px_-14px_rgba(0,0,0,0.82)]">
+                  <StationArtwork station={station} className="h-full w-full" />
+                </div>
+              )
+            )}
+          </div>
 
-        {/* Title & Metadata */}
-        <div className="mt-5 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-serif-editorial truncate text-xl font-bold text-[#18191C] dark:text-[#F5F2EB] sm:text-2xl">
-              {isWebDav ? track?.title : station?.name}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              <span>{isWebDav ? track?.artist : station?.city}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {isWebDav
-                  ? '私人云盘音频'
-                  : `${station?.genreLabel} · ${displayCodec} ${displayBitrate}k`}
-              </span>
-              {!isWebDav && isPlaying && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tuner text-[#E13B2B]">
-                    已听 {formatDuration(elapsedSeconds)}
-                  </span>
-                </>
+          {/* Title & Metadata */}
+          <div className="mt-6 flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-serif-editorial truncate text-xl font-bold text-[#18191C] dark:text-[#F5F2EB] sm:text-2xl">
+                {isWebDav ? track?.title : station?.name}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                <span>{isWebDav ? track?.artist : station?.city}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isWebDav
+                    ? '私人云盘音频'
+                    : `${station?.genreLabel} · ${displayCodec} ${displayBitrate}k`}
+                </span>
+                {!isWebDav && isPlaying && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tuner text-[#E13B2B]">
+                      已听 {formatDuration(elapsedSeconds)}
+                    </span>
+                  </>
+                )}
+              </div>
+              {!isWebDav && station && (
+                <p className="mt-1.5 truncate text-xs text-[#374151] dark:text-[#D1D5DB]">
+                  当前栏目 · {station.currentProgram}
+                </p>
               )}
             </div>
+
             {!isWebDav && station && (
-              <p className="mt-1.5 truncate text-xs text-[#374151] dark:text-[#D1D5DB]">
-                当前栏目 · {station.currentProgram}
-              </p>
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(station.id)}
+                aria-label={isFavorite ? '取消收藏' : '收藏电台'}
+                className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+              >
+                <Heart
+                  className={`h-5 w-5 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+                />
+              </button>
             )}
           </div>
 
-          {!isWebDav && station && (
-            <button
-              type="button"
-              onClick={() => onToggleFavorite(station.id)}
-              aria-label={isFavorite ? '取消收藏' : '收藏电台'}
-              className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
-            >
-              <Heart
-                className={`h-5 w-5 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
-              />
-            </button>
-          )}
-        </div>
-
-        {/* Status / Reconnect / Spectrum */}
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <div className="min-w-0 text-xs">
-            {isReconnecting ? (
-              <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FCD34D]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                <span className="truncate">
-                  网络波动，第 {reconnectAttempt} 次自动重连（剩 {reconnectSecondsLeft}s）
+          {/* Status / Reconnect / Spectrum */}
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 text-xs">
+              {isReconnecting ? (
+                <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FCD34D]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span className="truncate">
+                    网络波动，第 {reconnectAttempt} 次自动重连（剩 {reconnectSecondsLeft}s）
+                  </span>
                 </span>
-              </span>
-            ) : isError && errorMessage ? (
-              <span className="inline-flex items-center gap-1.5 text-[#DC2626] dark:text-[#F87171]">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{errorMessage}</span>
-              </span>
+              ) : isError && errorMessage ? (
+                <span className="inline-flex items-center gap-1.5 text-[#DC2626] dark:text-[#F87171]">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{errorMessage}</span>
+                </span>
+              ) : (
+                <span className="text-[#5A606D] dark:text-[#9CA3AF]">
+                  {isConnecting ? '正在建立音频流连接…' : isPlaying ? '信号稳定 · 正在播放' : '点击下方按钮开始播放'}
+                </span>
+              )}
+            </div>
+            <SpectrumVisualizer status={status} bars={12} />
+          </div>
+
+          {/* Interactive Progress Scrubber (WebDAV) or FM Dial (Radio) */}
+          <div className="mt-5">
+            {isWebDav ? (
+              <TrackProgressScrubber
+                currentTime={trackCurrentTime}
+                duration={trackDuration}
+                extension={track?.extension || 'AUDIO'}
+                onSeek={onSeekTrack}
+              />
             ) : (
-              <span className="text-[#5A606D] dark:text-[#9CA3AF]">
-                {isConnecting ? '正在建立音频流连接…' : isPlaying ? '信号稳定 · 正在播放' : '点击下方按钮开始播放'}
-              </span>
+              <FmDialScale
+                stations={stations}
+                activeStation={station}
+                onSelectStation={onSelectStation}
+              />
             )}
           </div>
-          <SpectrumVisualizer status={status} bars={12} />
-        </div>
 
-        {/* Interactive Progress Scrubber (WebDAV) or FM Dial (Radio) */}
-        <div className="mt-4">
-          {isWebDav ? (
-            <TrackProgressScrubber
-              currentTime={trackCurrentTime}
-              duration={trackDuration}
-              extension={track?.extension || 'AUDIO'}
-              onSeek={onSeekTrack}
-            />
-          ) : (
-            <FmDialScale
-              stations={stations}
-              activeStation={station}
-              onSelectStation={onSelectStation}
-            />
-          )}
-        </div>
+          {/* Primary Thumb Transport Controls */}
+          <div className="mt-7 flex items-center justify-center gap-5 sm:gap-7">
+            {!isWebDav ? (
+              <button
+                type="button"
+                onClick={onRandom}
+                aria-label="随机漫游电台"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+            ) : (
+              <div className="h-11 w-11" aria-hidden="true" />
+            )}
 
-        {/* Primary Thumb Transport Controls */}
-        <div className="mt-6 flex items-center justify-center gap-5 sm:gap-7">
-          {!isWebDav ? (
             <button
               type="button"
-              onClick={onRandom}
-              aria-label="随机漫游电台"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              onClick={onPrev}
+              aria-label={isWebDav ? '上一首' : '上一台'}
+              className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
             >
-              <Shuffle className="h-5 w-5" />
+              <SkipBack className="h-5 w-5" />
             </button>
-          ) : (
+
+            <button
+              type="button"
+              onClick={onTogglePlayPause}
+              aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
+              className="ios-glass-btn-primary flex h-16 w-16 items-center justify-center rounded-full text-white transition-transform active:scale-90 dark:text-[#F5F2EB]"
+            >
+              {isConnecting ? (
+                <Loader2 className="h-7 w-7 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-7 w-7" />
+              ) : (
+                <Play className="h-7 w-7 translate-x-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={isWebDav ? '下一首' : '下一台'}
+              className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
+            >
+              <SkipForward className="h-5 w-5" />
+            </button>
+
             <div className="h-11 w-11" aria-hidden="true" />
-          )}
-
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label={isWebDav ? '上一首' : '上一台'}
-            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
-          >
-            <SkipBack className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlayPause}
-            aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-            className="ios-glass-btn-primary flex h-16 w-16 items-center justify-center rounded-full text-white transition-transform active:scale-90 dark:text-[#F5F2EB]"
-          >
-            {isConnecting ? (
-              <Loader2 className="h-7 w-7 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="h-7 w-7" />
-            ) : (
-              <Play className="h-7 w-7 translate-x-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={isWebDav ? '下一首' : '下一台'}
-            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
-          >
-            <SkipForward className="h-5 w-5" />
-          </button>
-
-          <div className="h-11 w-11" aria-hidden="true" />
+          </div>
         </div>
 
         {/* Single Unified Toggle Button for Volume + Audio EQ + Sleep Timer */}
-        <div className="mt-6">
+        <div className="mt-2 shrink-0">
           <button
             type="button"
             onClick={() => setControlsDrawerOpen((prev) => !prev)}
