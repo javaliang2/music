@@ -91,14 +91,14 @@ fun MiniPlayerBar(
 ) {
     val glass = LocalGlassPalette.current
     val station = state.currentStation
-    val track = state.currentTrack
-    val isTrack = state.sourceMode.isTrackMode && track != null
-    val isLocalTrack = isTrack && track!!.source == TrackSource.LOCAL
+    val activeTrack = if (state.sourceMode.isTrackMode) state.currentTrack else null
+    val isTrack = activeTrack != null
+    val isLocalTrack = activeTrack?.source == TrackSource.LOCAL
 
-    val title = if (isTrack) track!!.title else (station?.name ?: "星海FM")
-    val subtitle = if (isTrack) {
+    val title = activeTrack?.title ?: (station?.name ?: "星海FM")
+    val subtitle = if (activeTrack != null) {
         val defaultArtist = if (isLocalTrack) "本地曲库" else "远程 WebDAV"
-        "${track!!.artist.ifBlank { defaultArtist }} · ${track.extension}"
+        "${activeTrack.artist.ifBlank { defaultArtist }} · ${activeTrack.extension}"
     } else {
         "${station?.frequency ?: "FM"} · ${station?.currentProgram ?: "华语音乐广播"}"
     }
@@ -120,12 +120,12 @@ fun MiniPlayerBar(
                     .clip(RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isTrack) {
-                    val trackArt = state.currentTrackArt ?: track?.let { state.trackCovers[trackCoverCacheKey(it)] }
+                if (activeTrack != null) {
+                    val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
                     if (trackArt != null) {
                         Image(
                             bitmap = trackArt,
-                            contentDescription = track!!.title,
+                            contentDescription = activeTrack.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -221,9 +221,9 @@ fun NowPlayingModalSheet(
     val glass = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val station = state.currentStation
-    val track = state.currentTrack
-    val isTrack = state.sourceMode.isTrackMode && track != null
-    val isLocalTrack = isTrack && track!!.source == TrackSource.LOCAL
+    val activeTrack = if (state.sourceMode.isTrackMode) state.currentTrack else null
+    val isTrack = activeTrack != null
+    val isLocalTrack = activeTrack?.source == TrackSource.LOCAL
     val isFav = station != null && station.id in state.favorites
 
     ModalBottomSheet(
@@ -249,12 +249,12 @@ fun NowPlayingModalSheet(
                     .clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isTrack) {
-                    val trackArt = state.currentTrackArt ?: track?.let { state.trackCovers[trackCoverCacheKey(it)] }
+                if (activeTrack != null) {
+                    val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
                     if (trackArt != null) {
                         Image(
                             bitmap = trackArt,
-                            contentDescription = track!!.title,
+                            contentDescription = activeTrack.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -281,7 +281,7 @@ fun NowPlayingModalSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = if (isTrack) track!!.title else (station?.name ?: "星海FM"),
+                text = activeTrack?.title ?: (station?.name ?: "星海FM"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = glass.textPrimary,
@@ -289,9 +289,9 @@ fun NowPlayingModalSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (isTrack) {
+                text = if (activeTrack != null) {
                     val defaultSource = if (isLocalTrack) "本地曲库" else "远程 WebDAV 曲库"
-                    "${track!!.artist.ifBlank { defaultSource }} · ${track.extension}"
+                    "${activeTrack.artist.ifBlank { defaultSource }} · ${activeTrack.extension}"
                 } else {
                     "${station?.frequency ?: ""} · ${station?.city ?: ""} · ${station?.codec ?: ""} ${station?.bitrate ?: 0}kbps"
                 },
@@ -309,7 +309,7 @@ fun NowPlayingModalSheet(
                     text = when {
                         state.isReconnecting -> "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
                         state.status == PlaybackStatus.PLAYING && isLocalTrack ->
-                            "本地曲库播放中 · ${track!!.folderLabel.ifBlank { "本机音频" }}"
+                            "本地曲库播放中 · ${activeTrack?.folderLabel?.ifBlank { "本机音频" } ?: "本机音频"}"
                         state.status == PlaybackStatus.PLAYING && isTrack ->
                             "远程曲库播放中"
                         state.status == PlaybackStatus.PLAYING ->
@@ -337,6 +337,7 @@ fun NowPlayingModalSheet(
                     colors = SliderDefaults.colors(
                         thumbColor = AccentCrimson,
                         activeTrackColor = AccentCrimson,
+                        inactiveTrackColor = glass.nestedControlBorder,
                     ),
                 )
                 Row(
@@ -457,6 +458,7 @@ fun NowPlayingModalSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = AccentCrimson,
                             activeTrackColor = AccentCrimson,
+                            inactiveTrackColor = glass.nestedControlBorder,
                         ),
                     )
                 }
@@ -774,6 +776,7 @@ fun PlaybackSettingsModalSheet(
                             colors = SliderDefaults.colors(
                                 thumbColor = AccentCrimson,
                                 activeTrackColor = AccentCrimson,
+                                inactiveTrackColor = glass.nestedControlBorder,
                             ),
                         )
                     }
@@ -896,6 +899,7 @@ fun PlaybackSettingsModalSheet(
                                 colors = SliderDefaults.colors(
                                     thumbColor = AccentCrimson,
                                     activeTrackColor = AccentCrimson,
+                                    inactiveTrackColor = glass.nestedControlBorder,
                                 ),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1038,8 +1042,8 @@ fun PlaybackSettingsModalSheet(
 private fun glassFilterChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = LocalGlassPalette.current.nestedControlFill,
     labelColor = LocalGlassPalette.current.textSecondary,
-    selectedContainerColor = AccentCrimson.copy(alpha = 0.16f),
-    selectedLabelColor = AccentCrimson,
+    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
+    selectedLabelColor = if (LocalGlassPalette.current.isDark) Color(0xFFFF7A6B) else Color(0xFFC52B1C),
 )
 
 @Composable
@@ -1047,9 +1051,9 @@ private fun glassFilterChipBorder(selected: Boolean) = FilterChipDefaults.filter
     enabled = true,
     selected = selected,
     borderColor = LocalGlassPalette.current.nestedControlBorder,
-    selectedBorderColor = AccentCrimson.copy(alpha = 0.52f),
-    borderWidth = 0.85.dp,
-    selectedBorderWidth = 0.9.dp,
+    selectedBorderColor = AccentCrimson.copy(alpha = 0.65f),
+    borderWidth = 1.dp,
+    selectedBorderWidth = 1.dp,
 )
 
 private fun formatBytesCompact(bytes: Long): String {

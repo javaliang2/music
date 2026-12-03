@@ -567,7 +567,7 @@ fun ExploreTabScreen(
                             Text(
                                 text = "搜索电台、城市或 FM 频率…",
                                 fontSize = 12.5.sp,
-                                color = glass.textSecondary.copy(alpha = 0.78f),
+                                color = glass.textSecondary.copy(alpha = 0.86f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1144,7 +1144,12 @@ fun LibraryTabScreen(
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(14.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.Folder,
+                                            contentDescription = null,
+                                            tint = if (glass.isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
+                                            modifier = Modifier.size(14.dp),
+                                        )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(folder.label, fontSize = 11.5.sp, color = glass.textPrimary, maxLines = 1)
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -1220,7 +1225,7 @@ fun LibraryTabScreen(
                                         Text(
                                             text = "搜索歌名、歌手、目录或格式…",
                                             fontSize = 12.5.sp,
-                                            color = glass.textSecondary.copy(alpha = 0.78f),
+                                            color = glass.textSecondary.copy(alpha = 0.86f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1489,7 +1494,11 @@ fun LibraryTabScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = Color(0xFF10B981))
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                tint = if (glass.isDark) Color(0xFF10B981) else Color(0xFF059669),
+                            )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1625,7 +1634,7 @@ fun LibraryTabScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Folder,
                                             contentDescription = null,
-                                            tint = Color(0xFFF59E0B),
+                                            tint = if (glass.isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
                                             modifier = Modifier.size(21.dp),
                                         )
                                     }

@@ -420,7 +420,7 @@ export default function App() {
             >
               {station.name}
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
               <span className="font-mono-tuner shrink-0 font-medium text-[#374151] dark:text-[#D1D5DB]">
                 {station.frequency}
               </span>
@@ -437,7 +437,7 @@ export default function App() {
             type="button"
             onClick={() => setDetailStation(station)}
             aria-label={`查看 ${station.name} 节目单`}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 active:bg-black/10 dark:text-[#C4CCD9] dark:active:bg-white/10"
           >
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -446,7 +446,7 @@ export default function App() {
             type="button"
             onClick={() => player.toggleFavorite(station.id)}
             aria-label={isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 active:bg-black/10 dark:text-[#9CA3AF] dark:active:bg-white/10"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 active:bg-black/10 dark:text-[#C4CCD9] dark:active:bg-white/10"
           >
             <Heart
               className={`h-4 w-4 transition-transform ${
@@ -460,7 +460,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#F2F3F7] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#18191C] dark:bg-[#232936] dark:text-[#F5F2EB] md:pb-32">
+    <div className="relative min-h-screen overflow-x-clip bg-[#E4E9F2] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#101319] dark:bg-[#1C222E] dark:text-[#F5F2EB] md:pb-32">
       {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-36 -right-32 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
@@ -547,7 +547,7 @@ export default function App() {
                         </button>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                          <div className="flex items-center gap-1.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                             <span className="font-mono-tuner font-semibold text-[#E13B2B]">
                               {activeStation.frequency}
                             </span>
@@ -564,7 +564,7 @@ export default function App() {
                             {activeStation.name}
                           </button>
                           <div className="mt-1 flex items-center justify-between gap-2">
-                            <span className="truncate text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                            <span className="truncate text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                               {activeStation.currentProgram}
                             </span>
                             <SpectrumVisualizer
@@ -658,7 +658,7 @@ export default function App() {
                           aria-label={
                             player.favorites.includes(activeStation.id) ? '取消收藏' : '收藏'
                           }
-                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#5A606D] transition-transform active:scale-95 dark:text-[#9CA3AF]"
+                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#3F4554] transition-transform active:scale-95 dark:text-[#C4CCD9]"
                         >
                           <Heart
                             className={`h-4 w-4 ${
@@ -673,7 +673,7 @@ export default function App() {
                           type="button"
                           onClick={() => setDetailStation(activeStation)}
                           aria-label="查看节目单"
-                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#5A606D] transition-transform active:scale-95 dark:text-[#9CA3AF]"
+                          className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[#3F4554] transition-transform active:scale-95 dark:text-[#C4CCD9]"
                         >
                           <CalendarClock className="h-4 w-4" />
                         </button>
@@ -698,7 +698,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleSelectNav('regions')}
-                        className="flex items-center gap-0.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]"
+                        className="flex items-center gap-0.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]"
                       >
                         <span>全部 {stations.length} 台</span>
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -734,7 +734,7 @@ export default function App() {
                               </span>
                             </div>
                             <div className="p-3">
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#3F4554] dark:text-[#C4CCD9]">
                                 <span className="font-mono-tuner font-medium text-[#E13B2B]">
                                   {station.frequency}
                                 </span>
@@ -781,7 +781,7 @@ export default function App() {
                                 >
                                   {s.name.split('·')[0].trim()}
                                 </div>
-                                <div className="font-mono-tuner mt-0.5 truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                                <div className="font-mono-tuner mt-0.5 truncate text-[11px] text-[#3F4554] dark:text-[#C4CCD9]">
                                   {s.frequency} · {s.city}
                                 </div>
                               </div>
@@ -802,7 +802,7 @@ export default function App() {
                       <h2 className="font-serif-editorial text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
                         全球华语电台 · {activeRegionLabel}
                       </h2>
-                      <span className="font-mono-tuner text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      <span className="font-mono-tuner text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                         {filteredStations.length} 套频率
                       </span>
                     </div>
@@ -818,7 +818,7 @@ export default function App() {
                             className={`min-h-10 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 ${
                               active
                                 ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
-                                : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
+                                : 'ios-glass-control text-[#3F4554] dark:text-[#C4CCD9]'
                             }`}
                           >
                             {region.label}
@@ -827,7 +827,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                       {mobileVisibleStations.map(renderMobileStationRow)}
                     </div>
 
@@ -850,7 +850,7 @@ export default function App() {
                   {/* Mobile Native Search Bar */}
                   <div className="relative">
                     <Search
-                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF]"
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#3F4554] dark:text-[#C4CCD9]"
                       aria-hidden="true"
                     />
                     <input
@@ -859,14 +859,14 @@ export default function App() {
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="搜索电台名称、城市、新闻或 FM 频率…"
                       aria-label="搜索电台名称、城市或频率"
-                      className="ios-glass-control h-11 w-full rounded-2xl pr-11 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                      className="ios-glass-control h-11 w-full rounded-2xl pr-11 pl-10 text-sm text-[#18191C] placeholder-[#4B5262] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#9CA3AF]"
                     />
                     {searchQuery && (
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
                         aria-label="清空搜索"
-                        className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#5A606D] active:scale-90 dark:text-[#9CA3AF]"
+                        className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#3F4554] active:scale-90 dark:text-[#C4CCD9]"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -909,7 +909,7 @@ export default function App() {
                                 {regionCounts[card.id] ?? 0}
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                            <p className="mt-1 truncate text-[11px] text-[#3F4554] dark:text-[#C4CCD9]">
                               {card.desc}
                             </p>
                           </button>
@@ -929,8 +929,8 @@ export default function App() {
                           onClick={() => applyGenreSelection(genre.id)}
                           className={`min-h-11 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 ${
                             active
-                              ? 'bg-[#18191C] text-white shadow-sm dark:bg-white/90 dark:text-[#232936]'
-                              : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
+                              ? 'bg-[#18191C] text-white shadow-sm dark:bg-white/90 dark:text-[#1C222E]'
+                              : 'ios-glass-control text-[#3F4554] dark:text-[#C4CCD9]'
                           }`}
                         >
                           {genre.label}
@@ -941,7 +941,7 @@ export default function App() {
 
                   {/* Filtered Results (scroll anchor when tapping any region card) */}
                   <div ref={mobileResultsRef} className="scroll-mt-4">
-                    <div className="mb-2.5 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                    <div className="mb-2.5 flex items-center justify-between text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                       <span>
                         筛选结果 · {activeRegionLabel} · {filteredStations.length} 套
                       </span>
@@ -958,7 +958,7 @@ export default function App() {
 
                     {filteredStations.length === 0 ? (
                       <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-12 text-center">
-                        <Radio className="h-7 w-7 text-[#717784] dark:text-[#6B7280]" />
+                        <Radio className="h-7 w-7 text-[#4B5262] dark:text-[#9CA3AF]" />
                         <p className="mt-2.5 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                           没有找到符合条件的电台
                         </p>
@@ -972,7 +972,7 @@ export default function App() {
                         </button>
                       </div>
                     ) : (
-                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                         {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
@@ -998,7 +998,7 @@ export default function App() {
                       <h1 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
                         我的收藏电台
                       </h1>
-                      <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                         已收藏 {filteredStations.length} 套频率 · 保存在本地设备
                       </p>
                     </div>
@@ -1020,11 +1020,11 @@ export default function App() {
 
                   {filteredStations.length === 0 ? (
                     <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-14 text-center">
-                      <Heart className="h-8 w-8 text-[#717784] dark:text-[#6B7280]" />
+                      <Heart className="h-8 w-8 text-[#4B5262] dark:text-[#9CA3AF]" />
                       <h2 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                         尚未收藏任何电台
                       </h2>
-                      <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                         轻点电台右侧心形按钮，即可一键加入常用收听清单
                       </p>
                       <button
@@ -1036,7 +1036,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                       {filteredStations.map(renderMobileStationRow)}
                     </div>
                   )}
@@ -1046,7 +1046,7 @@ export default function App() {
                       <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         最近收听记录
                       </h2>
-                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                         {recentStations.map(renderMobileStationRow)}
                       </div>
                     </section>
@@ -1065,7 +1065,7 @@ export default function App() {
                   {/* Left Column: Current Tuned Station & Analog FM Dial */}
                   <div className="flex flex-col justify-between lg:col-span-6">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                         <span className="font-mono-tuner font-semibold text-[#E13B2B]">
                           {activeStation?.frequency || 'FM 97.4'}
                         </span>
@@ -1081,7 +1081,7 @@ export default function App() {
                         {activeStation?.name || '星海调频 · 全球华语音乐电台'}
                       </h1>
 
-                      <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#3F4554] dark:text-[#C4CCD9]">
                         {activeStation?.description ||
                           '汇集中国大陆、港澳台、新马、北美、澳新及全球高清华语音乐广播与实时新闻频率，随手调谐跨时区的城市声景。'}
                       </p>
@@ -1122,7 +1122,7 @@ export default function App() {
                                 className={`h-4 w-4 ${
                                   player.favorites.includes(activeStation.id)
                                     ? 'fill-[#E13B2B] text-[#E13B2B]'
-                                    : 'text-[#5A606D] dark:text-[#9CA3AF]'
+                                    : 'text-[#3F4554] dark:text-[#C4CCD9]'
                                 }`}
                                 aria-hidden="true"
                               />
@@ -1139,7 +1139,7 @@ export default function App() {
                               className="ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#374151] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
                             >
                               <CalendarClock
-                                className="h-4 w-4 text-[#5A606D] dark:text-[#9CA3AF]"
+                                className="h-4 w-4 text-[#3F4554] dark:text-[#C4CCD9]"
                                 aria-hidden="true"
                               />
                               <span>节目单</span>
@@ -1235,7 +1235,7 @@ export default function App() {
                     {/* Spectrum + Interactive FM Tuner Dial */}
                     <div className="mt-8 space-y-5">
                       <div className="flex items-center justify-between">
-                        <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                        <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                           当前栏目 ·{' '}
                           <span className="font-medium text-[#18191C] dark:text-[#F5F2EB]">
                             {activeStation?.currentProgram || '全天候华语音乐精选'}
@@ -1314,28 +1314,28 @@ export default function App() {
                 {/* Full-width 4-Column Broadcast Index Strip */}
                 <div className="ios-glass-card mt-10 grid grid-cols-4 divide-x divide-black/[0.08] rounded-2xl dark:divide-white/[0.1]">
                   <div className="px-5 py-4">
-                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">收录可用频段</div>
+                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">收录可用频段</div>
                     <div className="font-mono-tuner mt-1 text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                       {stations.length}{' '}
-                      <span className="text-xs font-normal text-[#5A606D] dark:text-[#9CA3AF]">
+                      <span className="text-xs font-normal text-[#3F4554] dark:text-[#C4CCD9]">
                         套频率
                       </span>
                     </div>
                   </div>
                   <div className="px-5 py-4">
-                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">覆盖全球华语</div>
+                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">覆盖全球华语</div>
                     <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                       中港澳台 · 新马 · 北美 · 新闻时事
                     </div>
                   </div>
                   <div className="px-5 py-4">
-                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">主推音乐与资讯</div>
+                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">主推音乐与资讯</div>
                     <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                       流行 · 粤语 · 民谣 · 国风 · 新闻
                     </div>
                   </div>
                   <div className="px-5 py-4">
-                    <div className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">私人云端曲库</div>
+                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">私人云端曲库</div>
                     <button
                       type="button"
                       onClick={() => handleSelectNav('library')}
@@ -1373,7 +1373,7 @@ export default function App() {
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#3F4554] dark:text-[#C4CCD9]">
                               <span className="font-mono-tuner text-[#E13B2B]">{s.frequency}</span>
                               <span aria-hidden="true">·</span>
                               <span className="truncate">{s.city}</span>
@@ -1404,7 +1404,7 @@ export default function App() {
                       <h2 className="font-serif-editorial text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB]">
                         城市频率精选
                       </h2>
-                      <p className="mt-1 text-sm text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-1 text-sm text-[#3F4554] dark:text-[#C4CCD9]">
                         跨越京沪穗港台的标志性音乐广播电台
                       </p>
                     </div>
@@ -1440,7 +1440,7 @@ export default function App() {
 
                           <div className="flex flex-1 flex-col justify-between p-4">
                             <div>
-                              <div className="flex items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                              <div className="flex items-center gap-1.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                                 <span className="font-mono-tuner font-medium text-[#18191C] dark:text-[#F5F2EB]">
                                   {station.frequency}
                                 </span>
@@ -1452,7 +1452,7 @@ export default function App() {
                               <h3 className="font-serif-editorial mt-1.5 line-clamp-1 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                                 {station.name.split('·')[0].trim()}
                               </h3>
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#3F4554] dark:text-[#C4CCD9]">
                                 {station.currentProgram}
                               </p>
                             </div>
@@ -1461,7 +1461,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => setDetailStation(station)}
-                                className="text-[#5A606D] hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                                className="text-[#3F4554] hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]"
                               >
                                 查看节目单
                               </button>
@@ -1471,7 +1471,7 @@ export default function App() {
                                 aria-label={
                                   player.favorites.includes(station.id) ? '取消收藏' : '收藏'
                                 }
-                                className="text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                                className="text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]"
                               >
                                 <Heart
                                   className={`h-3.5 w-3.5 ${
@@ -1504,7 +1504,7 @@ export default function App() {
                           ? '我的收藏电台'
                           : `全球华语广播目录${regionFilter !== 'all' ? ` · ${activeRegionLabel}` : ''}`}
                       </h2>
-                      <p className="mt-1 text-sm text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-1 text-sm text-[#3F4554] dark:text-[#C4CCD9]">
                         {activeNav === 'favorites'
                           ? '已收藏的电台保存在本地浏览器，随时一键直达收听'
                           : `当前匹配 ${filteredStations.length} 套频率 · 按地区频段或音乐流派筛选实时广播`}
@@ -1514,7 +1514,7 @@ export default function App() {
                     {/* Search Input */}
                     <div className="relative w-full md:w-80">
                       <Search
-                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A606D] dark:text-[#9CA3AF]"
+                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#3F4554] dark:text-[#C4CCD9]"
                         aria-hidden="true"
                       />
                       <input
@@ -1523,14 +1523,14 @@ export default function App() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="搜索电台名称、城市、新闻或 FM 频率…"
                         aria-label="搜索电台名称、城市或频率"
-                        className="ios-glass-control h-10 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                        className="ios-glass-control h-10 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#4B5262] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#9CA3AF]"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery('')}
                           aria-label="清空搜索"
-                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1540,7 +1540,7 @@ export default function App() {
 
                   {/* Region Filter Tabs */}
                   <div ref={regionSectionRef} className="flex flex-wrap items-center gap-2">
-                    <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                    <span className="mr-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                       地区频段
                     </span>
                     <div className="ios-glass-inset flex flex-wrap items-center gap-1 rounded-2xl p-1">
@@ -1554,7 +1554,7 @@ export default function App() {
                             className={`rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                               active
                                 ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
-                                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                                : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]'
                             }`}
                           >
                             {region.label}
@@ -1569,7 +1569,7 @@ export default function App() {
 
                   {/* Genre Filter Tabs */}
                   <div ref={genreSectionRef} className="flex flex-wrap items-center gap-2">
-                    <span className="mr-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                    <span className="mr-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                       音乐流派
                     </span>
                     <div className="ios-glass-inset flex flex-wrap items-center gap-1 rounded-2xl p-1">
@@ -1583,7 +1583,7 @@ export default function App() {
                             className={`rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
                               active
                                 ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
-                                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                                : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]'
                             }`}
                           >
                             {genre.label}
@@ -1597,7 +1597,7 @@ export default function App() {
                 {/* Station Directory List */}
                 <div className="ios-glass-card mt-6 overflow-hidden rounded-3xl">
                   {isLoadingStations && stations.length <= CURATED_STATIONS.length ? (
-                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                    <div className="divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                       {Array.from({ length: 6 }).map((_, idx) => (
                         <div key={idx} className="flex items-center justify-between px-5 py-4">
                           <div className="flex items-center gap-4">
@@ -1614,7 +1614,7 @@ export default function App() {
                   ) : filteredStations.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
                       <Radio
-                        className="h-8 w-8 text-[#717784] dark:text-[#6B7280]"
+                        className="h-8 w-8 text-[#4B5262] dark:text-[#9CA3AF]"
                         aria-hidden="true"
                       />
                       <h3 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
@@ -1622,7 +1622,7 @@ export default function App() {
                           ? '尚未收藏任何电台'
                           : '没有找到符合条件的电台'}
                       </h3>
-                      <p className="mt-1 max-w-sm text-sm text-[#5A606D] dark:text-[#9CA3AF]">
+                      <p className="mt-1 max-w-sm text-sm text-[#3F4554] dark:text-[#C4CCD9]">
                         {activeNav === 'favorites'
                           ? '点击任意电台右侧的心形按钮，即可将其收入您的个人收听清单。'
                           : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
@@ -1637,7 +1637,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                    <div className="divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                       {filteredStations.map((station) => {
                         const isCurrent =
                           player.sourceMode === 'radio' && activeStation?.id === station.id;
@@ -1697,7 +1697,7 @@ export default function App() {
                                   {station.name}
                                 </button>
 
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                                   <span>{station.regionLabel}</span>
                                   <span aria-hidden="true">·</span>
                                   <span>{station.city}</span>
@@ -1710,7 +1710,7 @@ export default function App() {
                             </div>
 
                             <div className="flex items-center gap-4 shrink-0">
-                              <span className="font-mono-tuner hidden lg:inline text-xs text-[#717784] dark:text-[#6B7280]">
+                              <span className="font-mono-tuner hidden lg:inline text-xs text-[#4B5262] dark:text-[#9CA3AF]">
                                 {station.codec} · {station.bitrate} kbps
                               </span>
 
@@ -1718,7 +1718,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => setDetailStation(station)}
                                 aria-label={`查看 ${station.name} 节目单`}
-                                className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                                className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-[#3F4554] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#C4CCD9] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
                               >
                                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
                                 <span>节目单</span>
@@ -1730,7 +1730,7 @@ export default function App() {
                                 aria-label={
                                   isFav ? `取消收藏 ${station.name}` : `收藏 ${station.name}`
                                 }
-                                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                                className="flex h-10 w-10 items-center justify-center rounded-full text-[#3F4554] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#C4CCD9] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
                               >
                                 <Heart
                                   className={`h-4 w-4 ${
@@ -1751,7 +1751,7 @@ export default function App() {
         )}
 
         {/* Quiet Editorial Footer (Desktop) */}
-        <footer className="hidden border-t border-black/[0.08] py-8 text-xs text-[#717784] dark:border-white/[0.08] dark:text-[#6B7280] md:block">
+        <footer className="hidden border-t border-black/[0.08] py-8 text-xs text-[#4B5262] dark:border-white/[0.08] dark:text-[#9CA3AF] md:block">
           <div className="flex items-center justify-between gap-4">
             <p>星海调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
             <div className="flex flex-wrap items-center gap-5">

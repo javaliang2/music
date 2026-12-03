@@ -92,7 +92,7 @@ export function PlaybackSettingsModal({
               <h2 className="text-base font-bold text-[#18191C] dark:text-[#F5F2EB]">
                 播放与音效设置
               </h2>
-              <p className="text-[11px] text-[#5A606D] dark:text-[#B4BCCB]">
+              <p className="text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
                 音量调节 · EQ 音效 · 睡眠定时 · 主题色调
               </p>
             </div>
@@ -102,7 +102,7 @@ export function PlaybackSettingsModal({
             type="button"
             onClick={onClose}
             aria-label="关闭设置面板"
-            className="ios-glass-control flex h-9 w-9 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white"
+            className="ios-glass-control flex h-9 w-9 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -124,7 +124,7 @@ export function PlaybackSettingsModal({
                 type="button"
                 onClick={onToggleMute}
                 aria-label={isMuted || displayVol === 0 ? '取消静音' : '静音'}
-                className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 dark:text-[#CBD5E1]"
+                className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#3F4554] transition-transform active:scale-90 dark:text-[#CBD5E1]"
               >
                 {isMuted || displayVol === 0 ? (
                   <VolumeX className="h-4 w-4" />
@@ -151,7 +151,7 @@ export function PlaybackSettingsModal({
               <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 音效与响度均衡
               </span>
-              <span className="text-[11px] text-[#5A606D] dark:text-[#B4BCCB]">
+              <span className="text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
                 {EQ_PRESET_CONFIGS[audioSettings.eqPreset].shortDesc}
               </span>
             </div>
@@ -168,7 +168,7 @@ export function PlaybackSettingsModal({
                     className={`min-h-10 rounded-xl px-1.5 text-xs font-medium transition-all active:scale-95 ${
                       active
                         ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
-                        : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
+                        : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
                     }`}
                   >
                     {cfg.label}
@@ -188,7 +188,7 @@ export function PlaybackSettingsModal({
                     className={`font-mono-tuner min-h-10 rounded-xl px-2 text-xs font-medium transition-all active:scale-95 ${
                       active
                         ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
-                        : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
+                        : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -204,7 +204,7 @@ export function PlaybackSettingsModal({
                 className={`flex min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium transition-all active:scale-95 ${
                   audioSettings.preferHighQuality
                     ? 'border-[#E13B2B]/50 bg-[#E13B2B]/14 text-[#B91C1C] dark:text-[#FCA5A5]'
-                    : 'ios-glass-control text-[#5A606D] dark:text-[#CBD5E1]'
+                    : 'ios-glass-control text-[#3F4554] dark:text-[#CBD5E1]'
                 }`}
               >
                 {audioSettings.preferHighQuality && (
@@ -219,7 +219,7 @@ export function PlaybackSettingsModal({
                 className={`flex min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium transition-all active:scale-95 ${
                   audioSettings.smartIosRouting
                     ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
-                    : 'ios-glass-control text-[#5A606D] opacity-80 dark:text-[#CBD5E1]'
+                    : 'ios-glass-control text-[#3F4554] opacity-80 dark:text-[#CBD5E1]'
                 }`}
               >
                 {audioSettings.smartIosRouting && (
@@ -257,7 +257,7 @@ export function PlaybackSettingsModal({
                     className={`min-h-9 rounded-xl px-3 text-xs font-medium transition-all active:scale-95 ${
                       selected
                         ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
-                        : 'ios-glass-control text-[#5A606D] dark:text-[#CBD5E1]'
+                        : 'ios-glass-control text-[#3F4554] dark:text-[#CBD5E1]'
                     }`}
                   >
                     {mins === null ? '关闭' : `${mins} 分钟`}
@@ -273,7 +273,7 @@ export function PlaybackSettingsModal({
               <div className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 界面主题色调
               </div>
-              <div className="mt-0.5 text-[11px] text-[#5A606D] dark:text-[#B4BCCB]">
+              <div className="mt-0.5 text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
                 {isDark ? '当前：柔雾暮色玻璃' : '当前：日间清透玻璃'}
               </div>
             </div>
