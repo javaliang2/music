@@ -83,9 +83,129 @@ interface NowPlayingSheetProps {
 
 function formatDuration(sec: number): string {
   const safe = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
-  const m = Math.floor(safe / 60);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+interface TrackProgressScrubberProps {
+  currentTime: number;
+  duration: number;
+  extension: string;
+  onSeek: (seconds: number) => void;
+}
+
+function TrackProgressScrubber({
+  currentTime,
+  duration,
+  extension,
+  onSeek,
+}: TrackProgressScrubberProps) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const displayTime =
+    scrubSeconds !== null
+      ? Math.min(safeDuration, Math.max(0, scrubSeconds))
+      : Math.min(safeDuration || currentTime, Math.max(0, currentTime));
+  const progressPct =
+    safeDuration > 0 ? Math.min(100, Math.max(0, (displayTime / safeDuration) * 100)) : 0;
+  const remaining = safeDuration > 0 ? Math.max(0, safeDuration - displayTime) : 0;
+
+  const computeTimeFromClientX = (clientX: number): number => {
+    const el = trackRef.current;
+    if (!el || safeDuration <= 0) return 0;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    return ratio * safeDuration;
+  };
+
+  return (
+    <div className="select-none">
+      <div
+        ref={trackRef}
+        role="slider"
+        tabIndex={safeDuration > 0 ? 0 : -1}
+        aria-label="拖动调节播放进度"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(safeDuration)}
+        aria-valuenow={Math.round(displayTime)}
+        onPointerDown={(e) => {
+          if (safeDuration <= 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setIsScrubbing(true);
+          setScrubSeconds(computeTimeFromClientX(e.clientX));
+        }}
+        onPointerMove={(e) => {
+          if (!isScrubbing || safeDuration <= 0) return;
+          setScrubSeconds(computeTimeFromClientX(e.clientX));
+        }}
+        onPointerUp={(e) => {
+          if (!isScrubbing) return;
+          const target = computeTimeFromClientX(e.clientX);
+          setIsScrubbing(false);
+          setScrubSeconds(null);
+          onSeek(target);
+        }}
+        onPointerCancel={() => {
+          setIsScrubbing(false);
+          setScrubSeconds(null);
+        }}
+        onKeyDown={(e) => {
+          if (safeDuration <= 0) return;
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            onSeek(Math.min(safeDuration, displayTime + 5));
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            onSeek(Math.max(0, displayTime - 5));
+          }
+        }}
+        className={`group relative flex h-8 w-full touch-none items-center ${
+          safeDuration > 0 ? 'cursor-pointer' : 'cursor-default opacity-60'
+        }`}
+      >
+        <div
+          className={`relative w-full overflow-hidden rounded-full bg-black/12 transition-[height] duration-150 dark:bg-white/15 ${
+            isScrubbing ? 'h-2.5' : 'h-1.5 group-hover:h-2'
+          }`}
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#FF6B5B] to-[#E13B2B] transition-[width] duration-75"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        {safeDuration > 0 && (
+          <div
+            className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#E13B2B] bg-white shadow-md transition-transform duration-150 dark:bg-[#F8FAFC] ${
+              isScrubbing ? 'h-4.5 w-4.5 scale-110' : 'h-3.5 w-3.5 group-hover:scale-110'
+            }`}
+            style={{ left: `${progressPct}%` }}
+          />
+        )}
+      </div>
+
+      <div className="font-mono-tuner mt-0.5 flex items-center justify-between text-[11px] tabular-nums text-[#5A606D] dark:text-[#9CA3AF]">
+        <span className={isScrubbing ? 'font-semibold text-[#E13B2B]' : ''}>
+          {formatDuration(displayTime)}
+        </span>
+        <span className="ios-glass-inset rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#374151] dark:text-[#CBD5E1]">
+          {extension || 'AUDIO'}
+        </span>
+        <span>
+          {safeDuration > 0
+            ? `-${formatDuration(remaining)} / ${formatDuration(safeDuration)}`
+            : '--:--'}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function NowPlayingSheet({
@@ -127,7 +247,9 @@ export function NowPlayingSheet({
   onSetSleepTimer,
   onOpenDetail,
 }: NowPlayingSheetProps) {
-  const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
+  const [controlsDrawerOpen, setControlsDrawerOpen] = useState(false);
+  const [customSleepOpen, setCustomSleepOpen] = useState(false);
+  const [customMinutes, setCustomMinutes] = useState('25');
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
@@ -166,15 +288,41 @@ export function NowPlayingSheet({
   const channelSummary =
     channelMode === 'enhanced'
       ? `${EQ_PRESET_CONFIGS[audioSettings.eqPreset].label}${
-          audioSettings.boostDb > 0 ? ` · +${audioSettings.boostDb} dB` : ''
+          audioSettings.boostDb > 0 ? ` +${audioSettings.boostDb}dB` : ''
         }`
       : directReason === 'ios-hls'
-        ? '原生直出 · 适配 iOS 直播流'
+        ? '原生直出'
         : directReason === 'ios-background'
-          ? '原生省电直出 · 保障锁屏续播'
+          ? '省电直出'
           : directReason === 'fallback'
-            ? '原生备用直连'
+            ? '备用直连'
             : '原声直出';
+
+  const displayVolumePct = Math.round((isMuted ? 0 : volume) * 100);
+  const sleepSummary =
+    sleepSecondsLeft !== null ? `定时 ${Math.ceil(sleepSecondsLeft / 60)}m` : null;
+  const drawerSummary = [
+    isMuted || displayVolumePct === 0 ? '静音' : `${displayVolumePct}%`,
+    EQ_PRESET_CONFIGS[audioSettings.eqPreset].label,
+    sleepSummary,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const activeSleepMinutesGuess =
+    sleepSecondsLeft !== null ? Math.ceil(sleepSecondsLeft / 60) : null;
+  const isCustomSleepActive =
+    sleepSecondsLeft !== null &&
+    activeSleepMinutesGuess !== null &&
+    ![15, 30, 45, 60].includes(activeSleepMinutesGuess);
+
+  const applyCustomSleep = () => {
+    const parsed = parseInt(customMinutes, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      onSetSleepTimer(Math.min(240, Math.max(1, parsed)));
+      setCustomSleepOpen(false);
+    }
+  };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0].clientY;
@@ -213,7 +361,7 @@ export function NowPlayingSheet({
           transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
-        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[92dvh] w-full flex-col overflow-y-auto rounded-t-[34px] border-t px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
+        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[100dvh] w-full flex-col justify-between overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Apple Music style diffused ambient refraction layer behind frosted glass */}
@@ -238,7 +386,7 @@ export function NowPlayingSheet({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="touch-none select-none"
+          className="shrink-0 touch-none select-none"
         >
           <div className="mx-auto mb-1.5 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/25 md:hidden" />
 
@@ -279,359 +427,419 @@ export function NowPlayingSheet({
           </div>
         </div>
 
-        {/* Cover Artwork Stage */}
-        <div className="mx-auto mt-2.5 w-full max-w-[216px] sm:mt-3 sm:max-w-[290px]">
-          {isWebDav ? (
-            <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
-              <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">
-                <Disc3
-                  className={`h-12 w-12 text-[#E13B2B] sm:h-16 sm:w-16 ${isPlaying ? 'animate-spin' : ''}`}
-                  style={{ animationDuration: '8s' }}
-                />
+        {/* Center Hero Stage */}
+        <div className="my-auto flex w-full flex-col justify-center py-4">
+          {/* Cover Artwork Stage */}
+          <div className="mx-auto w-full max-w-[250px] sm:max-w-[300px]">
+            {isWebDav ? (
+              <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
+                <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">
+                  <Disc3
+                    className={`h-12 w-12 text-[#E13B2B] sm:h-16 sm:w-16 ${isPlaying ? 'animate-spin' : ''}`}
+                    style={{ animationDuration: '8s' }}
+                  />
+                </div>
+                <span className="font-mono-tuner mt-3 text-xs text-[#5A606D] dark:text-[#9CA3AF] sm:mt-4">
+                  {track?.extension} 无损 / 云端直连
+                </span>
               </div>
-              <span className="font-mono-tuner mt-3 text-xs text-[#5A606D] dark:text-[#9CA3AF] sm:mt-4">
-                {track?.extension} 无损 / 云端直连
-              </span>
-            </div>
-          ) : (
-            station && (
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-[28px] border border-white/75 shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:border-white/18 dark:shadow-[0_24px_54px_-14px_rgba(0,0,0,0.82)]">
-                <StationArtwork station={station} className="h-full w-full" />
-              </div>
-            )
-          )}
-        </div>
+            ) : (
+              station && (
+                <div className="aspect-[4/3] w-full overflow-hidden rounded-[28px] border border-white/75 shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:border-white/18 dark:shadow-[0_24px_54px_-14px_rgba(0,0,0,0.82)]">
+                  <StationArtwork station={station} className="h-full w-full" />
+                </div>
+              )
+            )}
+          </div>
 
-        {/* Title & Metadata */}
-        <div className="mt-4 flex items-start justify-between gap-3 sm:mt-5">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-serif-editorial truncate text-xl font-bold text-[#18191C] dark:text-[#F5F2EB] sm:text-2xl">
-              {isWebDav ? track?.title : station?.name}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              <span>{isWebDav ? track?.artist : station?.city}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {isWebDav
-                  ? '私人云盘音频'
-                  : `${station?.genreLabel} · ${displayCodec} ${displayBitrate}k`}
-              </span>
-              {!isWebDav && isPlaying && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tuner text-[#E13B2B]">
-                    已听 {formatDuration(elapsedSeconds)}
-                  </span>
-                </>
+          {/* Title & Metadata */}
+          <div className="mt-6 flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-serif-editorial truncate text-xl font-bold text-[#18191C] dark:text-[#F5F2EB] sm:text-2xl">
+                {isWebDav ? track?.title : station?.name}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+                <span>{isWebDav ? track?.artist : station?.city}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isWebDav
+                    ? '私人云盘音频'
+                    : `${station?.genreLabel} · ${displayCodec} ${displayBitrate}k`}
+                </span>
+                {!isWebDav && isPlaying && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tuner text-[#E13B2B]">
+                      已听 {formatDuration(elapsedSeconds)}
+                    </span>
+                  </>
+                )}
+              </div>
+              {!isWebDav && station && (
+                <p className="mt-1.5 truncate text-xs text-[#374151] dark:text-[#D1D5DB]">
+                  当前栏目 · {station.currentProgram}
+                </p>
               )}
             </div>
+
             {!isWebDav && station && (
-              <p className="mt-1.5 truncate text-xs text-[#374151] dark:text-[#D1D5DB]">
-                当前栏目 · {station.currentProgram}
-              </p>
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(station.id)}
+                aria-label={isFavorite ? '取消收藏' : '收藏电台'}
+                className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+              >
+                <Heart
+                  className={`h-5 w-5 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
+                />
+              </button>
             )}
           </div>
 
-          {!isWebDav && station && (
+          {/* Status / Reconnect / Spectrum */}
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 text-xs">
+              {isReconnecting ? (
+                <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FCD34D]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span className="truncate">
+                    网络波动，第 {reconnectAttempt} 次自动重连（剩 {reconnectSecondsLeft}s）
+                  </span>
+                </span>
+              ) : isError && errorMessage ? (
+                <span className="inline-flex items-center gap-1.5 text-[#DC2626] dark:text-[#F87171]">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{errorMessage}</span>
+                </span>
+              ) : (
+                <span className="text-[#5A606D] dark:text-[#9CA3AF]">
+                  {isConnecting ? '正在建立音频流连接…' : isPlaying ? '信号稳定 · 正在播放' : '点击下方按钮开始播放'}
+                </span>
+              )}
+            </div>
+            <SpectrumVisualizer status={status} bars={12} />
+          </div>
+
+          {/* Interactive Progress Scrubber (WebDAV) or FM Dial (Radio) */}
+          <div className="mt-5">
+            {isWebDav ? (
+              <TrackProgressScrubber
+                currentTime={trackCurrentTime}
+                duration={trackDuration}
+                extension={track?.extension || 'AUDIO'}
+                onSeek={onSeekTrack}
+              />
+            ) : (
+              <FmDialScale
+                stations={stations}
+                activeStation={station}
+                onSelectStation={onSelectStation}
+              />
+            )}
+          </div>
+
+          {/* Primary Thumb Transport Controls */}
+          <div className="mt-7 flex items-center justify-center gap-5 sm:gap-7">
+            {!isWebDav ? (
+              <button
+                type="button"
+                onClick={onRandom}
+                aria-label="随机漫游电台"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+            ) : (
+              <div className="h-11 w-11" aria-hidden="true" />
+            )}
+
             <button
               type="button"
-              onClick={() => onToggleFavorite(station.id)}
-              aria-label={isFavorite ? '取消收藏' : '收藏电台'}
-              className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+              onClick={onPrev}
+              aria-label={isWebDav ? '上一首' : '上一台'}
+              className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
             >
-              <Heart
-                className={`h-5 w-5 ${isFavorite ? 'fill-[#E13B2B] text-[#E13B2B]' : ''}`}
-              />
+              <SkipBack className="h-5 w-5" />
             </button>
-          )}
-        </div>
 
-        {/* Status / Reconnect / Spectrum */}
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <div className="min-w-0 text-xs">
-            {isReconnecting ? (
-              <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FCD34D]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                <span className="truncate">
-                  网络波动，第 {reconnectAttempt} 次自动重连（剩 {reconnectSecondsLeft}s）
-                </span>
-              </span>
-            ) : isError && errorMessage ? (
-              <span className="inline-flex items-center gap-1.5 text-[#DC2626] dark:text-[#F87171]">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{errorMessage}</span>
-              </span>
-            ) : (
-              <span className="text-[#5A606D] dark:text-[#9CA3AF]">
-                {isConnecting ? '正在建立音频流连接…' : isPlaying ? '信号稳定 · 正在播放' : '点击下方按钮开始播放'}
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={onTogglePlayPause}
+              aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
+              className="ios-glass-btn-primary flex h-16 w-16 items-center justify-center rounded-full text-white transition-transform active:scale-90 dark:text-[#F5F2EB]"
+            >
+              {isConnecting ? (
+                <Loader2 className="h-7 w-7 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-7 w-7" />
+              ) : (
+                <Play className="h-7 w-7 translate-x-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={isWebDav ? '下一首' : '下一台'}
+              className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
+            >
+              <SkipForward className="h-5 w-5" />
+            </button>
+
+            <div className="h-11 w-11" aria-hidden="true" />
           </div>
-          <SpectrumVisualizer status={status} bars={12} />
         </div>
 
-        {/* Interactive Progress (WebDAV) or FM Dial (Radio) */}
-        <div className="mt-4">
-          {isWebDav ? (
-            <div>
-              <input
-                type="range"
-                min={0}
-                max={trackDuration > 0 ? trackDuration : 100}
-                step={1}
-                value={trackDuration > 0 ? Math.min(trackCurrentTime, trackDuration) : 0}
-                onChange={(e) => onSeekTrack(parseFloat(e.target.value))}
-                disabled={trackDuration <= 0}
-                aria-label="拖动调节播放进度"
-                className="studio-slider w-full"
-              />
-              <div className="font-mono-tuner mt-1.5 flex justify-between text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
-                <span>{formatDuration(trackCurrentTime)}</span>
-                <span>{trackDuration > 0 ? formatDuration(trackDuration) : '--:--'}</span>
-              </div>
-            </div>
-          ) : (
-            <FmDialScale
-              stations={stations}
-              activeStation={station}
-              onSelectStation={onSelectStation}
-            />
-          )}
-        </div>
-
-        {/* Primary Thumb Transport Controls */}
-        <div className="mt-5 flex items-center justify-between gap-2">
+        {/* Single Unified Toggle Button for Volume + Audio EQ + Sleep Timer */}
+        <div className="mt-2 shrink-0">
           <button
             type="button"
-            onClick={onRandom}
-            aria-label="随机漫游电台"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
-          >
-            <Shuffle className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label={isWebDav ? '上一首' : '上一台'}
-            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
-          >
-            <SkipBack className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlayPause}
-            aria-label={isPlaying || isConnecting ? '暂停播放' : '开始播放'}
-            className="ios-glass-btn-primary flex h-16 w-16 items-center justify-center rounded-full text-white transition-transform active:scale-90 dark:text-[#F5F2EB]"
-          >
-            {isConnecting ? (
-              <Loader2 className="h-7 w-7 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="h-7 w-7" />
-            ) : (
-              <Play className="h-7 w-7 translate-x-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={isWebDav ? '下一首' : '下一台'}
-            className="ios-glass-control flex h-12 w-12 items-center justify-center rounded-full text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
-          >
-            <SkipForward className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSleepPickerOpen((prev) => !prev)}
-            aria-label="睡眠定时"
-            className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 ${
-              sleepSecondsLeft !== null ? 'text-[#E13B2B]' : 'text-[#5A606D] dark:text-[#9CA3AF]'
+            onClick={() => setControlsDrawerOpen((prev) => !prev)}
+            aria-expanded={controlsDrawerOpen}
+            className={`ios-glass-control flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-left transition-all active:scale-[0.99] ${
+              controlsDrawerOpen
+                ? 'border-[#E13B2B]/45 bg-[#E13B2B]/8 dark:bg-[#E13B2B]/14'
+                : ''
             }`}
           >
-            <Moon className="h-5 w-5" />
-            {sleepSecondsLeft !== null && (
-              <span className="font-mono-tuner text-[11px]">
-                {Math.ceil(sleepSecondsLeft / 60)}m
+            <span className="flex items-center gap-2 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+              <SlidersHorizontal className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+              <span>音量 · 音效 · 定时</span>
+            </span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="font-mono-tuner truncate text-[11px] text-[#5A606D] dark:text-[#CBD5E1]">
+                {drawerSummary}
               </span>
-            )}
-          </button>
-        </div>
-
-        {/* Inline Sleep Timer Picker */}
-        {sleepPickerOpen && (
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-black/10 pt-3 dark:border-white/10">
-            <span className="text-xs text-[#5A606D] dark:text-[#9CA3AF]">睡眠定时：</span>
-            {[15, 30, 60].map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  onSetSleepTimer(m);
-                  setSleepPickerOpen(false);
-                }}
-                className="ios-glass-control min-h-10 rounded-xl px-3 text-xs font-medium text-[#18191C] hover:border-[#E13B2B] dark:text-[#F5F2EB]"
-              >
-                {m} 分钟
-              </button>
-            ))}
-            {sleepSecondsLeft !== null && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSetSleepTimer(null);
-                  setSleepPickerOpen(false);
-                }}
-                className="min-h-10 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]"
-              >
-                取消定时
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Volume Slider */}
-        <div className="mt-5 flex items-center gap-3 border-t border-black/10 pt-4 dark:border-white/10">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
-          >
-            {isMuted || volume === 0 ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            value={isMuted ? 0 : volume}
-            onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-            aria-label="音量调节"
-            className="studio-slider flex-1"
-          />
-          <span className="font-mono-tuner w-10 text-right text-xs tabular-nums text-[#5A606D] dark:text-[#9CA3AF]">
-            {Math.round((isMuted ? 0 : volume) * 100)}%
-          </span>
-        </div>
-
-        {/* Audio Quality, EQ Presets & Loudness Boost Controls */}
-        <div className="mt-4 space-y-3 border-t border-black/10 pt-4 dark:border-white/10">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-              <span>音质与响度</span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#5A606D] transition-transform duration-200 dark:text-[#CBD5E1] ${
+                  controlsDrawerOpen ? 'rotate-180 text-[#E13B2B]' : ''
+                }`}
+              />
             </span>
-            <span className="font-mono-tuner truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
-              {channelSummary}
-            </span>
-          </div>
+          </button>
 
-          {/* 4-Preset EQ Segmented Selector */}
-          <div
-            role="radiogroup"
-            aria-label="声音风格预设"
-            className="ios-glass-inset grid grid-cols-4 gap-1 rounded-2xl p-1"
-          >
-            {EQ_PRESET_ORDER.map((presetId) => {
-              const cfg = EQ_PRESET_CONFIGS[presetId];
-              const active = audioSettings.eqPreset === presetId;
-              return (
-                <button
-                  key={presetId}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onEqPresetChange(presetId)}
-                  className={`min-h-11 rounded-xl px-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                    active
-                      ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
-                      : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
-                  }`}
-                >
-                  {cfg.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 3-Step Loudness Gain + High Bitrate / iOS Smart Routing Toggles */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div
-              role="radiogroup"
-              aria-label="响度增益档位"
-              className="ios-glass-inset grid flex-1 grid-cols-3 gap-1 rounded-2xl p-1"
-            >
-              {BOOST_OPTIONS.map((opt) => {
-                const active = audioSettings.boostDb === opt.db;
-                return (
+          {controlsDrawerOpen && (
+            <div className="ios-glass-card mt-3 space-y-4 rounded-2xl p-4">
+              {/* Volume Control */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                    音量调节
+                  </span>
+                  <span className="font-mono-tuner text-xs font-semibold tabular-nums text-[#E13B2B]">
+                    {isMuted || displayVolumePct === 0 ? '已静音' : `${displayVolumePct}%`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
                   <button
-                    key={opt.db}
                     type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onBoostDbChange(opt.db)}
-                    className={`font-mono-tuner min-h-11 rounded-xl px-2 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 ${
-                      active
-                        ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
-                        : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                    onClick={onToggleMute}
+                    aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
+                    className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                  >
+                    {isMuted || volume === 0 ? (
+                      <VolumeX className="h-4 w-4" />
+                    ) : (
+                      <Volume2 className="h-4 w-4" />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={isMuted ? 0 : volume}
+                    onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                    aria-label="音量调节"
+                    className="studio-slider flex-1"
+                  />
+                </div>
+              </div>
+
+              {/* Audio Quality, EQ Presets & Loudness Boost Controls */}
+              <div className="space-y-2.5 border-t border-black/10 pt-3 dark:border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                    <span>音质与响度</span>
+                  </span>
+                  <span className="font-mono-tuner truncate text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                    {channelSummary}
+                  </span>
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="声音风格预设"
+                  className="ios-glass-inset grid grid-cols-4 gap-1 rounded-2xl p-1"
+                >
+                  {EQ_PRESET_ORDER.map((presetId) => {
+                    const cfg = EQ_PRESET_CONFIGS[presetId];
+                    const active = audioSettings.eqPreset === presetId;
+                    return (
+                      <button
+                        key={presetId}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => onEqPresetChange(presetId)}
+                        className={`min-h-10 rounded-xl px-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                          active
+                            ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                            : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                        }`}
+                      >
+                        {cfg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div
+                    role="radiogroup"
+                    aria-label="响度增益档位"
+                    className="ios-glass-inset grid flex-1 grid-cols-3 gap-1 rounded-2xl p-1"
+                  >
+                    {BOOST_OPTIONS.map((opt) => {
+                      const active = audioSettings.boostDb === opt.db;
+                      return (
+                        <button
+                          key={opt.db}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onBoostDbChange(opt.db)}
+                          className={`font-mono-tuner min-h-10 rounded-xl px-2 text-xs font-medium tabular-nums transition-all duration-150 active:scale-95 ${
+                            active
+                              ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/20 dark:text-[#F5F2EB]'
+                              : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={audioSettings.preferHighQuality}
+                      onClick={() => onPreferHighQualityChange(!audioSettings.preferHighQuality)}
+                      className={`flex min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
+                        audioSettings.preferHighQuality
+                          ? 'border-[#E13B2B]/50 bg-[#E13B2B]/12 text-[#B91C1C] dark:border-[#E13B2B]/50 dark:bg-[#E13B2B]/18 dark:text-[#FCA5A5]'
+                          : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {audioSettings.preferHighQuality && (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#E13B2B]" aria-hidden="true" />
+                      )}
+                      <span>高码率优先</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={audioSettings.smartIosRouting}
+                      onClick={() => onSmartIosRoutingChange(!audioSettings.smartIosRouting)}
+                      className={`flex min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
+                        audioSettings.smartIosRouting
+                          ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/15 dark:text-[#F5F2EB]'
+                          : 'ios-glass-control opacity-75 text-[#5A606D] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {audioSettings.smartIosRouting && (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#E13B2B]" aria-hidden="true" />
+                      )}
+                      <span>后台稳播</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sleep Timer with Custom Duration */}
+              <div className="space-y-2.5 border-t border-black/10 pt-3 dark:border-white/10">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                    <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                    <span>睡眠定时关闭</span>
+                  </span>
+                  {sleepSecondsLeft !== null && (
+                    <span className="font-mono-tuner text-xs font-semibold text-[#E13B2B]">
+                      剩余 {formatDuration(sleepSecondsLeft)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {[null, 15, 30, 45, 60].map((mins) => {
+                    const selected =
+                      mins === null
+                        ? sleepSecondsLeft === null
+                        : sleepSecondsLeft !== null && activeSleepMinutesGuess === mins;
+                    return (
+                      <button
+                        key={mins ?? 'off'}
+                        type="button"
+                        onClick={() => {
+                          setCustomSleepOpen(false);
+                          onSetSleepTimer(mins);
+                        }}
+                        className={`min-h-9 rounded-xl px-3 text-xs font-medium transition-all active:scale-95 ${
+                          selected
+                            ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                            : 'ios-glass-control text-[#3F4554] dark:text-[#CBD5E1]'
+                        }`}
+                      >
+                        {mins === null ? '关闭' : `${mins} 分钟`}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setCustomSleepOpen((prev) => !prev)}
+                    className={`min-h-9 rounded-xl px-3 text-xs font-medium transition-all active:scale-95 ${
+                      customSleepOpen || isCustomSleepActive
+                        ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                        : 'ios-glass-control text-[#3F4554] dark:text-[#CBD5E1]'
                     }`}
                   >
-                    {opt.label}
+                    {isCustomSleepActive ? `自定义 ${activeSleepMinutesGuess}分` : '自定义'}
                   </button>
-                );
-              })}
-            </div>
+                </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={audioSettings.preferHighQuality}
-                onClick={() => onPreferHighQualityChange(!audioSettings.preferHighQuality)}
-                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
-                  audioSettings.preferHighQuality
-                    ? 'border-[#E13B2B]/50 bg-[#E13B2B]/12 text-[#B91C1C] dark:border-[#E13B2B]/50 dark:bg-[#E13B2B]/18 dark:text-[#FCA5A5]'
-                    : 'ios-glass-control text-[#5A606D] dark:text-[#9CA3AF]'
-                }`}
-              >
-                {audioSettings.preferHighQuality && (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#E13B2B]" aria-hidden="true" />
+                {customSleepOpen && (
+                  <div className="ios-glass-inset flex items-center gap-2 rounded-2xl p-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      inputMode="numeric"
+                      value={customMinutes}
+                      onChange={(e) => setCustomMinutes(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') applyCustomSleep();
+                      }}
+                      aria-label="自定义睡眠定时分钟数"
+                      placeholder="1-240"
+                      className="font-mono-tuner h-9 w-20 rounded-xl border border-black/15 bg-white/85 px-2.5 text-center text-xs font-semibold text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/20 dark:bg-white/10 dark:text-[#F5F2EB]"
+                    />
+                    <span className="text-xs text-[#3F4554] dark:text-[#CBD5E1]">分钟 (1~240)</span>
+                    <button
+                      type="button"
+                      onClick={applyCustomSleep}
+                      className="ios-glass-btn-primary ml-auto min-h-9 rounded-xl px-3.5 text-xs font-semibold text-white transition-transform active:scale-95"
+                    >
+                      开始定时
+                    </button>
+                  </div>
                 )}
-                <span>高码率优先</span>
-              </button>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={audioSettings.smartIosRouting}
-                onClick={() => onSmartIosRoutingChange(!audioSettings.smartIosRouting)}
-                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 ${
-                  audioSettings.smartIosRouting
-                    ? 'ios-glass-control font-semibold text-[#18191C] dark:bg-white/15 dark:text-[#F5F2EB]'
-                    : 'ios-glass-control opacity-75 text-[#5A606D] dark:text-[#9CA3AF]'
-                }`}
-              >
-                {audioSettings.smartIosRouting && (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#E13B2B]" aria-hidden="true" />
-                )}
-                <span>后台稳播</span>
-              </button>
+              </div>
             </div>
-          </div>
-
-          <p className="text-[11px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
-            {EQ_PRESET_CONFIGS[audioSettings.eqPreset].shortDesc}
-            {channelMode === 'enhanced'
-              ? ' · 已启用防削波限幅保护，iOS 端可同步调节页面音量'
-              : ' · 当前通道已自动切换为原生直出以维持低功耗与锁屏续航'}
-          </p>
+          )}
         </div>
       </div>
     </div>

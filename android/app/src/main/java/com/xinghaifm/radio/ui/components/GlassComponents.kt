@@ -158,7 +158,12 @@ fun GlassDockSurface(
             )
             .border(
                 width = 0.9.dp,
-                brush = Brush.verticalGradient(listOf(glass.dockBorder, glass.cardBorderBottom)),
+                brush = Brush.verticalGradient(
+                    listOf(
+                        glass.dockBorder,
+                        if (glass.isDark) glass.cardBorderBottom else Color(0xFF0F172A).copy(alpha = 0.16f),
+                    )
+                ),
                 shape = shape,
             ),
     ) {
@@ -248,7 +253,7 @@ fun LiveSpectrumBars(
                     .width(2.5.dp)
                     .height((16 * ratio).dp.coerceAtLeast(3.dp))
                     .clip(RoundedCornerShape(2.dp))
-                    .background(if (isLive) AccentCrimson else glass.textSecondary.copy(alpha = 0.4f))
+                    .background(if (isLive) AccentCrimson else glass.textSecondary.copy(alpha = 0.58f))
             )
         }
     }
@@ -327,7 +332,7 @@ fun StationRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isCurrent) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
+            .background(if (isCurrent) AccentCrimson.copy(alpha = 0.11f) else Color.Transparent)
             .clickable(onClick = onPlayClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,7 +397,7 @@ fun StationRowItem(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = glass.textPrimary.copy(alpha = 0.85f),
+                    color = glass.textPrimary.copy(alpha = 0.92f),
                 )
                 Text(
                     text = " · ${station.city} · ${station.genre.label}",

@@ -92,6 +92,7 @@ export function PlayerBar({
   onOpenNowPlaying,
 }: PlayerBarProps) {
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
+  const [customSleepMinutes, setCustomSleepMinutes] = useState('25');
 
   const isWebDav = sourceMode === 'webdav' && track !== null;
   const hasMedia = isWebDav || station !== null;
@@ -320,11 +321,11 @@ export function PlayerBar({
               </button>
 
               {sleepMenuOpen && (
-                <div className="ios-glass-sheet absolute right-0 bottom-13 w-36 rounded-2xl border p-1.5 shadow-2xl">
-                  <div className="px-2.5 py-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
+                <div className="ios-glass-sheet absolute right-0 bottom-13 w-48 rounded-2xl border p-2 shadow-2xl">
+                  <div className="px-2 py-1 text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">
                     睡眠定时关闭
                   </div>
-                  {[15, 30, 60].map((mins) => (
+                  {[15, 30, 45, 60].map((mins) => (
                     <button
                       key={mins}
                       type="button"
@@ -337,6 +338,41 @@ export function PlayerBar({
                       <span>{mins} 分钟</span>
                     </button>
                   ))}
+                  <div className="mt-1 flex items-center gap-1.5 border-t border-black/10 pt-2 dark:border-white/10">
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      inputMode="numeric"
+                      value={customSleepMinutes}
+                      onChange={(e) => setCustomSleepMinutes(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const val = parseInt(customSleepMinutes, 10);
+                          if (Number.isFinite(val) && val > 0) {
+                            onSetSleepTimer(Math.min(240, Math.max(1, val)));
+                            setSleepMenuOpen(false);
+                          }
+                        }
+                      }}
+                      aria-label="自定义定时分钟数"
+                      className="font-mono-tuner h-8 w-16 rounded-lg border border-black/15 bg-white/80 px-2 text-center text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/20 dark:bg-white/10 dark:text-[#F5F2EB]"
+                    />
+                    <span className="text-[11px] text-[#5A606D] dark:text-[#9CA3AF]">分</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = parseInt(customSleepMinutes, 10);
+                        if (Number.isFinite(val) && val > 0) {
+                          onSetSleepTimer(Math.min(240, Math.max(1, val)));
+                          setSleepMenuOpen(false);
+                        }
+                      }}
+                      className="ios-glass-btn-primary ml-auto h-8 rounded-lg px-2.5 text-[11px] font-semibold text-white"
+                    >
+                      设定
+                    </button>
+                  </div>
                   {sleepSecondsLeft !== null && (
                     <button
                       type="button"
@@ -344,7 +380,7 @@ export function PlayerBar({
                         onSetSleepTimer(null);
                         setSleepMenuOpen(false);
                       }}
-                      className="mt-1 flex w-full items-center rounded-xl border-t border-black/10 px-2.5 py-2 text-left text-xs text-[#DC2626] hover:bg-black/5 dark:border-white/10 dark:text-[#F87171] dark:hover:bg-white/10"
+                      className="mt-1.5 flex w-full items-center rounded-xl border-t border-black/10 px-2.5 py-2 text-left text-xs text-[#DC2626] hover:bg-black/5 dark:border-white/10 dark:text-[#F87171] dark:hover:bg-white/10"
                     >
                       取消定时
                     </button>

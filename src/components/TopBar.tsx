@@ -43,7 +43,7 @@ export function TopBar({
         {/* Zone 2: iOS Liquid Glass segmented nav links (desktop) */}
         <nav
           aria-label="主导航"
-          className="ios-glass-inset hidden md:flex items-center gap-1 rounded-full p-1 text-sm font-medium text-[#5A606D] dark:text-[#9CA3AF]"
+          className="ios-glass-inset hidden md:flex items-center gap-1 rounded-full p-1 text-sm font-medium text-[#3F4554] dark:text-[#C4CCD9]"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeNav === item.id;
@@ -55,7 +55,7 @@ export function TopBar({
                 className={`relative rounded-full px-3.5 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] ${
                   isActive
                     ? 'ios-glass-control font-semibold text-[#18191C] dark:text-[#F5F2EB]'
-                    : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                    : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]'
                 }`}
               >
                 {item.label}
@@ -71,7 +71,7 @@ export function TopBar({
             onClick={onOpenSettings}
             aria-label="播放与音效设置"
             title="播放与音效设置"
-            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:h-9 md:w-9"
+            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:h-9 md:w-9"
           >
             <SlidersHorizontal className="h-[18px] w-[18px] md:h-4 md:w-4" aria-hidden="true" />
           </button>
@@ -80,7 +80,7 @@ export function TopBar({
             type="button"
             onClick={onToggleTheme}
             aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
-            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:hidden"
+            className="ios-glass-control flex h-11 w-11 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:hidden"
           >
             {isDark ? (
               <Sun className="h-[18px] w-[18px] text-[#E13B2B]" aria-hidden="true" />

@@ -66,7 +66,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.MainViewModel
@@ -266,10 +265,26 @@ private fun XinghaiMainScaffold(
                         onAddLocalFiles = viewModel::addLocalFiles,
                         onClearManualFiles = viewModel::clearManualLocalFiles,
                         onLocalSearchChange = viewModel::setLocalSearchQuery,
-                        onPlayLocalTrack = viewModel::playTrack,
+                        onLocalGroupByChange = viewModel::setLocalGroupBy,
+                        onSelectLocalGroupKey = viewModel::selectLocalGroupKey,
+                        onCycleLocalSortOrder = viewModel::setLocalSortOrder,
+                        onPlayLocalTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         onPlayRandomLocal = viewModel::playRandomLocalTrack,
-                        onConnect = viewModel::connectWebDav,
+                        onConnect = { url, basePath, user, pass, saveCreds, autoConn ->
+                            viewModel.connectWebDav(
+                                serverUrl = url,
+                                basePath = basePath,
+                                username = user,
+                                password = pass,
+                                saveCredentials = saveCreds,
+                                autoConnect = autoConn,
+                            )
+                        },
+                        onConnectSavedProfile = viewModel::connectSavedWebDavProfile,
+                        onDeleteSavedProfile = viewModel::deleteSavedWebDavProfile,
                         onNavigate = viewModel::navigateWebDav,
+                        onTogglePinFolder = viewModel::togglePinCurrentWebDavFolder,
+                        onPlayWebDavRecursive = viewModel::playWebDavFolderRecursive,
                         onDisconnect = viewModel::disconnectWebDav,
                         onPlayWebDavTrack = viewModel::playWebDavTrack,
                         onRequestTrackCover = viewModel::requestTrackCover,
@@ -306,15 +321,11 @@ private fun XinghaiMainScaffold(
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onPrev = viewModel::playPrev,
                 onNext = viewModel::playNext,
-                onRandom = {
-                    if (state.sourceMode == SourceMode.LOCAL && state.localTracks.isNotEmpty()) {
-                        viewModel.playRandomLocalTrack()
-                    } else {
-                        viewModel.playRandom()
-                    }
-                },
+                onRandom = viewModel::playRandom,
+                onCyclePlayMode = viewModel::cycleTrackPlayMode,
                 onSelectStation = viewModel::playStation,
                 onSeekTrack = viewModel::seekTrack,
+                onRetryOnlineLyrics = viewModel::retryOnlineLyrics,
                 onVolumeChange = viewModel::setVolume,
                 onToggleMute = viewModel::toggleMute,
                 onToggleFavorite = viewModel::toggleFavorite,
@@ -333,6 +344,8 @@ private fun XinghaiMainScaffold(
                 onToggleMute = viewModel::toggleMute,
                 onEqPresetChange = viewModel::setEqPreset,
                 onBoostDbChange = viewModel::setBoostDb,
+                onReplayGainChange = viewModel::setReplayGainEnabled,
+                onFilterShortLocalAudioChange = viewModel::setFilterShortLocalAudio,
                 onSetSleepTimer = viewModel::setSleepTimer,
                 onThemePreferenceChange = viewModel::setThemePreference,
                 onGlassOpacityChange = viewModel::setGlassOpacity,
@@ -340,6 +353,9 @@ private fun XinghaiMainScaffold(
                 onClearCoverCache = viewModel::clearCoverCache,
                 onAutoTrackCoversChange = viewModel::setAutoFetchTrackCovers,
                 onClearTrackCoverCache = viewModel::clearTrackCoverCache,
+                onAutoFetchLyricsChange = viewModel::setAutoFetchLyrics,
+                onClearLyricsCache = viewModel::clearLyricsCache,
+                onClearMediaAudioCache = viewModel::clearMediaAudioCache,
             )
         }
 

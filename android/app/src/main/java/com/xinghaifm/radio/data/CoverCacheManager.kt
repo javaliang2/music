@@ -183,6 +183,18 @@ class CoverCacheManager(context: Context) {
         )
     }
 
+    fun getCachedCoverBytes(station: RadioStation): ByteArray? {
+        val stFile = cacheFileForKey(stationCoverKey(station.id))
+        if (stFile.exists() && stFile.length() > MIN_VALID_BYTES) {
+            return runCatching { stFile.readBytes() }.getOrNull()
+        }
+        val locFile = cacheFileForKey(resolveCoverLocation(station).key)
+        if (locFile.exists() && locFile.length() > MIN_VALID_BYTES) {
+            return runCatching { locFile.readBytes() }.getOrNull()
+        }
+        return null
+    }
+
     fun clearCache(totalStations: Int = StationCatalog.curatedStations.size): Pair<Map<String, ImageBitmap>, CoverCacheSummary> {
         cacheFolder.listFiles()?.forEach { file ->
             if (file.isFile) file.delete()
@@ -540,7 +552,7 @@ class CoverCacheManager(context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "XinghaiFM-Android/1.0 (https://github.com)"
+        private const val USER_AGENT = "XinghaiFM-Android/1.1.3 (https://github.com)"
         private const val CACHE_TTL_MS = 14L * 24 * 3600 * 1000
         private const val MIN_VALID_BYTES = 4_096
         private const val MAX_COVER_DIMENSION_PX = 640

@@ -57,11 +57,28 @@ class LocalMusicScanner(private val context: Context) {
         folderUris: List<String>,
         fileUris: List<String>,
         includeMediaStore: Boolean = true,
+        cachedMeta: Map<String, CachedTrackMeta> = emptyMap(),
+        filterShortAudio: Boolean = true,
     ): List<AudioTrack> = withContext(Dispatchers.IO) {
         val merged = linkedMapOf<String, AudioTrack>()
         val seenSignatures = hashSetOf<String>()
+        val minDurationMs = if (filterShortAudio) 30_000L else 5_000L
 
-        fun addTrack(track: AudioTrack) {
+        fun applyCachedMeta(track: AudioTrack): AudioTrack {
+            val cached = cachedMeta[track.uri] ?: return track
+            return track.copy(
+                title = track.title.ifBlank { cached.title }.let {
+                    if (cached.title.isNotBlank() && track.artist.isBlank() && cached.artist.isNotBlank()) cached.title else it
+                },
+                artist = track.artist.ifBlank { cached.artist },
+                album = track.album.ifBlank { cached.album },
+                durationMs = if (track.durationMs > 0L) track.durationMs else cached.durationMs,
+            )
+        }
+
+        fun addTrack(rawTrack: AudioTrack) {
+            val track = applyCachedMeta(rawTrack)
+            if (filterShortAudio && track.durationMs in 1L..29_999L) return
             val sig = if (track.sizeBytes > 0L) {
                 "${track.title.lowercase()}|${track.extension.lowercase()}|${track.sizeBytes}"
             } else {
@@ -74,7 +91,7 @@ class LocalMusicScanner(private val context: Context) {
         }
 
         if (includeMediaStore && hasAudioPermission()) {
-            scanMediaStore().forEach(::addTrack)
+            scanMediaStore(minDurationMs).forEach(::addTrack)
         }
         folderUris.forEach { treeStr ->
             scanSafTree(treeStr).forEach(::addTrack)
@@ -88,7 +105,66 @@ class LocalMusicScanner(private val context: Context) {
         )
     }
 
-    private fun scanMediaStore(): List<AudioTrack> {
+    suspend fun enrichMissingMetadata(
+        tracks: List<AudioTrack>,
+        existingCache: Map<String, CachedTrackMeta>,
+        limit: Int = 80,
+    ): Pair<List<AudioTrack>, Map<String, CachedTrackMeta>> = withContext(Dispatchers.IO) {
+        val updatedCache = existingCache.toMutableMap()
+        var inspected = 0
+        val enriched = tracks.map { track ->
+            if (track.uri in updatedCache) {
+                val c = updatedCache[track.uri]!!
+                return@map track.copy(
+                    title = if (c.title.isNotBlank()) c.title else track.title,
+                    artist = track.artist.ifBlank { c.artist },
+                    album = track.album.ifBlank { c.album },
+                    durationMs = if (track.durationMs > 0L) track.durationMs else c.durationMs,
+                )
+            }
+            val needsEnrich = track.durationMs == 0L || track.album.isBlank()
+            if (!needsEnrich || inspected >= limit) {
+                return@map track
+            }
+            inspected += 1
+            val extracted = extractBasicMetadata(track)
+            if (extracted != null) {
+                updatedCache[track.uri] = extracted
+                track.copy(
+                    title = if (extracted.title.isNotBlank()) extracted.title else track.title,
+                    artist = track.artist.ifBlank { extracted.artist },
+                    album = track.album.ifBlank { extracted.album },
+                    durationMs = if (track.durationMs > 0L) track.durationMs else extracted.durationMs,
+                )
+            } else {
+                track
+            }
+        }
+        enriched to updatedCache
+    }
+
+    private fun extractBasicMetadata(track: AudioTrack): CachedTrackMeta? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, Uri.parse(track.uri))
+            val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim().orEmpty()
+            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
+            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim().orEmpty()
+            CachedTrackMeta(
+                title = title.ifBlank { track.title },
+                artist = artist.ifBlank { track.artist },
+                album = album.ifBlank { track.album },
+                durationMs = dur.coerceAtLeast(0L),
+            )
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun scanMediaStore(minDurationMs: Long): List<AudioTrack> {
         val results = mutableListOf<AudioTrack>()
         val resolver = context.contentResolver
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -112,7 +188,7 @@ class LocalMusicScanner(private val context: Context) {
 
         val selection =
             "(${MediaStore.Audio.Media.DURATION} >= ? OR ${MediaStore.Audio.Media.DURATION} IS NULL OR ${MediaStore.Audio.Media.DURATION} = 0)"
-        val selectionArgs = arrayOf("5000")
+        val selectionArgs = arrayOf(minDurationMs.toString())
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
 
         runCatching {
@@ -145,8 +221,9 @@ class LocalMusicScanner(private val context: Context) {
                     if (sizeBytes == 0L) continue
 
                     val durationMs = cursor.getLong(durIdx).coerceAtLeast(0L)
-                    if (durationMs in 1L..4_999L) continue
+                    if (durationMs in 1L until minDurationMs) continue
                     if (durationMs == 0L && sizeBytes < 40_000L) continue
+
                     val rawTitle = cursor.getString(titleIdx).orEmpty().trim()
                     val rawArtist = cursor.getString(artistIdx).orEmpty().trim()
                     val rawAlbum = cursor.getString(albumIdx).orEmpty().trim()
@@ -214,6 +291,9 @@ class LocalMusicScanner(private val context: Context) {
             if (!visitedDirs.add(docId) || depth > 6) continue
 
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            val folderLrcMap = mutableMapOf<String, String>()
+            val folderAudioItems = mutableListOf<Triple<String, String, Long>>() // docUri, displayName, size
+
             runCatching {
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -221,7 +301,7 @@ class LocalMusicScanner(private val context: Context) {
                     val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                     val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
-                    while (cursor.moveToNext() && tracks.size < 2500) {
+                    while (cursor.moveToNext() && tracks.size + folderAudioItems.size < 2500) {
                         val childId = if (idIdx >= 0) cursor.getString(idIdx).orEmpty() else ""
                         if (childId.isBlank()) continue
                         val displayName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
@@ -236,25 +316,39 @@ class LocalMusicScanner(private val context: Context) {
 
                         val ext = displayName.substringAfterLast('.', "").lowercase()
                             .ifBlank { mimeToExt(mime) }
-                        if (ext !in audioExtensions && !mime.startsWith("audio/")) continue
-
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
-                        val (artist, title) = parseTitleArtistFromFilename(displayName)
-                        tracks.add(
-                            AudioTrack(
-                                id = "local_saf_${docUri.hashCode()}",
-                                title = title,
-                                artist = artist,
-                                extension = ext.uppercase().ifBlank { "AUDIO" },
-                                sizeBytes = sizeBytes,
-                                durationMs = 0L,
-                                uri = docUri,
-                                folderLabel = rootLabel,
-                                source = TrackSource.LOCAL,
-                            )
-                        )
+
+                        if (ext == "lrc") {
+                            val base = displayName.substringBeforeLast('.').trim().lowercase()
+                            if (base.isNotEmpty()) folderLrcMap[base] = docUri
+                            continue
+                        }
+
+                        if (ext !in audioExtensions && !mime.startsWith("audio/")) continue
+                        folderAudioItems.add(Triple(docUri, displayName, sizeBytes))
                     }
                 }
+            }
+
+            folderAudioItems.forEach { (docUri, displayName, sizeBytes) ->
+                val ext = displayName.substringAfterLast('.', "").lowercase()
+                val baseName = displayName.substringBeforeLast('.').trim()
+                val (artist, title) = parseTitleArtistFromFilename(displayName)
+                val lrcUri = folderLrcMap[baseName.lowercase()] ?: folderLrcMap[title.lowercase()]
+                tracks.add(
+                    AudioTrack(
+                        id = "local_saf_${docUri.hashCode()}",
+                        title = title,
+                        artist = artist,
+                        extension = ext.uppercase().ifBlank { "AUDIO" },
+                        sizeBytes = sizeBytes,
+                        durationMs = 0L,
+                        uri = docUri,
+                        folderLabel = rootLabel,
+                        source = TrackSource.LOCAL,
+                        lrcUri = lrcUri,
+                    )
+                )
             }
         }
         return tracks
