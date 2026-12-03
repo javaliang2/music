@@ -327,16 +327,13 @@ private fun TopGlassHeader(
     onOpenSettings: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    Surface(
-        color = glass.dockFill,
-        border = BorderStroke(1.dp, glass.dockBorder),
-        shadowElevation = 2.dp,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(glass.dockFill)
+            .background(Brush.verticalGradient(listOf(glass.dockSheenTop, Color.Transparent))),
     ) {
-        Box(
-            modifier = Modifier.background(
-                Brush.verticalGradient(listOf(glass.dockSheenTop, Color.Transparent))
-            )
-        ) {
+        Box {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -368,8 +365,8 @@ private fun TopGlassHeader(
                     Surface(
                         onClick = onRandomTune,
                         shape = RoundedCornerShape(999.dp),
-                        color = glass.controlFill,
-                        border = BorderStroke(1.dp, glass.controlBorder),
+                        color = glass.nestedControlFill,
+                        border = BorderStroke(0.85.dp, glass.nestedControlBorder),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -383,8 +380,8 @@ private fun TopGlassHeader(
                     Surface(
                         onClick = onOpenSettings,
                         shape = CircleShape,
-                        color = glass.controlFill,
-                        border = BorderStroke(1.dp, glass.controlBorder),
+                        color = glass.nestedControlFill,
+                        border = BorderStroke(0.85.dp, glass.nestedControlBorder),
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -399,8 +396,8 @@ private fun TopGlassHeader(
                     Surface(
                         onClick = onToggleTheme,
                         shape = CircleShape,
-                        color = glass.controlFill,
-                        border = BorderStroke(1.dp, glass.controlBorder),
+                        color = glass.nestedControlFill,
+                        border = BorderStroke(0.85.dp, glass.nestedControlBorder),
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -415,6 +412,12 @@ private fun TopGlassHeader(
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.8.dp)
+                .background(glass.divider),
+        )
     }
 }
 

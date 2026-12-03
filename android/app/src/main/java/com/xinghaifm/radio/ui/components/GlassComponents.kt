@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,41 +91,46 @@ fun GlassCard(
         )
     }
 
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = if (active) glass.cardActiveFill else glass.cardFill,
-        border = BorderStroke(width = if (active) 1.2.dp else 1.dp, brush = borderBrush),
-        shadowElevation = if (glass.isDark) 6.dp else 3.dp,
-    ) {
-        Box(
-            modifier = Modifier.background(
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (active) glass.cardActiveFill else glass.cardFill)
+            .background(
                 Brush.verticalGradient(
                     colors = listOf(glass.cardSheenTop, glass.cardSheenBottom)
                 )
             )
-        ) {
-            content()
-        }
+            .border(
+                width = if (active) 1.1.dp else 0.9.dp,
+                brush = borderBrush,
+                shape = shape,
+            ),
+    ) {
+        content()
     }
 }
 
 /**
- * Layer 2 nested translucent glass container stacked inside Layer 1 GlassCard.
+ * Layer 2 translucent glass container:
+ * - nested (default): cool recessed mist inside Layer 1 GlassCard / Sheet (no white-on-white boxes)
+ * - standalone: frosted glass surface sitting directly on the screen backdrop (e.g. search bar)
  */
 @Composable
 fun GlassInsetPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 16.dp,
+    standalone: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     val shape = RoundedCornerShape(cornerRadius)
+    val fill = if (standalone) glass.controlFill else glass.insetFill
+    val border = if (standalone) glass.controlBorder else glass.insetBorder
     Box(
         modifier = modifier
             .clip(shape)
-            .background(glass.insetFill)
-            .border(width = 0.9.dp, color = glass.insetBorder, shape = shape),
+            .background(fill)
+            .border(width = 0.85.dp, color = border, shape = shape),
     ) {
         content()
     }
@@ -140,29 +143,26 @@ fun GlassInsetPanel(
 fun GlassDockSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
-    shadowElevation: Dp = 10.dp,
+    @Suppress("UNUSED_PARAMETER") shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = glass.dockFill,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(listOf(glass.dockBorder, glass.cardBorderBottom)),
-        ),
-        shadowElevation = shadowElevation,
-    ) {
-        Box(
-            modifier = Modifier.background(
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(glass.dockFill)
+            .background(
                 Brush.verticalGradient(
                     listOf(glass.dockSheenTop, Color.Transparent)
                 )
             )
-        ) {
-            content()
-        }
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(listOf(glass.dockBorder, glass.cardBorderBottom)),
+                shape = shape,
+            ),
+    ) {
+        content()
     }
 }
 
@@ -267,22 +267,27 @@ fun FmDialScaleRow(
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(sorted.take(24), key = { it.id }) { station ->
             val selected = station.id == activeStation?.id
+            val itemShape = RoundedCornerShape(12.dp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (selected) AccentCrimson.copy(alpha = 0.16f)
-                        else glass.controlFill
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (selected) AccentCrimson.copy(alpha = 0.65f) else glass.controlBorder,
-                        shape = RoundedCornerShape(14.dp)
+                    .clip(itemShape)
+                    .then(
+                        if (selected) {
+                            Modifier
+                                .background(AccentCrimson.copy(alpha = 0.14f))
+                                .border(
+                                    width = 0.9.dp,
+                                    color = AccentCrimson.copy(alpha = 0.50f),
+                                    shape = itemShape,
+                                )
+                        } else {
+                            Modifier
+                        }
                     )
                     .clickable { onSelectStation(station) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -332,8 +337,8 @@ fun StationRowItem(
                 .size(48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .border(
-                    width = if (isCurrent) 1.5.dp else 1.dp,
-                    color = if (isCurrent) AccentCrimson else glass.cardBorderTop,
+                    width = if (isCurrent) 1.5.dp else 0.9.dp,
+                    color = if (isCurrent) AccentCrimson else glass.nestedControlBorder,
                     shape = RoundedCornerShape(14.dp)
                 ),
             contentAlignment = Alignment.Center,

@@ -434,28 +434,26 @@ fun NowPlayingModalSheet(
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EqPreset.entries.forEach { preset ->
+                            val selected = state.eqPreset == preset
                             FilterChip(
-                                selected = state.eqPreset == preset,
+                                selected = selected,
                                 onClick = { onEqPresetChange(preset) },
                                 label = { Text(preset.label, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0, 3, 6).forEach { db ->
+                            val selected = state.boostDb == db
                             FilterChip(
-                                selected = state.boostDb == db,
+                                selected = selected,
                                 onClick = { onBoostDbChange(db) },
                                 label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
@@ -510,10 +508,8 @@ fun NowPlayingModalSheet(
                                 selected = selected,
                                 onClick = { onSetSleepTimer(mins) },
                                 label = { Text(if (mins == null) "关闭" else "${mins}分钟", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
@@ -596,8 +592,8 @@ fun StationDetailModalSheet(
                 Surface(
                     onClick = onToggleFavorite,
                     shape = RoundedCornerShape(14.dp),
-                    color = glass.controlFill,
-                    border = BorderStroke(1.dp, glass.controlBorder),
+                    color = glass.nestedControlFill,
+                    border = BorderStroke(0.9.dp, glass.nestedControlBorder),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -740,28 +736,26 @@ fun PlaybackSettingsModalSheet(
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EqPreset.entries.forEach { preset ->
+                            val selected = state.eqPreset == preset
                             FilterChip(
-                                selected = state.eqPreset == preset,
+                                selected = selected,
                                 onClick = { onEqPresetChange(preset) },
                                 label = { Text(preset.label, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0, 3, 6).forEach { db ->
+                            val selected = state.boostDb == db
                             FilterChip(
-                                selected = state.boostDb == db,
+                                selected = selected,
                                 onClick = { onBoostDbChange(db) },
                                 label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
@@ -793,10 +787,8 @@ fun PlaybackSettingsModalSheet(
                                 selected = selected,
                                 onClick = { onSetSleepTimer(mins) },
                                 label = { Text(if (mins == null) "关闭" else "${mins}分钟", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
@@ -814,14 +806,13 @@ fun PlaybackSettingsModalSheet(
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemePreference.entries.forEach { pref ->
+                            val selected = state.themePreference == pref
                             FilterChip(
-                                selected = state.themePreference == pref,
+                                selected = selected,
                                 onClick = { onThemePreferenceChange(pref) },
                                 label = { Text(pref.label, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                    selectedLabelColor = AccentCrimson,
-                                ),
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
                             )
                         }
                     }
@@ -863,10 +854,8 @@ fun PlaybackSettingsModalSheet(
                                         selected = selected,
                                         onClick = { onGlassOpacityChange(presetAlpha) },
                                         label = { Text(label, fontSize = 11.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
-                                            selectedLabelColor = AccentCrimson,
-                                        ),
+                                        colors = glassFilterChipColors(),
+                                        border = glassFilterChipBorder(selected),
                                     )
                                 }
                             }
@@ -933,6 +922,24 @@ fun PlaybackSettingsModalSheet(
         }
     }
 }
+
+@Composable
+private fun glassFilterChipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = LocalGlassPalette.current.nestedControlFill,
+    labelColor = LocalGlassPalette.current.textSecondary,
+    selectedContainerColor = AccentCrimson.copy(alpha = 0.16f),
+    selectedLabelColor = AccentCrimson,
+)
+
+@Composable
+private fun glassFilterChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = LocalGlassPalette.current.nestedControlBorder,
+    selectedBorderColor = AccentCrimson.copy(alpha = 0.52f),
+    borderWidth = 0.85.dp,
+    selectedBorderWidth = 0.9.dp,
+)
 
 private fun formatBytesCompact(bytes: Long): String {
     if (bytes <= 0L) return "0 KB"

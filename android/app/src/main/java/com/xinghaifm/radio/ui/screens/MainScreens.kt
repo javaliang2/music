@@ -2,6 +2,7 @@ package com.xinghaifm.radio.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -522,6 +524,7 @@ fun ExploreTabScreen(
         item(key = "search_bar") {
             GlassInsetPanel(
                 cornerRadius = 14.dp,
+                standalone = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp),
@@ -1108,16 +1111,16 @@ private fun GlassActionSquareButton(
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = glass.controlFill,
-        border = BorderStroke(1.dp, glass.controlBorder),
-        modifier = Modifier.size(44.dp),
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(glass.nestedControlFill)
+            .border(width = 0.85.dp, color = glass.nestedControlBorder, shape = CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
-        }
+        content()
     }
 }
 
