@@ -22,8 +22,10 @@ import com.xinghaifm.radio.data.CoverCacheManager
 import com.xinghaifm.radio.data.LocalMusicScanner
 import com.xinghaifm.radio.data.PreferencesStore
 import com.xinghaifm.radio.data.StationCatalog
+import com.xinghaifm.radio.data.TrackCoverManager
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.data.WebDavClient
+import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.GenreCategory
@@ -48,6 +50,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 
 enum class AppTab(val label: String) {
     DISCOVER("电台"),
@@ -112,6 +117,11 @@ data class RadioUiState(
     val coverCacheTotal: Int = StationCatalog.curatedStations.size,
     val coverCacheBytes: Long = 0L,
     val coverCacheDownloading: Boolean = false,
+    // Track album cover cache state (embedded + network)
+    val trackCovers: Map<String, ImageBitmap> = emptyMap(),
+    val autoFetchTrackCovers: Boolean = true,
+    val trackCoverCacheCount: Int = 0,
+    val trackCoverCacheBytes: Long = 0L,
 ) {
     val filteredStations: List<RadioStation>
         get() {
@@ -163,6 +173,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val webDavClient = WebDavClient()
     private val coverCacheManager = CoverCacheManager(application)
     private val localScanner = LocalMusicScanner(application)
+    private val trackCoverManager = TrackCoverManager(application)
+    private val trackCoverSemaphore = Semaphore(3)
+    private val inFlightTrackCoverKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val _uiState = MutableStateFlow(
         RadioUiState(
@@ -179,6 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localPermissionGranted = localScanner.hasAudioPermission(),
             localFolders = localScanner.toFolderEntries(prefs.loadLocalFolderUris()),
             localManualFileCount = prefs.loadLocalFileUris().size,
+            autoFetchTrackCovers = prefs.loadAutoTrackCovers(),
             webdavSavedUrl = prefs.loadLastWebDavUrl(),
             webdavSavedPath = prefs.loadLastWebDavPath(),
             webdavSavedUser = prefs.loadLastWebDavUsername(),
@@ -234,12 +248,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val stations = _uiState.value.stations
             val (diskMap, summary) = coverCacheManager.loadDiskCache(stations)
+            val (tcCount, tcBytes) = trackCoverManager.cacheStats()
             _uiState.update {
                 it.copy(
                     cachedCovers = diskMap,
                     coverCacheCount = summary.cachedCount,
                     coverCacheTotal = summary.totalCount,
                     coverCacheBytes = summary.totalBytes,
+                    trackCoverCacheCount = tcCount,
+                    trackCoverCacheBytes = tcBytes,
                 )
             }
             refreshCoverCache(force = false)
@@ -485,12 +502,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val nextSourceMode = if (track.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV
         val fallbackLabel = if (track.source == TrackSource.LOCAL) "本地音乐" else "远程 WebDAV 曲库"
+        val coverKey = trackCoverCacheKey(track)
+        val preloadedArt = _uiState.value.trackCovers[coverKey]
 
         _uiState.update {
             it.copy(
                 sourceMode = nextSourceMode,
                 currentTrack = track,
-                currentTrackArt = null,
+                currentTrackArt = preloadedArt,
                 trackQueue = queue.ifEmpty { listOf(track) },
                 trackPositionMs = 0L,
                 trackDurationMs = track.durationMs,
@@ -500,11 +519,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        if (track.source == TrackSource.LOCAL) {
+        if (preloadedArt == null) {
             trackArtJob = viewModelScope.launch {
-                val bmp = localScanner.loadEmbeddedArtwork(track.uri)
-                if (_uiState.value.currentTrack?.id == track.id) {
-                    _uiState.update { it.copy(currentTrackArt = bmp) }
+                val bmp = trackCoverManager.resolveCover(
+                    track = track,
+                    allowNetwork = _uiState.value.autoFetchTrackCovers,
+                )
+                if (bmp != null) {
+                    val (tcCount, tcBytes) = trackCoverManager.cacheStats()
+                    _uiState.update { s ->
+                        s.copy(
+                            trackCovers = s.trackCovers + (coverKey to bmp),
+                            currentTrackArt = if (s.currentTrack?.let(::trackCoverCacheKey) == coverKey) bmp else s.currentTrackArt,
+                            trackCoverCacheCount = tcCount,
+                            trackCoverCacheBytes = tcBytes,
+                        )
+                    }
                 }
             }
         }
@@ -816,10 +846,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fileUris = files,
                 includeMediaStore = hasPerm,
             )
+            val preloadedCovers = trackCoverManager.loadDiskCacheForTracks(tracks)
+            val (tcCount, tcBytes) = trackCoverManager.cacheStats()
             _uiState.update {
                 it.copy(
                     localTracks = tracks,
                     localScanning = false,
+                    trackCovers = it.trackCovers + preloadedCovers,
+                    trackCoverCacheCount = tcCount,
+                    trackCoverCacheBytes = tcBytes,
                     localStatusMessage = if (!silent && tracks.isEmpty()) {
                         "暂未发现可用音频，请确认设备中有 MP3/FLAC/M4A 等文件或尝试手动添加目录"
                     } else if (!silent) {
@@ -827,6 +862,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         null
                     },
+                )
+            }
+        }
+    }
+
+    fun requestTrackCover(track: AudioTrack) {
+        val key = trackCoverCacheKey(track)
+        if (key in _uiState.value.trackCovers) return
+        if (!inFlightTrackCoverKeys.add(key)) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val bmp = trackCoverSemaphore.withPermit {
+                    trackCoverManager.resolveCover(
+                        track = track,
+                        allowNetwork = _uiState.value.autoFetchTrackCovers,
+                    )
+                }
+                if (bmp != null) {
+                    val (tcCount, tcBytes) = trackCoverManager.cacheStats()
+                    _uiState.update { state ->
+                        state.copy(
+                            trackCovers = state.trackCovers + (key to bmp),
+                            currentTrackArt = if (state.currentTrack?.let(::trackCoverCacheKey) == key) bmp else state.currentTrackArt,
+                            trackCoverCacheCount = tcCount,
+                            trackCoverCacheBytes = tcBytes,
+                        )
+                    }
+                }
+            } finally {
+                inFlightTrackCoverKeys.remove(key)
+            }
+        }
+    }
+
+    fun setAutoFetchTrackCovers(enabled: Boolean) {
+        prefs.saveAutoTrackCovers(enabled)
+        if (enabled) {
+            trackCoverManager.resetNegativeCache()
+        }
+        _uiState.update { it.copy(autoFetchTrackCovers = enabled) }
+        if (enabled) {
+            _uiState.value.currentTrack?.let { requestTrackCover(it) }
+        }
+    }
+
+    fun clearTrackCoverCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            trackCoverManager.clearCache()
+            _uiState.update {
+                it.copy(
+                    trackCovers = emptyMap(),
+                    currentTrackArt = null,
+                    trackCoverCacheCount = 0,
+                    trackCoverCacheBytes = 0L,
                 )
             }
         }
@@ -914,6 +1004,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val result = webDavClient.listDirectory(conn, "/")
             result.onSuccess { (path, entries) ->
+                val audioTracks = entries.filter { !it.isDirectory }.map { it.toAudioTrack() }
+                val preloaded = trackCoverManager.loadDiskCacheForTracks(audioTracks)
                 _uiState.update {
                     it.copy(
                         webdavConnection = conn,
@@ -921,6 +1013,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         webdavEntries = entries,
                         webdavLoading = false,
                         webdavError = null,
+                        trackCovers = it.trackCovers + preloaded,
                     )
                 }
             }.onFailure { err ->
@@ -941,11 +1034,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(webdavLoading = true, webdavError = null) }
             webDavClient.listDirectory(conn, relativePath)
                 .onSuccess { (path, entries) ->
+                    val audioTracks = entries.filter { !it.isDirectory }.map { it.toAudioTrack() }
+                    val preloaded = trackCoverManager.loadDiskCacheForTracks(audioTracks)
                     _uiState.update {
                         it.copy(
                             webdavCurrentPath = path,
                             webdavEntries = entries,
                             webdavLoading = false,
+                            trackCovers = it.trackCovers + preloaded,
                         )
                     }
                 }

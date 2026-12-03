@@ -110,7 +110,8 @@ class LocalMusicScanner(private val context: Context) {
             }
         }.toTypedArray()
 
-        val selection = "${MediaStore.Audio.Media.DURATION} >= ?"
+        val selection =
+            "(${MediaStore.Audio.Media.DURATION} >= ? OR ${MediaStore.Audio.Media.DURATION} IS NULL OR ${MediaStore.Audio.Media.DURATION} = 0)"
         val selectionArgs = arrayOf("5000")
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
 
@@ -144,6 +145,8 @@ class LocalMusicScanner(private val context: Context) {
                     if (sizeBytes == 0L) continue
 
                     val durationMs = cursor.getLong(durIdx).coerceAtLeast(0L)
+                    if (durationMs in 1L..4_999L) continue
+                    if (durationMs == 0L && sizeBytes < 40_000L) continue
                     val rawTitle = cursor.getString(titleIdx).orEmpty().trim()
                     val rawArtist = cursor.getString(artistIdx).orEmpty().trim()
                     val rawAlbum = cursor.getString(albumIdx).orEmpty().trim()

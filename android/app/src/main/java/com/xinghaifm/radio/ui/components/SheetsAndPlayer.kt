@@ -53,6 +53,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
@@ -118,9 +121,10 @@ fun MiniPlayerBar(
                 contentAlignment = Alignment.Center,
             ) {
                 if (isTrack) {
-                    if (isLocalTrack && state.currentTrackArt != null) {
+                    val trackArt = state.currentTrackArt ?: track?.let { state.trackCovers[trackCoverCacheKey(it)] }
+                    if (trackArt != null) {
                         Image(
-                            bitmap = state.currentTrackArt,
+                            bitmap = trackArt,
                             contentDescription = track!!.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -246,9 +250,10 @@ fun NowPlayingModalSheet(
                 contentAlignment = Alignment.Center,
             ) {
                 if (isTrack) {
-                    if (isLocalTrack && state.currentTrackArt != null) {
+                    val trackArt = state.currentTrackArt ?: track?.let { state.trackCovers[trackCoverCacheKey(it)] }
+                    if (trackArt != null) {
                         Image(
-                            bitmap = state.currentTrackArt,
+                            bitmap = trackArt,
                             contentDescription = track!!.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -696,6 +701,8 @@ fun PlaybackSettingsModalSheet(
     onGlassOpacityChange: (Float) -> Unit,
     onRefreshCovers: () -> Unit,
     onClearCoverCache: () -> Unit,
+    onAutoTrackCoversChange: (Boolean) -> Unit,
+    onClearTrackCoverCache: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -715,10 +722,22 @@ fun PlaybackSettingsModalSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Tune, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                }
+                Text(
+                    text = "v1.1.0",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = glass.textSecondary,
+                )
             }
 
             // Volume Control
@@ -951,6 +970,62 @@ fun PlaybackSettingsModalSheet(
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("清理", fontSize = 12.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = glass.divider)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("歌曲专辑网络封面", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "本地与 WebDAV 歌曲优先读取内嵌封面，缺失时自动从 iTunes / MusicBrainz 拉取缓存",
+                                fontSize = 11.sp,
+                                color = glass.textSecondary,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Switch(
+                            checked = state.autoFetchTrackCovers,
+                            onCheckedChange = onAutoTrackCoversChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = AccentCrimson,
+                                uncheckedThumbColor = glass.textSecondary,
+                                uncheckedTrackColor = glass.nestedControlFill,
+                                uncheckedBorderColor = glass.nestedControlBorder,
+                            ),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "已缓存专辑图 ${state.trackCoverCacheCount} 张 · ${formatBytesCompact(state.trackCoverCacheBytes)}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = glass.textSecondary,
+                        )
+                        OutlinedButton(
+                            onClick = onClearTrackCoverCache,
+                            enabled = state.trackCoverCacheCount > 0,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("清理专辑缓存", fontSize = 12.sp)
                         }
                     }
                 }

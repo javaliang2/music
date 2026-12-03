@@ -256,6 +256,7 @@ private fun XinghaiMainScaffold(
                         onNavigate = viewModel::navigateWebDav,
                         onDisconnect = viewModel::disconnectWebDav,
                         onPlayWebDavTrack = viewModel::playWebDavTrack,
+                        onRequestTrackCover = viewModel::requestTrackCover,
                     )
                 }
 
@@ -321,6 +322,8 @@ private fun XinghaiMainScaffold(
                 onGlassOpacityChange = viewModel::setGlassOpacity,
                 onRefreshCovers = { viewModel.refreshCoverCache(force = true) },
                 onClearCoverCache = viewModel::clearCoverCache,
+                onAutoTrackCoversChange = viewModel::setAutoFetchTrackCovers,
+                onClearTrackCoverCache = viewModel::clearTrackCoverCache,
             )
         }
 

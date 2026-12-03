@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +75,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +85,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.LibrarySubTab
@@ -902,6 +907,7 @@ fun LibraryTabScreen(
     onNavigate: (String) -> Unit,
     onDisconnect: () -> Unit,
     onPlayWebDavTrack: (WebDavEntry, List<WebDavEntry>) -> Unit,
+    onRequestTrackCover: (AudioTrack) -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     var serverUrl by rememberSaveable { mutableStateOf(state.webdavSavedUrl) }
@@ -934,10 +940,13 @@ fun LibraryTabScreen(
             top = 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
         item(key = "library_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Column {
                     Text("我的曲库", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
                     Text("本地扫描导入与远程 WebDAV 双源播放", fontSize = 12.sp, color = glass.textSecondary)
@@ -1010,7 +1019,12 @@ fun LibraryTabScreen(
 
         if (state.librarySubTab == LibrarySubTab.LOCAL) {
             item(key = "local_control_card") {
-                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                GlassCard(
+                    cornerRadius = 24.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1103,7 +1117,7 @@ fun LibraryTabScreen(
                                     .background(glass.nestedControlFill)
                                     .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(14.dp))
                                     .clickable(enabled = !state.localScanning) {
-                                        filePickerLauncher.launch(arrayOf("audio/*"))
+                                        filePickerLauncher.launch(arrayOf("audio/*", "application/ogg", "application/x-flac"))
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1172,7 +1186,9 @@ fun LibraryTabScreen(
             if (state.localTracks.isNotEmpty()) {
                 item(key = "local_search_and_shuffle") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1259,9 +1275,14 @@ fun LibraryTabScreen(
                     }
                 }
 
-                item(key = "local_track_list") {
-                    if (filteredLocal.isEmpty()) {
-                        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                if (filteredLocal.isEmpty()) {
+                    item(key = "local_search_empty") {
+                        GlassCard(
+                            cornerRadius = 22.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1277,95 +1298,73 @@ fun LibraryTabScreen(
                                 }
                             }
                         }
-                    } else {
-                        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column {
-                                filteredLocal.forEachIndexed { idx, track ->
-                                    val isCurrent = state.sourceMode == SourceMode.LOCAL && state.currentTrack?.id == track.id
-                                    val isPlaying = isCurrent && state.status == PlaybackStatus.PLAYING
-                                    val isBuffering = isCurrent && state.status == PlaybackStatus.CONNECTING
+                    }
+                } else {
+                    itemsIndexed(
+                        items = filteredLocal,
+                        key = { _, track -> "local_${track.id}" },
+                    ) { idx, track ->
+                        val isCurrent = state.sourceMode == SourceMode.LOCAL && state.currentTrack?.id == track.id
+                        val isPlaying = isCurrent && state.status == PlaybackStatus.PLAYING
+                        val isBuffering = isCurrent && state.status == PlaybackStatus.CONNECTING
+                        val coverKey = remember(track.id) { trackCoverCacheKey(track) }
+                        val coverBitmap = state.trackCovers[coverKey]
 
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(if (isCurrent) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
-                                            .clickable { onPlayLocalTrack(track, filteredLocal) }
-                                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    if (isCurrent) AccentCrimson.copy(alpha = 0.16f)
-                                                    else glass.nestedControlFill
-                                                )
-                                                .border(
-                                                    width = 0.85.dp,
-                                                    color = if (isCurrent) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            when {
-                                                isBuffering -> CircularProgressIndicator(
-                                                    modifier = Modifier.size(17.dp),
-                                                    color = AccentCrimson,
-                                                    strokeWidth = 2.dp,
-                                                )
-                                                isPlaying -> Icon(
-                                                    imageVector = Icons.Rounded.Pause,
-                                                    contentDescription = "暂停",
-                                                    tint = AccentCrimson,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                                isCurrent -> Icon(
-                                                    imageVector = Icons.Rounded.PlayArrow,
-                                                    contentDescription = "播放",
-                                                    tint = AccentCrimson,
-                                                    modifier = Modifier.size(21.dp),
-                                                )
-                                                else -> Icon(
-                                                    imageVector = Icons.Rounded.MusicNote,
-                                                    contentDescription = null,
-                                                    tint = AccentCrimson,
-                                                    modifier = Modifier.size(19.dp),
-                                                )
-                                            }
-                                        }
+                        LaunchedEffect(track.id, state.autoFetchTrackCovers) {
+                            if (coverBitmap == null) {
+                                onRequestTrackCover(track)
+                            }
+                        }
 
-                                        Spacer(modifier = Modifier.width(12.dp))
+                        GlassCard(
+                            active = isCurrent,
+                            cornerRadius = 18.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (idx == filteredLocal.lastIndex) 14.dp else 8.dp)
+                                .clickable { onPlayLocalTrack(track, filteredLocal) },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TrackThumbnailBox(
+                                    title = track.title,
+                                    coverBitmap = coverBitmap,
+                                    isCurrent = isCurrent,
+                                    isPlaying = isPlaying,
+                                    isBuffering = isBuffering,
+                                    fallbackIcon = Icons.Rounded.MusicNote,
+                                )
 
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = track.title,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isCurrent) AccentCrimson else glass.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            val metaParts = buildList {
-                                                add(track.artist.ifBlank { "本地音乐" })
-                                                if (track.extension.isNotBlank()) add(track.extension)
-                                                if (track.durationMs > 0L) add(formatTrackDurationMs(track.durationMs))
-                                                if (track.sizeBytes > 0L) add(formatSize(track.sizeBytes))
-                                                if (track.folderLabel.isNotBlank()) add(track.folderLabel)
-                                            }
-                                            Text(
-                                                text = metaParts.joinToString(" · "),
-                                                fontSize = 11.sp,
-                                                color = glass.textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isCurrent) AccentCrimson else glass.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    val metaParts = buildList {
+                                        add(track.artist.ifBlank { "本地音乐" })
+                                        if (track.extension.isNotBlank()) add(track.extension)
+                                        if (track.durationMs > 0L) add(formatTrackDurationMs(track.durationMs))
+                                        if (track.sizeBytes > 0L) add(formatSize(track.sizeBytes))
+                                        if (track.folderLabel.isNotBlank()) add(track.folderLabel)
                                     }
-                                    if (idx < filteredLocal.lastIndex) {
-                                        HorizontalDivider(color = glass.divider)
-                                    }
+                                    Text(
+                                        text = metaParts.joinToString(" · "),
+                                        fontSize = 11.sp,
+                                        color = glass.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -1373,7 +1372,12 @@ fun LibraryTabScreen(
                 }
             } else {
                 item(key = "local_empty_card") {
-                    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        cornerRadius = 24.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1398,7 +1402,12 @@ fun LibraryTabScreen(
             // Remote WebDAV Section
             if (state.webdavConnection == null) {
                 item(key = "webdav_form") {
-                    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        cornerRadius = 24.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                    ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1470,7 +1479,12 @@ fun LibraryTabScreen(
                 }
             } else {
                 item(key = "webdav_connected_bar") {
-                    GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        cornerRadius = 20.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                    ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1513,6 +1527,7 @@ fun LibraryTabScreen(
                             cornerRadius = 16.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(bottom = 10.dp)
                                 .clickable { onNavigate(parent) },
                         ) {
                             Row(
@@ -1538,68 +1553,208 @@ fun LibraryTabScreen(
                             CircularProgressIndicator(color = AccentCrimson)
                         }
                     }
+                } else if (state.webdavEntries.isEmpty()) {
+                    item(key = "webdav_empty") {
+                        GlassCard(
+                            cornerRadius = 22.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                        ) {
+                            Text(
+                                text = "此目录下没有子文件夹或受支持的音频文件",
+                                modifier = Modifier.padding(24.dp),
+                                color = glass.textSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
                 } else {
-                    item(key = "webdav_list") {
-                        if (state.webdavEntries.isEmpty()) {
-                            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = "此目录下没有子文件夹或受支持的音频文件",
-                                    modifier = Modifier.padding(24.dp),
-                                    color = glass.textSecondary,
-                                    fontSize = 13.sp,
-                                )
+                    itemsIndexed(
+                        items = state.webdavEntries,
+                        key = { _, entry -> "wd_${entry.id}" },
+                    ) { idx, entry ->
+                        val isPlayingTrack = !entry.isDirectory &&
+                            state.sourceMode == SourceMode.WEBDAV &&
+                            state.currentTrack?.id == entry.id
+                        val isPlaying = isPlayingTrack && state.status == PlaybackStatus.PLAYING
+                        val isBuffering = isPlayingTrack && state.status == PlaybackStatus.CONNECTING
+
+                        val trackObj = remember(entry.id) {
+                            if (entry.isDirectory) null else entry.toAudioTrack()
+                        }
+                        val coverKey = remember(trackObj?.id) {
+                            trackObj?.let { trackCoverCacheKey(it) }
+                        }
+                        val coverBitmap = coverKey?.let { state.trackCovers[it] }
+
+                        if (trackObj != null) {
+                            LaunchedEffect(trackObj.id, state.autoFetchTrackCovers) {
+                                if (coverBitmap == null) {
+                                    onRequestTrackCover(trackObj)
+                                }
                             }
-                        } else {
-                            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                                Column {
-                                    state.webdavEntries.forEachIndexed { idx, entry ->
-                                        val isPlayingTrack = state.sourceMode == SourceMode.WEBDAV && state.currentTrack?.id == entry.id
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(if (isPlayingTrack) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
-                                                .clickable {
-                                                    if (entry.isDirectory) onNavigate(entry.path)
-                                                    else onPlayWebDavTrack(entry, tracksOnly)
-                                                }
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.AudioFile,
-                                                contentDescription = null,
-                                                tint = if (entry.isDirectory) Color(0xFFF59E0B) else AccentCrimson,
-                                            )
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = if (entry.isDirectory) entry.name else entry.title,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = if (isPlayingTrack) AccentCrimson else glass.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                if (!entry.isDirectory) {
-                                                    Text(
-                                                        text = "${entry.extension} · ${formatSize(entry.sizeBytes)}" +
-                                                            if (entry.artist.isNotBlank()) " · ${entry.artist}" else "",
-                                                        fontSize = 11.sp,
-                                                        color = glass.textSecondary,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (idx < state.webdavEntries.lastIndex) {
-                                            HorizontalDivider(color = glass.divider)
-                                        }
+                        }
+
+                        GlassCard(
+                            active = isPlayingTrack,
+                            cornerRadius = 18.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (idx == state.webdavEntries.lastIndex) 14.dp else 8.dp)
+                                .clickable {
+                                    if (entry.isDirectory) onNavigate(entry.path)
+                                    else onPlayWebDavTrack(entry, tracksOnly)
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (entry.isDirectory) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(glass.nestedControlFill)
+                                            .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Folder,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF59E0B),
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    }
+                                } else {
+                                    TrackThumbnailBox(
+                                        title = entry.title,
+                                        coverBitmap = coverBitmap,
+                                        isCurrent = isPlayingTrack,
+                                        isPlaying = isPlaying,
+                                        isBuffering = isBuffering,
+                                        fallbackIcon = Icons.Rounded.AudioFile,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (entry.isDirectory) entry.name else entry.title,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.SemiBold,
+                                        color = if (isPlayingTrack) AccentCrimson else glass.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (!entry.isDirectory) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "${entry.extension} · ${formatSize(entry.sizeBytes)}" +
+                                                if (entry.artist.isNotBlank()) " · ${entry.artist}" else "",
+                                            fontSize = 11.sp,
+                                            color = glass.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackThumbnailBox(
+    title: String,
+    coverBitmap: ImageBitmap?,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    val glass = LocalGlassPalette.current
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (isCurrent) AccentCrimson.copy(alpha = 0.16f)
+                else glass.nestedControlFill
+            )
+            .border(
+                width = 0.85.dp,
+                color = if (isCurrent) AccentCrimson.copy(alpha = 0.6f) else glass.nestedControlBorder,
+                shape = RoundedCornerShape(12.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (coverBitmap != null) {
+            Image(
+                bitmap = coverBitmap,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        isBuffering -> CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                        )
+                        isPlaying -> Icon(
+                            imageVector = Icons.Rounded.Pause,
+                            contentDescription = "暂停",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        else -> Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "播放",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            when {
+                isBuffering -> CircularProgressIndicator(
+                    modifier = Modifier.size(17.dp),
+                    color = AccentCrimson,
+                    strokeWidth = 2.dp,
+                )
+                isPlaying -> Icon(
+                    imageVector = Icons.Rounded.Pause,
+                    contentDescription = "暂停",
+                    tint = AccentCrimson,
+                    modifier = Modifier.size(20.dp),
+                )
+                isCurrent -> Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "播放",
+                    tint = AccentCrimson,
+                    modifier = Modifier.size(21.dp),
+                )
+                else -> Icon(
+                    imageVector = fallbackIcon,
+                    contentDescription = null,
+                    tint = AccentCrimson,
+                    modifier = Modifier.size(19.dp),
+                )
             }
         }
     }

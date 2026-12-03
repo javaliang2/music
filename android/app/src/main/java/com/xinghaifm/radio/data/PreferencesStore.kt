@@ -88,6 +88,12 @@ class PreferencesStore(context: Context) {
         saveStringList(KEY_LOCAL_FILES, uris)
     }
 
+    fun loadAutoTrackCovers(): Boolean = prefs.getBoolean(KEY_AUTO_TRACK_COVERS, true)
+
+    fun saveAutoTrackCovers(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_TRACK_COVERS, enabled).apply()
+    }
+
     private fun loadStringList(key: String): List<String> {
         val raw = prefs.getString(key, null) ?: return emptyList()
         return try {
@@ -132,6 +138,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_LIBRARY_SUB_TAB = "library_sub_tab"
         private const val KEY_LOCAL_FOLDERS = "local_folder_uris"
         private const val KEY_LOCAL_FILES = "local_file_uris"
+        private const val KEY_AUTO_TRACK_COVERS = "auto_track_covers"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_BASE_PATH = "webdav_base_path"
         private const val KEY_WEBDAV_USER = "webdav_user"
