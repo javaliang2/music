@@ -237,7 +237,7 @@ class RadioPlaybackService : MediaSessionService() {
                     if (player.hasNextMediaItem()) {
                         super.seekToNextMediaItem()
                     } else {
-                        super.seekToMediaItem(0, 0L)
+                        super.seekTo(0, 0L)
                     }
                 } else {
                     PlaybackBridge.onNextRequested?.invoke() ?: super.seekToNext()
@@ -251,7 +251,7 @@ class RadioPlaybackService : MediaSessionService() {
                     } else if (player.hasPreviousMediaItem()) {
                         super.seekToPreviousMediaItem()
                     } else {
-                        super.seekToMediaItem(player.mediaItemCount - 1, 0L)
+                        super.seekTo(player.mediaItemCount - 1, 0L)
                     }
                 } else {
                     PlaybackBridge.onPreviousRequested?.invoke() ?: super.seekToPrevious()
