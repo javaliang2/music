@@ -3,7 +3,9 @@ package com.xinghaifm.radio.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.xinghaifm.radio.model.EqPreset
+import com.xinghaifm.radio.model.LibrarySubTab
 import com.xinghaifm.radio.model.ThemePreference
+import org.json.JSONArray
 
 class PreferencesStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -65,6 +67,48 @@ class PreferencesStore(context: Context) {
         prefs.edit().putFloat(KEY_GLASS_OPACITY, opacity.coerceIn(0.35f, 0.95f)).apply()
     }
 
+    fun loadLibrarySubTab(): LibrarySubTab {
+        val id = prefs.getString(KEY_LIBRARY_SUB_TAB, LibrarySubTab.LOCAL.id)
+        return LibrarySubTab.entries.firstOrNull { it.id == id } ?: LibrarySubTab.LOCAL
+    }
+
+    fun saveLibrarySubTab(subTab: LibrarySubTab) {
+        prefs.edit().putString(KEY_LIBRARY_SUB_TAB, subTab.id).apply()
+    }
+
+    fun loadLocalFolderUris(): List<String> = loadStringList(KEY_LOCAL_FOLDERS)
+
+    fun saveLocalFolderUris(uris: List<String>) {
+        saveStringList(KEY_LOCAL_FOLDERS, uris)
+    }
+
+    fun loadLocalFileUris(): List<String> = loadStringList(KEY_LOCAL_FILES)
+
+    fun saveLocalFileUris(uris: List<String>) {
+        saveStringList(KEY_LOCAL_FILES, uris)
+    }
+
+    private fun loadStringList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveStringList(key: String, values: List<String>) {
+        val arr = JSONArray()
+        values.distinct().forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
     fun loadLastWebDavUrl(): String = prefs.getString(KEY_WEBDAV_URL, "") ?: ""
     fun loadLastWebDavPath(): String = prefs.getString(KEY_WEBDAV_BASE_PATH, "/") ?: "/"
     fun loadLastWebDavUsername(): String = prefs.getString(KEY_WEBDAV_USER, "") ?: ""
@@ -85,6 +129,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_BOOST_DB = "boost_db"
         private const val KEY_THEME = "theme_pref"
         private const val KEY_GLASS_OPACITY = "glass_opacity"
+        private const val KEY_LIBRARY_SUB_TAB = "library_sub_tab"
+        private const val KEY_LOCAL_FOLDERS = "local_folder_uris"
+        private const val KEY_LOCAL_FILES = "local_file_uris"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_BASE_PATH = "webdav_base_path"
         private const val KEY_WEBDAV_USER = "webdav_user"

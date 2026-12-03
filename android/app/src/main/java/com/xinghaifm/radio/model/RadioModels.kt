@@ -77,6 +77,20 @@ enum class PlaybackStatus {
 
 enum class SourceMode {
     RADIO,
+    LOCAL,
+    WEBDAV,
+}
+
+val SourceMode.isTrackMode: Boolean
+    get() = this == SourceMode.LOCAL || this == SourceMode.WEBDAV
+
+enum class LibrarySubTab(val id: String, val label: String) {
+    LOCAL("local", "本地曲库"),
+    REMOTE("remote", "远程 WebDAV"),
+}
+
+enum class TrackSource {
+    LOCAL,
     WEBDAV,
 }
 
@@ -93,6 +107,24 @@ enum class ThemePreference(val id: String, val label: String) {
     DARK("dark", "柔雾深灰"),
 }
 
+data class AudioTrack(
+    val id: String,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val extension: String = "",
+    val sizeBytes: Long = 0L,
+    val durationMs: Long = 0L,
+    val uri: String,
+    val folderLabel: String = "",
+    val source: TrackSource,
+)
+
+data class LocalFolderEntry(
+    val uri: String,
+    val label: String,
+)
+
 data class WebDavEntry(
     val id: String,
     val name: String,
@@ -103,7 +135,18 @@ data class WebDavEntry(
     val streamUrl: String = "",
     val title: String = name,
     val artist: String = "",
-)
+) {
+    fun toAudioTrack(): AudioTrack = AudioTrack(
+        id = id,
+        title = title,
+        artist = artist,
+        extension = extension,
+        sizeBytes = sizeBytes,
+        uri = streamUrl,
+        folderLabel = path.substringBeforeLast('/', "").trim('/').ifBlank { "WebDAV" },
+        source = TrackSource.WEBDAV,
+    )
+}
 
 data class WebDavConnection(
     val serverUrl: String,

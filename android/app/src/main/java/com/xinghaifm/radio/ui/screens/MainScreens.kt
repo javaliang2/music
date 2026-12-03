@@ -1,5 +1,8 @@
 package com.xinghaifm.radio.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,12 +34,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
@@ -70,13 +81,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.GenreCategory
+import com.xinghaifm.radio.model.LibrarySubTab
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.WebDavEntry
-import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.components.FmDialScaleRow
 import com.xinghaifm.radio.ui.components.GlassCard
@@ -869,14 +881,27 @@ fun FavoritesTabScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryTabScreen(
     state: RadioUiState,
     bottomInsetPadding: PaddingValues,
+    requiredAudioPermission: String,
+    hasAudioPermission: () -> Boolean,
+    onSelectSubTab: (LibrarySubTab) -> Unit,
+    onAudioPermissionResult: (Boolean) -> Unit,
+    onScanLocal: () -> Unit,
+    onAddLocalFolder: (Uri?) -> Unit,
+    onRemoveLocalFolder: (String) -> Unit,
+    onAddLocalFiles: (List<Uri>) -> Unit,
+    onClearManualFiles: () -> Unit,
+    onLocalSearchChange: (String) -> Unit,
+    onPlayLocalTrack: (AudioTrack, List<AudioTrack>) -> Unit,
+    onPlayRandomLocal: () -> Unit,
     onConnect: (url: String, basePath: String, user: String, pass: String) -> Unit,
     onNavigate: (String) -> Unit,
     onDisconnect: () -> Unit,
-    onPlayTrack: (WebDavEntry, List<WebDavEntry>) -> Unit,
+    onPlayWebDavTrack: (WebDavEntry, List<WebDavEntry>) -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     var serverUrl by rememberSaveable { mutableStateOf(state.webdavSavedUrl) }
@@ -884,7 +909,22 @@ fun LibraryTabScreen(
     var username by rememberSaveable { mutableStateOf(state.webdavSavedUser) }
     var password by rememberSaveable { mutableStateOf("") }
 
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = onAudioPermissionResult,
+    )
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+        onResult = onAddLocalFolder,
+    )
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+        onResult = onAddLocalFiles,
+    )
+
+    val filteredLocal = state.filteredLocalTracks
     val tracksOnly = state.webdavEntries.filter { !it.isDirectory }
+    val totalLocalBytes = remember(state.localTracks) { state.localTracks.sumOf { it.sizeBytes } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -896,204 +936,664 @@ fun LibraryTabScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "webdav_header") {
-            Column {
-                Text("WebDAV 个人曲库", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
-                Text("直连 NAS / Alist / 网盘无损曲库 · 凭据仅留存在当前内存会话", fontSize = 12.sp, color = glass.textSecondary)
-            }
-        }
+        item(key = "library_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column {
+                    Text("我的曲库", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+                    Text("本地扫描导入与远程 WebDAV 双源播放", fontSize = 12.sp, color = glass.textSecondary)
+                }
 
-        if (state.webdavConnection == null) {
-            item(key = "webdav_form") {
-                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                // Segmented Switch: 本地 vs 远程
+                GlassInsetPanel(
+                    cornerRadius = 16.dp,
+                    standalone = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = AccentCrimson)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("连接 WebDAV 服务器", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        }
-
-                        OutlinedTextField(
-                            value = serverUrl,
-                            onValueChange = { serverUrl = it },
-                            label = { Text("服务器地址 (例: https://nas.example.com:5006)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = basePath,
-                            onValueChange = { basePath = it },
-                            label = { Text("音乐根目录路径 (默认 /)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = { username = it },
-                            label = { Text("账号") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("密码 / 应用专用密码") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        if (state.webdavError != null) {
-                            Text(state.webdavError, fontSize = 12.sp, color = AccentCrimson)
-                        }
-
-                        Button(
-                            onClick = { onConnect(serverUrl, basePath, username, password) },
-                            enabled = !state.webdavLoading && serverUrl.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp),
-                        ) {
-                            if (state.webdavLoading) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在握手验证…", color = Color.White)
-                            } else {
-                                Text("连接并浏览曲库", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        LibrarySubTab.entries.forEach { subTab ->
+                            val selected = state.librarySubTab == subTab
+                            val badgeText = when (subTab) {
+                                LibrarySubTab.LOCAL -> if (state.localTracks.isNotEmpty()) " · ${state.localTracks.size}" else ""
+                                LibrarySubTab.REMOTE -> if (state.webdavConnection != null) " · 已连" else ""
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .then(
+                                        if (selected) {
+                                            Modifier
+                                                .background(AccentCrimson.copy(alpha = 0.14f))
+                                                .border(
+                                                    width = 0.9.dp,
+                                                    color = AccentCrimson.copy(alpha = 0.48f),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable { onSelectSubTab(subTab) }
+                                    .padding(vertical = 9.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (subTab == LibrarySubTab.LOCAL) {
+                                        Icons.Rounded.PhoneAndroid
+                                    } else {
+                                        Icons.Rounded.CloudQueue
+                                    },
+                                    contentDescription = null,
+                                    tint = if (selected) AccentCrimson else glass.textSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "${subTab.label}$badgeText",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) AccentCrimson else glass.textSecondary,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
                 }
             }
-        } else {
-            item(key = "webdav_connected_bar") {
-                GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = Color(0xFF10B981))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.webdavConnection.serverUrl,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "当前路径: ${state.webdavCurrentPath}",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = glass.textSecondary,
-                                maxLines = 1,
-                            )
-                        }
-                        IconButton(onClick = { onNavigate(state.webdavCurrentPath) }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-                        }
-                        OutlinedButton(onClick = onDisconnect, shape = RoundedCornerShape(12.dp)) {
-                            Text("断开", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
+        }
 
-            if (state.webdavCurrentPath != "/") {
-                item(key = "webdav_up") {
-                    val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
-                        if (it.isBlank()) "/" else "/$it/"
-                    }
-                    GlassCard(
-                        cornerRadius = 16.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNavigate(parent) },
+        if (state.librarySubTab == LibrarySubTab.LOCAL) {
+            item(key = "local_control_card") {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = AccentCrimson)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text("返回上级目录", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(19.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("本地音乐扫描与导入", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            }
+                            if (state.localTracks.isNotEmpty()) {
+                                Text(
+                                    text = "${state.localTracks.size} 首 · ${formatSize(totalLocalBytes)}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = AccentCrimson,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (hasAudioPermission()) {
+                                        onScanLocal()
+                                    } else {
+                                        audioPermissionLauncher.launch(requiredAudioPermission)
+                                    }
+                                },
+                                enabled = !state.localScanning,
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(42.dp),
+                            ) {
+                                if (state.localScanning) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("扫描中…", color = Color.White, fontSize = 13.sp, maxLines = 1)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (state.localTracks.isEmpty()) "扫描本机" else "重新扫描",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(glass.nestedControlFill)
+                                    .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = !state.localScanning) {
+                                        folderPickerLauncher.launch(null)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = glass.textPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("选目录", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(glass.nestedControlFill)
+                                    .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = !state.localScanning) {
+                                        filePickerLauncher.launch(arrayOf("audio/*"))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("选文件", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                }
+                            }
+                        }
+
+                        if (state.localFolders.isNotEmpty() || state.localManualFileCount > 0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                state.localFolders.forEach { folder ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(glass.nestedControlFill)
+                                            .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(999.dp))
+                                            .clickable { onRemoveLocalFolder(folder.uri) }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(folder.label, fontSize = 11.5.sp, color = glass.textPrimary, maxLines = 1)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(Icons.Rounded.Close, contentDescription = "移除目录", tint = glass.textSecondary, modifier = Modifier.size(13.dp))
+                                    }
+                                }
+                                if (state.localManualFileCount > 0) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(glass.nestedControlFill)
+                                            .border(0.85.dp, glass.nestedControlBorder, RoundedCornerShape(999.dp))
+                                            .clickable { onClearManualFiles() }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("手动导入 ${state.localManualFileCount} 首", fontSize = 11.5.sp, color = glass.textPrimary)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(Icons.Rounded.Close, contentDescription = "清空手动导入", tint = glass.textSecondary, modifier = Modifier.size(13.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        state.localStatusMessage?.let { msg ->
+                            Text(
+                                text = msg,
+                                fontSize = 11.5.sp,
+                                color = glass.textSecondary,
+                                lineHeight = 16.sp,
+                            )
                         }
                     }
                 }
             }
 
-            if (state.webdavLoading) {
-                item(key = "webdav_loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
+            if (state.localTracks.isNotEmpty()) {
+                item(key = "local_search_and_shuffle") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(color = AccentCrimson)
+                        GlassInsetPanel(
+                            cornerRadius = 14.dp,
+                            standalone = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = glass.textSecondary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (state.localSearchQuery.isEmpty()) {
+                                        Text(
+                                            text = "搜索歌名、歌手、目录或格式…",
+                                            fontSize = 12.5.sp,
+                                            color = glass.textSecondary.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = state.localSearchQuery,
+                                        onValueChange = onLocalSearchChange,
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontSize = 13.sp,
+                                            color = glass.textPrimary,
+                                        ),
+                                        cursorBrush = SolidColor(AccentCrimson),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (state.localSearchQuery.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .clickable { onLocalSearchChange("") },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Clear,
+                                            contentDescription = "清空",
+                                            tint = glass.textSecondary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = onPlayRandomLocal,
+                            shape = RoundedCornerShape(14.dp),
+                            color = glass.controlFill,
+                            border = BorderStroke(0.9.dp, glass.controlBorder),
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("随机听", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                            }
+                        }
                     }
                 }
-            } else {
-                item(key = "webdav_list") {
-                    if (state.webdavEntries.isEmpty()) {
+
+                item(key = "local_track_list") {
+                    if (filteredLocal.isEmpty()) {
                         GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "此目录下没有子文件夹或受支持的音频文件",
-                                modifier = Modifier.padding(24.dp),
-                                color = glass.textSecondary,
-                                fontSize = 13.sp,
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("未找到匹配的本地歌曲", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(onClick = { onLocalSearchChange("") }) {
+                                    Text("清空搜索条件", fontSize = 12.sp)
+                                }
+                            }
                         }
                     } else {
                         GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                             Column {
-                                state.webdavEntries.forEachIndexed { idx, entry ->
-                                    val isPlayingTrack = state.sourceMode == SourceMode.WEBDAV && state.currentTrack?.id == entry.id
+                                filteredLocal.forEachIndexed { idx, track ->
+                                    val isCurrent = state.sourceMode == SourceMode.LOCAL && state.currentTrack?.id == track.id
+                                    val isPlaying = isCurrent && state.status == PlaybackStatus.PLAYING
+                                    val isBuffering = isCurrent && state.status == PlaybackStatus.CONNECTING
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (isPlayingTrack) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
-                                            .clickable {
-                                                if (entry.isDirectory) onNavigate(entry.path)
-                                                else onPlayTrack(entry, tracksOnly)
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .background(if (isCurrent) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
+                                            .clickable { onPlayLocalTrack(track, filteredLocal) }
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(
-                                            imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.AudioFile,
-                                            contentDescription = null,
-                                            tint = if (entry.isDirectory) Color(0xFFF59E0B) else AccentCrimson,
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (entry.isDirectory) entry.name else entry.title,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isPlayingTrack) AccentCrimson else glass.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (!entry.isDirectory) {
-                                                Text(
-                                                    text = "${entry.extension} · ${formatSize(entry.sizeBytes)}" +
-                                                        if (entry.artist.isNotBlank()) " · ${entry.artist}" else "",
-                                                    fontSize = 11.sp,
-                                                    color = glass.textSecondary,
-                                                    maxLines = 1,
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (isCurrent) AccentCrimson.copy(alpha = 0.16f)
+                                                    else glass.nestedControlFill
+                                                )
+                                                .border(
+                                                    width = 0.85.dp,
+                                                    color = if (isCurrent) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            when {
+                                                isBuffering -> CircularProgressIndicator(
+                                                    modifier = Modifier.size(17.dp),
+                                                    color = AccentCrimson,
+                                                    strokeWidth = 2.dp,
+                                                )
+                                                isPlaying -> Icon(
+                                                    imageVector = Icons.Rounded.Pause,
+                                                    contentDescription = "暂停",
+                                                    tint = AccentCrimson,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                isCurrent -> Icon(
+                                                    imageVector = Icons.Rounded.PlayArrow,
+                                                    contentDescription = "播放",
+                                                    tint = AccentCrimson,
+                                                    modifier = Modifier.size(21.dp),
+                                                )
+                                                else -> Icon(
+                                                    imageVector = Icons.Rounded.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = AccentCrimson,
+                                                    modifier = Modifier.size(19.dp),
                                                 )
                                             }
                                         }
+
+                                        Spacer(modifier = Modifier.width(12.dp))
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = track.title,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isCurrent) AccentCrimson else glass.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            val metaParts = buildList {
+                                                add(track.artist.ifBlank { "本地音乐" })
+                                                if (track.extension.isNotBlank()) add(track.extension)
+                                                if (track.durationMs > 0L) add(formatTrackDurationMs(track.durationMs))
+                                                if (track.sizeBytes > 0L) add(formatSize(track.sizeBytes))
+                                                if (track.folderLabel.isNotBlank()) add(track.folderLabel)
+                                            }
+                                            Text(
+                                                text = metaParts.joinToString(" · "),
+                                                fontSize = 11.sp,
+                                                color = glass.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
-                                    if (idx < state.webdavEntries.lastIndex) {
+                                    if (idx < filteredLocal.lastIndex) {
                                         HorizontalDivider(color = glass.divider)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(key = "local_empty_card") {
+                    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 36.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(34.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("还没有扫描到本地歌曲", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "点击上方「扫描本机」自动索引设备音频，或通过「选目录 / 选文件」直接添加 FLAC、MP3、WAV、M4A 等本地音乐。",
+                                fontSize = 12.sp,
+                                color = glass.textSecondary,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            // Remote WebDAV Section
+            if (state.webdavConnection == null) {
+                item(key = "webdav_form") {
+                    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Storage, contentDescription = null, tint = AccentCrimson)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("连接远程 WebDAV 服务器", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            }
+                            Text(
+                                text = "直连 NAS / Alist / 网盘无损曲库 · 密码仅留存在当前会话内存中",
+                                fontSize = 11.5.sp,
+                                color = glass.textSecondary,
+                            )
+
+                            OutlinedTextField(
+                                value = serverUrl,
+                                onValueChange = { serverUrl = it },
+                                label = { Text("服务器地址 (例: https://nas.example.com:5006)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = basePath,
+                                onValueChange = { basePath = it },
+                                label = { Text("音乐根目录路径 (默认 /)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                label = { Text("账号") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("密码 / 应用专用密码") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            if (state.webdavError != null) {
+                                Text(state.webdavError, fontSize = 12.sp, color = AccentCrimson)
+                            }
+
+                            Button(
+                                onClick = { onConnect(serverUrl, basePath, username, password) },
+                                enabled = !state.webdavLoading && serverUrl.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp),
+                            ) {
+                                if (state.webdavLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("正在握手验证…", color = Color.White)
+                                } else {
+                                    Text("连接并浏览远程曲库", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(key = "webdav_connected_bar") {
+                    GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = Color(0xFF10B981))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = state.webdavConnection.serverUrl,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "当前路径: ${state.webdavCurrentPath}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = glass.textSecondary,
+                                    maxLines = 1,
+                                )
+                            }
+                            IconButton(onClick = { onNavigate(state.webdavCurrentPath) }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = glass.textPrimary)
+                            }
+                            OutlinedButton(onClick = onDisconnect, shape = RoundedCornerShape(12.dp)) {
+                                Text("断开", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (state.webdavCurrentPath != "/") {
+                    item(key = "webdav_up") {
+                        val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
+                            if (it.isBlank()) "/" else "/$it/"
+                        }
+                        GlassCard(
+                            cornerRadius = 16.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigate(parent) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = AccentCrimson)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("返回上级目录", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                            }
+                        }
+                    }
+                }
+
+                if (state.webdavLoading) {
+                    item(key = "webdav_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = AccentCrimson)
+                        }
+                    }
+                } else {
+                    item(key = "webdav_list") {
+                        if (state.webdavEntries.isEmpty()) {
+                            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "此目录下没有子文件夹或受支持的音频文件",
+                                    modifier = Modifier.padding(24.dp),
+                                    color = glass.textSecondary,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        } else {
+                            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column {
+                                    state.webdavEntries.forEachIndexed { idx, entry ->
+                                        val isPlayingTrack = state.sourceMode == SourceMode.WEBDAV && state.currentTrack?.id == entry.id
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(if (isPlayingTrack) AccentCrimson.copy(alpha = 0.08f) else Color.Transparent)
+                                                .clickable {
+                                                    if (entry.isDirectory) onNavigate(entry.path)
+                                                    else onPlayWebDavTrack(entry, tracksOnly)
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.AudioFile,
+                                                contentDescription = null,
+                                                tint = if (entry.isDirectory) Color(0xFFF59E0B) else AccentCrimson,
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (entry.isDirectory) entry.name else entry.title,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = if (isPlayingTrack) AccentCrimson else glass.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (!entry.isDirectory) {
+                                                    Text(
+                                                        text = "${entry.extension} · ${formatSize(entry.sizeBytes)}" +
+                                                            if (entry.artist.isNotBlank()) " · ${entry.artist}" else "",
+                                                        fontSize = 11.sp,
+                                                        color = glass.textSecondary,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (idx < state.webdavEntries.lastIndex) {
+                                            HorizontalDivider(color = glass.divider)
+                                        }
                                     }
                                 }
                             }
@@ -1122,6 +1622,15 @@ private fun GlassActionSquareButton(
     ) {
         content()
     }
+}
+
+private fun formatTrackDurationMs(ms: Long): String {
+    val totalSeconds = (ms / 1000L).toInt().coerceAtLeast(0)
+    val h = totalSeconds / 3600
+    val m = (totalSeconds % 3600) / 60
+    val s = totalSeconds % 60
+    return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(java.util.Locale.US, "%02d:%02d", m, s)
 }
 
 private fun formatSize(bytes: Long): String {

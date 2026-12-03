@@ -62,6 +62,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.MainViewModel
@@ -239,10 +240,22 @@ private fun XinghaiMainScaffold(
                     AppTab.LIBRARY -> LibraryTabScreen(
                         state = state,
                         bottomInsetPadding = listBottomPadding,
+                        requiredAudioPermission = viewModel.requiredAudioPermission(),
+                        hasAudioPermission = viewModel::hasAudioPermission,
+                        onSelectSubTab = viewModel::selectLibrarySubTab,
+                        onAudioPermissionResult = viewModel::onAudioPermissionResult,
+                        onScanLocal = { viewModel.scanLocalMusic(silent = false) },
+                        onAddLocalFolder = viewModel::addLocalFolder,
+                        onRemoveLocalFolder = viewModel::removeLocalFolder,
+                        onAddLocalFiles = viewModel::addLocalFiles,
+                        onClearManualFiles = viewModel::clearManualLocalFiles,
+                        onLocalSearchChange = viewModel::setLocalSearchQuery,
+                        onPlayLocalTrack = viewModel::playTrack,
+                        onPlayRandomLocal = viewModel::playRandomLocalTrack,
                         onConnect = viewModel::connectWebDav,
                         onNavigate = viewModel::navigateWebDav,
                         onDisconnect = viewModel::disconnectWebDav,
-                        onPlayTrack = viewModel::playWebDavTrack,
+                        onPlayWebDavTrack = viewModel::playWebDavTrack,
                     )
                 }
 
@@ -276,9 +289,15 @@ private fun XinghaiMainScaffold(
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onPrev = viewModel::playPrev,
                 onNext = viewModel::playNext,
-                onRandom = viewModel::playRandom,
+                onRandom = {
+                    if (state.sourceMode == SourceMode.LOCAL && state.localTracks.isNotEmpty()) {
+                        viewModel.playRandomLocalTrack()
+                    } else {
+                        viewModel.playRandom()
+                    }
+                },
                 onSelectStation = viewModel::playStation,
-                onSeekTrack = viewModel::seekWebDavTrack,
+                onSeekTrack = viewModel::seekTrack,
                 onVolumeChange = viewModel::setVolume,
                 onToggleMute = viewModel::toggleMute,
                 onToggleFavorite = viewModel::toggleFavorite,

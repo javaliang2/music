@@ -2,6 +2,7 @@ package com.xinghaifm.radio.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,19 +19,25 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.xinghaifm.radio.data.CoverCacheManager
+import com.xinghaifm.radio.data.LocalMusicScanner
 import com.xinghaifm.radio.data.PreferencesStore
 import com.xinghaifm.radio.data.StationCatalog
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.data.WebDavClient
+import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.GenreCategory
+import com.xinghaifm.radio.model.LibrarySubTab
+import com.xinghaifm.radio.model.LocalFolderEntry
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.ThemePreference
+import com.xinghaifm.radio.model.TrackSource
 import com.xinghaifm.radio.model.WebDavConnection
 import com.xinghaifm.radio.model.WebDavEntry
+import com.xinghaifm.radio.model.isTrackMode
 import com.xinghaifm.radio.player.PlaybackBridge
 import com.xinghaifm.radio.player.RadioPlaybackService
 import kotlinx.coroutines.Dispatchers
@@ -57,8 +64,9 @@ data class RadioUiState(
     val searchQuery: String = "",
     val sourceMode: SourceMode = SourceMode.RADIO,
     val currentStation: RadioStation? = StationCatalog.curatedStations.firstOrNull(),
-    val currentTrack: WebDavEntry? = null,
-    val webdavQueue: List<WebDavEntry> = emptyList(),
+    val currentTrack: AudioTrack? = null,
+    val currentTrackArt: ImageBitmap? = null,
+    val trackQueue: List<AudioTrack> = emptyList(),
     val status: PlaybackStatus = PlaybackStatus.IDLE,
     val errorMessage: String? = null,
     val isReconnecting: Boolean = false,
@@ -76,7 +84,16 @@ data class RadioUiState(
     val boostDb: Int = 0,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val glassOpacity: Float = 0.72f,
-    // WebDAV browser state
+    // Music library sub-tab & local library state
+    val librarySubTab: LibrarySubTab = LibrarySubTab.LOCAL,
+    val localTracks: List<AudioTrack> = emptyList(),
+    val localSearchQuery: String = "",
+    val localScanning: Boolean = false,
+    val localPermissionGranted: Boolean = false,
+    val localFolders: List<LocalFolderEntry> = emptyList(),
+    val localManualFileCount: Int = 0,
+    val localStatusMessage: String? = null,
+    // WebDAV remote browser state
     val webdavConnection: WebDavConnection? = null,
     val webdavSavedUrl: String = "",
     val webdavSavedPath: String = "/",
@@ -112,6 +129,17 @@ data class RadioUiState(
             }
         }
 
+    val filteredLocalTracks: List<AudioTrack>
+        get() {
+            val q = localSearchQuery.trim().lowercase()
+            if (q.isEmpty()) return localTracks
+            return localTracks.filter { track ->
+                val haystack =
+                    "${track.title} ${track.artist} ${track.album} ${track.extension} ${track.folderLabel}".lowercase()
+                haystack.contains(q)
+            }
+        }
+
     val featuredStations: List<RadioStation>
         get() = stations.filter { it.featured }.take(6)
 
@@ -134,6 +162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = PreferencesStore(application)
     private val webDavClient = WebDavClient()
     private val coverCacheManager = CoverCacheManager(application)
+    private val localScanner = LocalMusicScanner(application)
 
     private val _uiState = MutableStateFlow(
         RadioUiState(
@@ -146,6 +175,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             boostDb = prefs.loadBoostDb(),
             themePreference = prefs.loadThemePreference(),
             glassOpacity = prefs.loadGlassOpacity(),
+            librarySubTab = prefs.loadLibrarySubTab(),
+            localPermissionGranted = localScanner.hasAudioPermission(),
+            localFolders = localScanner.toFolderEntries(prefs.loadLocalFolderUris()),
+            localManualFileCount = prefs.loadLocalFileUris().size,
             webdavSavedUrl = prefs.loadLastWebDavUrl(),
             webdavSavedPath = prefs.loadLastWebDavPath(),
             webdavSavedUser = prefs.loadLastWebDavUsername(),
@@ -162,12 +195,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var reconnectJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var coverSyncJob: Job? = null
+    private var localScanJob: Job? = null
+    private var trackArtJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             syncPlaybackState()
             if (playbackState == Player.STATE_ENDED &&
-                _uiState.value.sourceMode == SourceMode.WEBDAV &&
+                _uiState.value.sourceMode.isTrackMode &&
                 wantsPlayback
             ) {
                 playNextTrackInQueue()
@@ -192,6 +227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         connectMediaController()
         startTickerLoop()
         initCoverCache()
+        initLocalLibrary()
     }
 
     private fun initCoverCache() {
@@ -385,6 +421,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 sourceMode = SourceMode.RADIO,
                 currentStation = station,
+                currentTrackArt = null,
                 elapsedSeconds = 0,
                 status = PlaybackStatus.CONNECTING,
                 errorMessage = null,
@@ -429,38 +466,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctrl.play()
     }
 
-    fun playWebDavTrack(track: WebDavEntry, queue: List<WebDavEntry>) {
+    fun playTrack(track: AudioTrack, queue: List<AudioTrack>) {
+        val state = _uiState.value
+        if (state.sourceMode.isTrackMode && state.currentTrack?.id == track.id) {
+            if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING) {
+                pausePlayback()
+                return
+            }
+        }
         val ctrl = mediaController ?: run {
             connectMediaController()
+            _uiState.update { it.copy(errorMessage = "播放器正在初始化，请稍候再试") }
             return
         }
         reconnectJob?.cancel()
+        trackArtJob?.cancel()
         wantsPlayback = true
+
+        val nextSourceMode = if (track.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV
+        val fallbackLabel = if (track.source == TrackSource.LOCAL) "本地音乐" else "远程 WebDAV 曲库"
 
         _uiState.update {
             it.copy(
-                sourceMode = SourceMode.WEBDAV,
+                sourceMode = nextSourceMode,
                 currentTrack = track,
-                webdavQueue = queue,
+                currentTrackArt = null,
+                trackQueue = queue.ifEmpty { listOf(track) },
                 trackPositionMs = 0L,
-                trackDurationMs = 0L,
+                trackDurationMs = track.durationMs,
                 status = PlaybackStatus.CONNECTING,
                 errorMessage = null,
                 isReconnecting = false,
             )
         }
 
+        if (track.source == TrackSource.LOCAL) {
+            trackArtJob = viewModelScope.launch {
+                val bmp = localScanner.loadEmbeddedArtwork(track.uri)
+                if (_uiState.value.currentTrack?.id == track.id) {
+                    _uiState.update { it.copy(currentTrackArt = bmp) }
+                }
+            }
+        }
+
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
-            .setArtist(track.artist.ifBlank { "个人 WebDAV 曲库" })
-            .setAlbumTitle("星海FM · ${track.extension}")
+            .setArtist(track.artist.ifBlank { fallbackLabel })
+            .setAlbumTitle(track.album.ifBlank { "星海FM · ${track.extension}" })
             .setDisplayTitle(track.title)
-            .setSubtitle(track.artist.ifBlank { "个人 WebDAV 曲库" })
+            .setSubtitle(track.artist.ifBlank { fallbackLabel })
             .build()
 
         val item = MediaItem.Builder()
             .setMediaId(track.id)
-            .setUri(Uri.parse(track.streamUrl))
+            .setUri(Uri.parse(track.uri))
             .setMediaMetadata(metadata)
             .build()
 
@@ -469,13 +528,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctrl.play()
     }
 
+    fun playWebDavTrack(entry: WebDavEntry, queue: List<WebDavEntry>) {
+        playTrack(entry.toAudioTrack(), queue.map { it.toAudioTrack() })
+    }
+
+    fun playRandomLocalTrack() {
+        val pool = _uiState.value.filteredLocalTracks.ifEmpty { _uiState.value.localTracks }
+        if (pool.isEmpty()) return
+        val candidates = pool.filter { it.id != _uiState.value.currentTrack?.id }.ifEmpty { pool }
+        playTrack(candidates.random(), pool)
+    }
+
     private fun playNextTrackInQueue() {
         val state = _uiState.value
-        val queue = state.webdavQueue
+        val queue = state.trackQueue
         if (queue.isEmpty()) return
         val idx = state.currentTrack?.let { cur -> queue.indexOfFirst { it.id == cur.id } } ?: -1
         val next = queue[(idx + 1) % queue.size]
-        playWebDavTrack(next, queue)
+        playTrack(next, queue)
     }
 
     fun togglePlayPause() {
@@ -487,10 +557,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING) {
             pausePlayback()
-        } else if (state.sourceMode == SourceMode.WEBDAV && state.currentTrack != null) {
+        } else if (state.sourceMode.isTrackMode && state.currentTrack != null) {
             wantsPlayback = true
-            if (ctrl.mediaItemCount == 0) {
-                playWebDavTrack(state.currentTrack, state.webdavQueue)
+            if (ctrl.mediaItemCount == 0 || state.status == PlaybackStatus.ERROR) {
+                playTrack(state.currentTrack, state.trackQueue)
             } else {
                 ctrl.play()
             }
@@ -520,7 +590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playNext() {
         val state = _uiState.value
-        if (state.sourceMode == SourceMode.WEBDAV && state.webdavQueue.isNotEmpty()) {
+        if (state.sourceMode.isTrackMode && state.trackQueue.isNotEmpty()) {
             playNextTrackInQueue()
             return
         }
@@ -532,10 +602,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playPrev() {
         val state = _uiState.value
-        if (state.sourceMode == SourceMode.WEBDAV && state.webdavQueue.isNotEmpty()) {
-            val queue = state.webdavQueue
+        if (state.sourceMode.isTrackMode && state.trackQueue.isNotEmpty()) {
+            val queue = state.trackQueue
             val idx = state.currentTrack?.let { cur -> queue.indexOfFirst { it.id == cur.id } } ?: 0
-            playWebDavTrack(queue[(idx - 1 + queue.size) % queue.size], queue)
+            playTrack(queue[(idx - 1 + queue.size) % queue.size], queue)
             return
         }
         val list = state.stations
@@ -552,8 +622,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playStation(pool.random())
     }
 
-    fun seekWebDavTrack(positionMs: Long) {
-        if (_uiState.value.sourceMode != SourceMode.WEBDAV) return
+    fun seekTrack(positionMs: Long) {
+        if (!_uiState.value.sourceMode.isTrackMode) return
         val ctrl = mediaController ?: return
         val clamped = positionMs.coerceIn(0L, _uiState.value.trackDurationMs.coerceAtLeast(positionMs))
         ctrl.seekTo(clamped)
@@ -692,7 +762,135 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(detailStation = station) }
     }
 
-    // WebDAV Operations
+    // Local Music Library Operations
+    fun selectLibrarySubTab(subTab: LibrarySubTab) {
+        prefs.saveLibrarySubTab(subTab)
+        _uiState.update { it.copy(librarySubTab = subTab) }
+    }
+
+    fun setLocalSearchQuery(query: String) {
+        _uiState.update { it.copy(localSearchQuery = query) }
+    }
+
+    fun requiredAudioPermission(): String = localScanner.requiredAudioPermission()
+
+    fun hasAudioPermission(): Boolean = localScanner.hasAudioPermission()
+
+    private fun initLocalLibrary() {
+        val hasPerm = localScanner.hasAudioPermission()
+        val hasFolders = prefs.loadLocalFolderUris().isNotEmpty()
+        val hasFiles = prefs.loadLocalFileUris().isNotEmpty()
+        if (hasPerm || hasFolders || hasFiles) {
+            scanLocalMusic(silent = true)
+        }
+    }
+
+    fun onAudioPermissionResult(granted: Boolean) {
+        _uiState.update { it.copy(localPermissionGranted = granted) }
+        if (granted) {
+            scanLocalMusic(silent = false)
+        } else {
+            _uiState.update {
+                it.copy(localStatusMessage = "未授予音频读取权限，仍可使用「添加目录」或「导入文件」选取本地歌曲")
+            }
+        }
+    }
+
+    fun scanLocalMusic(silent: Boolean = false) {
+        localScanJob?.cancel()
+        localScanJob = viewModelScope.launch {
+            val hasPerm = localScanner.hasAudioPermission()
+            val folders = prefs.loadLocalFolderUris()
+            val files = prefs.loadLocalFileUris()
+            _uiState.update {
+                it.copy(
+                    localScanning = true,
+                    localPermissionGranted = hasPerm,
+                    localFolders = localScanner.toFolderEntries(folders),
+                    localManualFileCount = files.size,
+                    localStatusMessage = if (silent) it.localStatusMessage else null,
+                )
+            }
+            val tracks = localScanner.scanLibrary(
+                folderUris = folders,
+                fileUris = files,
+                includeMediaStore = hasPerm,
+            )
+            _uiState.update {
+                it.copy(
+                    localTracks = tracks,
+                    localScanning = false,
+                    localStatusMessage = if (!silent && tracks.isEmpty()) {
+                        "暂未发现可用音频，请确认设备中有 MP3/FLAC/M4A 等文件或尝试手动添加目录"
+                    } else if (!silent) {
+                        "扫描完成，已收录 ${tracks.size} 首本地音乐"
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+
+    fun addLocalFolder(treeUri: Uri?) {
+        if (treeUri == null) return
+        val resolver = getApplication<Application>().contentResolver
+        runCatching {
+            resolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val uriStr = treeUri.toString()
+        val updated = (prefs.loadLocalFolderUris() + uriStr).distinct()
+        prefs.saveLocalFolderUris(updated)
+        scanLocalMusic(silent = false)
+    }
+
+    fun removeLocalFolder(uriString: String) {
+        val resolver = getApplication<Application>().contentResolver
+        runCatching {
+            resolver.releasePersistableUriPermission(
+                Uri.parse(uriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val updated = prefs.loadLocalFolderUris().filterNot { it == uriString }
+        prefs.saveLocalFolderUris(updated)
+        scanLocalMusic(silent = false)
+    }
+
+    fun addLocalFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val resolver = getApplication<Application>().contentResolver
+        uris.forEach { uri ->
+            runCatching {
+                resolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        val updated = (prefs.loadLocalFileUris() + uris.map { it.toString() }).distinct()
+        prefs.saveLocalFileUris(updated)
+        scanLocalMusic(silent = false)
+    }
+
+    fun clearManualLocalFiles() {
+        val resolver = getApplication<Application>().contentResolver
+        prefs.loadLocalFileUris().forEach { uriStr ->
+            runCatching {
+                resolver.releasePersistableUriPermission(
+                    Uri.parse(uriStr),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        prefs.saveLocalFileUris(emptyList())
+        scanLocalMusic(silent = false)
+    }
+
+    // WebDAV Remote Operations
     fun connectWebDav(serverUrl: String, basePath: String, username: String, password: String) {
         val trimmedUrl = serverUrl.trim()
         if (!trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://")) {
@@ -764,7 +962,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnectWebDav() {
         WebDavAuthHolder.clear()
-        if (_uiState.value.sourceMode == SourceMode.WEBDAV) {
+        val wasPlayingWebDav = _uiState.value.sourceMode == SourceMode.WEBDAV
+        if (wasPlayingWebDav) {
             pausePlayback()
         }
         _uiState.update { state ->
@@ -773,9 +972,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 webdavCurrentPath = "/",
                 webdavEntries = emptyList(),
                 webdavError = null,
-                sourceMode = if (state.sourceMode == SourceMode.WEBDAV) SourceMode.RADIO else state.sourceMode,
-                currentTrack = null,
-                webdavQueue = emptyList(),
+                sourceMode = if (wasPlayingWebDav) SourceMode.RADIO else state.sourceMode,
+                currentTrack = if (wasPlayingWebDav) null else state.currentTrack,
+                trackQueue = if (wasPlayingWebDav) emptyList() else state.trackQueue,
             )
         }
     }
@@ -786,6 +985,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reconnectJob?.cancel()
         sleepTimerJob?.cancel()
         coverSyncJob?.cancel()
+        localScanJob?.cancel()
+        trackArtJob?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onCleared()

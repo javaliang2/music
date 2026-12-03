@@ -1,6 +1,7 @@
 package com.xinghaifm.radio.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -57,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +69,9 @@ import androidx.compose.ui.unit.sp
 import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
-import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.ThemePreference
+import com.xinghaifm.radio.model.TrackSource
+import com.xinghaifm.radio.model.isTrackMode
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.theme.AccentCrimson
 import com.xinghaifm.radio.ui.theme.LocalGlassPalette
@@ -84,11 +89,13 @@ fun MiniPlayerBar(
     val glass = LocalGlassPalette.current
     val station = state.currentStation
     val track = state.currentTrack
-    val isWebDav = state.sourceMode == SourceMode.WEBDAV && track != null
+    val isTrack = state.sourceMode.isTrackMode && track != null
+    val isLocalTrack = isTrack && track!!.source == TrackSource.LOCAL
 
-    val title = if (isWebDav) track!!.title else (station?.name ?: "星海FM")
-    val subtitle = if (isWebDav) {
-        "${track!!.artist.ifBlank { "个人曲库" }} · ${track.extension}"
+    val title = if (isTrack) track!!.title else (station?.name ?: "星海FM")
+    val subtitle = if (isTrack) {
+        val defaultArtist = if (isLocalTrack) "本地曲库" else "远程 WebDAV"
+        "${track!!.artist.ifBlank { defaultArtist }} · ${track.extension}"
     } else {
         "${station?.frequency ?: "FM"} · ${station?.currentProgram ?: "华语音乐广播"}"
     }
@@ -110,18 +117,27 @@ fun MiniPlayerBar(
                     .clip(RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isWebDav) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(AccentCrimson.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LibraryMusic,
-                            contentDescription = null,
-                            tint = AccentCrimson,
+                if (isTrack) {
+                    if (isLocalTrack && state.currentTrackArt != null) {
+                        Image(
+                            bitmap = state.currentTrackArt,
+                            contentDescription = track!!.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(AccentCrimson.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
+                                contentDescription = null,
+                                tint = AccentCrimson,
+                            )
+                        }
                     }
                 } else if (station != null) {
                     StationArtworkTile(station = station, compact = true, modifier = Modifier.matchParentSize())
@@ -202,7 +218,8 @@ fun NowPlayingModalSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val station = state.currentStation
     val track = state.currentTrack
-    val isWebDav = state.sourceMode == SourceMode.WEBDAV && track != null
+    val isTrack = state.sourceMode.isTrackMode && track != null
+    val isLocalTrack = isTrack && track!!.source == TrackSource.LOCAL
     val isFav = station != null && station.id in state.favorites
 
     ModalBottomSheet(
@@ -222,25 +239,34 @@ fun NowPlayingModalSheet(
             Box(
                 modifier = Modifier
                     .then(
-                        if (isWebDav) Modifier.size(164.dp)
+                        if (isTrack) Modifier.size(164.dp)
                         else Modifier.width(228.dp).height(171.dp)
                     )
                     .clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isWebDav) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(AccentCrimson.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LibraryMusic,
-                            contentDescription = null,
-                            tint = AccentCrimson,
-                            modifier = Modifier.size(64.dp),
+                if (isTrack) {
+                    if (isLocalTrack && state.currentTrackArt != null) {
+                        Image(
+                            bitmap = state.currentTrackArt,
+                            contentDescription = track!!.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(AccentCrimson.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
+                                contentDescription = null,
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(64.dp),
+                            )
+                        }
                     }
                 } else if (station != null) {
                     StationArtworkTile(station = station, compact = false, modifier = Modifier.matchParentSize())
@@ -250,7 +276,7 @@ fun NowPlayingModalSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = if (isWebDav) track!!.title else (station?.name ?: "星海FM"),
+                text = if (isTrack) track!!.title else (station?.name ?: "星海FM"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = glass.textPrimary,
@@ -258,8 +284,9 @@ fun NowPlayingModalSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (isWebDav) {
-                    "${track!!.artist.ifBlank { "个人 WebDAV 曲库" }} · ${track.extension}"
+                text = if (isTrack) {
+                    val defaultSource = if (isLocalTrack) "本地曲库" else "远程 WebDAV 曲库"
+                    "${track!!.artist.ifBlank { defaultSource }} · ${track.extension}"
                 } else {
                     "${station?.frequency ?: ""} · ${station?.city ?: ""} · ${station?.codec ?: ""} ${station?.bitrate ?: 0}kbps"
                 },
@@ -276,18 +303,27 @@ fun NowPlayingModalSheet(
                 Text(
                     text = when {
                         state.isReconnecting -> "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
-                        state.status == PlaybackStatus.PLAYING && !isWebDav ->
+                        state.status == PlaybackStatus.PLAYING && isLocalTrack ->
+                            "本地曲库播放中 · ${track!!.folderLabel.ifBlank { "本机音频" }}"
+                        state.status == PlaybackStatus.PLAYING && isTrack ->
+                            "远程曲库播放中"
+                        state.status == PlaybackStatus.PLAYING ->
                             "直播中 · 已收听 ${formatDurationSeconds(state.elapsedSeconds)}"
-                        state.status == PlaybackStatus.CONNECTING -> "正在缓冲连接直播流…"
+                        state.status == PlaybackStatus.CONNECTING ->
+                            if (isTrack) "正在加载音频…" else "正在缓冲连接直播流…"
                         state.status == PlaybackStatus.ERROR -> state.errorMessage ?: "播放出错"
-                        else -> if (isWebDav) "个人曲库待命" else (station?.currentProgram ?: "准备收听")
+                        else -> if (isTrack) {
+                            if (isLocalTrack) "本地音乐待命" else "远程曲库待命"
+                        } else {
+                            station?.currentProgram ?: "准备收听"
+                        }
                     },
                     fontSize = 12.sp,
                     color = if (state.status == PlaybackStatus.ERROR) AccentCrimson else glass.textSecondary,
                 )
             }
 
-            if (isWebDav && state.trackDurationMs > 0) {
+            if (isTrack && state.trackDurationMs > 0) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Slider(
                     value = state.trackPositionMs.toFloat(),
@@ -329,7 +365,7 @@ fun NowPlayingModalSheet(
                     Icon(Icons.Rounded.Shuffle, contentDescription = "随机电台", tint = glass.textSecondary)
                 }
                 IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一台", modifier = Modifier.size(32.dp))
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一曲", modifier = Modifier.size(32.dp))
                 }
                 Surface(
                     onClick = onTogglePlayPause,
@@ -361,9 +397,9 @@ fun NowPlayingModalSheet(
                     }
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "下一台", modifier = Modifier.size(32.dp))
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "下一曲", modifier = Modifier.size(32.dp))
                 }
-                if (!isWebDav && station != null) {
+                if (!isTrack && station != null) {
                     IconButton(onClick = { onToggleFavorite(station.id) }) {
                         Icon(
                             imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -376,7 +412,7 @@ fun NowPlayingModalSheet(
                 }
             }
 
-            if (!isWebDav) {
+            if (!isTrack) {
                 Spacer(modifier = Modifier.height(14.dp))
                 GlassInsetPanel(
                     cornerRadius = 16.dp,
@@ -479,7 +515,7 @@ fun NowPlayingModalSheet(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (!isWebDav && station != null) {
+                        if (!isTrack && station != null) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
