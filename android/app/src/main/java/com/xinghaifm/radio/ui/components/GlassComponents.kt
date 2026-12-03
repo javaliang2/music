@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xinghaifm.radio.data.resolveCoverLocation
+import com.xinghaifm.radio.data.stationCoverKey
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.ui.theme.AccentCrimson
@@ -64,6 +64,10 @@ import kotlin.math.abs
 
 val LocalCachedCovers = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 
+/**
+ * Layer 1 outer frosted glass container with alpha-controlled fill,
+ * vertical specular refraction sheen, and bevelled luminous rim border.
+ */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -72,17 +76,94 @@ fun GlassCard(
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
+    val shape = RoundedCornerShape(cornerRadius)
+    val borderBrush = if (active) {
+        Brush.verticalGradient(
+            listOf(
+                glass.cardActiveBorder,
+                glass.cardActiveBorder.copy(alpha = 0.35f),
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                glass.cardBorderTop,
+                glass.cardBorderBottom,
+            )
+        )
+    }
+
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = shape,
         color = if (active) glass.cardActiveFill else glass.cardFill,
+        border = BorderStroke(width = if (active) 1.2.dp else 1.dp, brush = borderBrush),
+        shadowElevation = if (glass.isDark) 6.dp else 3.dp,
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.verticalGradient(
+                    colors = listOf(glass.cardSheenTop, glass.cardSheenBottom)
+                )
+            )
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Layer 2 nested translucent glass container stacked inside Layer 1 GlassCard.
+ */
+@Composable
+fun GlassInsetPanel(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
+    content: @Composable () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(glass.insetFill)
+            .border(width = 0.9.dp, color = glass.insetBorder, shape = shape),
+    ) {
+        content()
+    }
+}
+
+/**
+ * Layer 3 elevated floating glass dock (used for top header, mini-player, bottom nav).
+ */
+@Composable
+fun GlassDockSurface(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shadowElevation: Dp = 10.dp,
+    content: @Composable () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = glass.dockFill,
         border = BorderStroke(
-            width = if (active) 1.2.dp else 1.dp,
-            color = if (active) glass.cardActiveBorder else glass.cardBorder
+            width = 1.dp,
+            brush = Brush.verticalGradient(listOf(glass.dockBorder, glass.cardBorderBottom)),
         ),
-        shadowElevation = if (glass.isDark) 8.dp else 4.dp,
-        content = content,
-    )
+        shadowElevation = shadowElevation,
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.verticalGradient(
+                    listOf(glass.dockSheenTop, Color.Transparent)
+                )
+            )
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -91,8 +172,9 @@ fun StationArtworkTile(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    val covers = LocalCachedCovers.current
     val location = resolveCoverLocation(station)
-    val cachedBitmap = LocalCachedCovers.current[location.key]
+    val cachedBitmap = covers[stationCoverKey(station.id)] ?: covers[location.key]
 
     Box(
         modifier = modifier.background(Color(0xFF2B3242)),
@@ -194,7 +276,7 @@ fun FmDialScaleRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        if (selected) AccentCrimson.copy(alpha = 0.14f)
+                        if (selected) AccentCrimson.copy(alpha = 0.16f)
                         else glass.controlFill
                     )
                     .border(
@@ -251,7 +333,7 @@ fun StationRowItem(
                 .clip(RoundedCornerShape(14.dp))
                 .border(
                     width = if (isCurrent) 1.5.dp else 1.dp,
-                    color = if (isCurrent) AccentCrimson else glass.cardBorder,
+                    color = if (isCurrent) AccentCrimson else glass.cardBorderTop,
                     shape = RoundedCornerShape(14.dp)
                 ),
             contentAlignment = Alignment.Center,

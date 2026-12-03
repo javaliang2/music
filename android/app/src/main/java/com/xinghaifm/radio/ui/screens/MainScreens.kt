@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
@@ -59,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,6 +78,7 @@ import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.components.FmDialScaleRow
 import com.xinghaifm.radio.ui.components.GlassCard
+import com.xinghaifm.radio.ui.components.GlassInsetPanel
 import com.xinghaifm.radio.ui.components.LiveSpectrumBars
 import com.xinghaifm.radio.ui.components.StationArtworkTile
 import com.xinghaifm.radio.ui.components.StationRowItem
@@ -264,12 +268,19 @@ fun DiscoverTabScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        FmDialScaleRow(
-                            stations = state.stations,
-                            activeStation = activeStation,
-                            onSelectStation = onPlayStation,
-                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        GlassInsetPanel(
+                            cornerRadius = 16.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                FmDialScaleRow(
+                                    stations = state.stations,
+                                    activeStation = activeStation,
+                                    onSelectStation = onPlayStation,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -509,22 +520,68 @@ fun ExploreTabScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "search_bar") {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text("搜索电台名称、城市、新闻或 FM 频率…", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
+            GlassInsetPanel(
+                cornerRadius = 14.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = glass.textSecondary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (state.searchQuery.isEmpty()) {
+                            Text(
+                                text = "搜索电台、城市或 FM 频率…",
+                                fontSize = 12.5.sp,
+                                color = glass.textSecondary.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = state.searchQuery,
+                            onValueChange = onSearchChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 13.sp,
+                                color = glass.textPrimary,
+                            ),
+                            cursorBrush = SolidColor(AccentCrimson),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "清空")
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onSearchChange("") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = "清空",
+                                tint = glass.textSecondary,
+                                modifier = Modifier.size(15.dp),
+                            )
                         }
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+                }
+            }
         }
 
         item(key = "region_grid") {

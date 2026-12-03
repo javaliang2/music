@@ -65,6 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.MainViewModel
+import com.xinghaifm.radio.ui.components.GlassDockSurface
 import com.xinghaifm.radio.ui.components.LocalCachedCovers
 import com.xinghaifm.radio.ui.components.MiniPlayerBar
 import com.xinghaifm.radio.ui.components.NowPlayingModalSheet
@@ -88,7 +89,10 @@ class MainActivity : ComponentActivity() {
 
             RequestNotificationPermissionIfNeeded()
 
-            XinghaiTheme(preference = state.themePreference) {
+            XinghaiTheme(
+                preference = state.themePreference,
+                glassOpacity = state.glassOpacity,
+            ) {
                 XinghaiMainScaffold(
                     viewModel = viewModel,
                     onSyncSystemBars = { isDark ->
@@ -140,25 +144,38 @@ private fun XinghaiMainScaffold(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(glass.background),
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(glass.background, glass.backgroundBottom)
+                )
+            ),
     ) {
-        // Subtle atmospheric refraction glows
+        // Multi-point atmospheric refraction glows behind stacked glass surfaces
         Box(
             modifier = Modifier
-                .size(340.dp)
+                .size(360.dp)
                 .align(Alignment.TopEnd)
-                .offset(x = 110.dp, y = (-80).dp)
+                .offset(x = 100.dp, y = (-70).dp)
                 .background(
                     Brush.radialGradient(listOf(glass.ambientGlowTop, Color.Transparent))
                 )
         )
         Box(
             modifier = Modifier
-                .size(320.dp)
+                .size(340.dp)
                 .align(Alignment.CenterStart)
-                .offset(x = (-130).dp)
+                .offset(x = (-120).dp, y = (-30).dp)
                 .background(
                     Brush.radialGradient(listOf(glass.ambientGlowSide, Color.Transparent))
+                )
+        )
+        Box(
+            modifier = Modifier
+                .size(320.dp)
+                .align(Alignment.BottomEnd)
+                .offset(x = 90.dp, y = 40.dp)
+                .background(
+                    Brush.radialGradient(listOf(glass.ambientGlowBottom, Color.Transparent))
                 )
         )
 
@@ -282,6 +299,7 @@ private fun XinghaiMainScaffold(
                 onBoostDbChange = viewModel::setBoostDb,
                 onSetSleepTimer = viewModel::setSleepTimer,
                 onThemePreferenceChange = viewModel::setThemePreference,
+                onGlassOpacityChange = viewModel::setGlassOpacity,
                 onRefreshCovers = { viewModel.refreshCoverCache(force = true) },
                 onClearCoverCache = viewModel::clearCoverCache,
             )
@@ -314,77 +332,85 @@ private fun TopGlassHeader(
         border = BorderStroke(1.dp, glass.dockBorder),
         shadowElevation = 2.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.background(
+                Brush.verticalGradient(listOf(glass.dockSheenTop, Color.Transparent))
+            )
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(AccentCrimson),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text("星海调频", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
-                    Text("Media3 原生广播", fontSize = 10.sp, color = glass.textSecondary)
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    onClick = onRandomTune,
-                    shape = RoundedCornerShape(999.dp),
-                    color = glass.controlFill,
-                    border = BorderStroke(1.dp, glass.controlBorder),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(AccentCrimson),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("漫游", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                        Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                     }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "星海FM",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = glass.textPrimary,
+                    )
                 }
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = CircleShape,
-                    color = glass.controlFill,
-                    border = BorderStroke(1.dp, glass.controlBorder),
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "播放与音效设置",
-                            tint = glass.textPrimary,
-                            modifier = Modifier.size(17.dp),
-                        )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = onRandomTune,
+                        shape = RoundedCornerShape(999.dp),
+                        color = glass.controlFill,
+                        border = BorderStroke(1.dp, glass.controlBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("漫游", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                        }
                     }
-                }
-                Surface(
-                    onClick = onToggleTheme,
-                    shape = CircleShape,
-                    color = glass.controlFill,
-                    border = BorderStroke(1.dp, glass.controlBorder),
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "切换主题",
-                            tint = AccentCrimson,
-                            modifier = Modifier.size(17.dp),
-                        )
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = CircleShape,
+                        color = glass.controlFill,
+                        border = BorderStroke(1.dp, glass.controlBorder),
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "播放与音效设置",
+                                tint = glass.textPrimary,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onToggleTheme,
+                        shape = CircleShape,
+                        color = glass.controlFill,
+                        border = BorderStroke(1.dp, glass.controlBorder),
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "切换主题",
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -398,10 +424,8 @@ private fun FloatingBottomNavBar(
     onSelectTab: (AppTab) -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    Surface(
+    GlassDockSurface(
         shape = RoundedCornerShape(24.dp),
-        color = glass.dockFill,
-        border = BorderStroke(1.dp, glass.dockBorder),
         shadowElevation = 10.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -424,7 +448,7 @@ private fun FloatingBottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (selected) AccentCrimson.copy(alpha = 0.14f) else Color.Transparent)
+                        .background(if (selected) AccentCrimson.copy(alpha = 0.16f) else Color.Transparent)
                         .clickable { onSelectTab(tab) }
                         .padding(vertical = 7.dp),
                 ) {

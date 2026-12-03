@@ -59,6 +59,12 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_THEME, theme.id).apply()
     }
 
+    fun loadGlassOpacity(): Float = prefs.getFloat(KEY_GLASS_OPACITY, 0.72f).coerceIn(0.35f, 0.95f)
+
+    fun saveGlassOpacity(opacity: Float) {
+        prefs.edit().putFloat(KEY_GLASS_OPACITY, opacity.coerceIn(0.35f, 0.95f)).apply()
+    }
+
     fun loadLastWebDavUrl(): String = prefs.getString(KEY_WEBDAV_URL, "") ?: ""
     fun loadLastWebDavPath(): String = prefs.getString(KEY_WEBDAV_BASE_PATH, "/") ?: "/"
     fun loadLastWebDavUsername(): String = prefs.getString(KEY_WEBDAV_USER, "") ?: ""
@@ -78,6 +84,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_EQ_PRESET = "eq_preset"
         private const val KEY_BOOST_DB = "boost_db"
         private const val KEY_THEME = "theme_pref"
+        private const val KEY_GLASS_OPACITY = "glass_opacity"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_BASE_PATH = "webdav_base_path"
         private const val KEY_WEBDAV_USER = "webdav_user"

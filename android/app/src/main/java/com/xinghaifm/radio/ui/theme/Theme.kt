@@ -15,63 +15,119 @@ val AccentCrimsonDark = Color(0xFFC52F20)
 
 data class GlassPalette(
     val isDark: Boolean,
+    val glassOpacity: Float,
     val background: Color,
+    val backgroundBottom: Color,
+    // Layer 1: Primary glass cards
     val cardFill: Color,
     val cardActiveFill: Color,
-    val cardBorder: Color,
+    val cardSheenTop: Color,
+    val cardSheenBottom: Color,
+    val cardBorderTop: Color,
+    val cardBorderBottom: Color,
     val cardActiveBorder: Color,
+    // Layer 2: Nested inner glass layer (stacked on top of Layer 1)
+    val insetFill: Color,
+    val insetBorder: Color,
+    // Layer 3: Controls & interactive glass pills
     val controlFill: Color,
     val controlBorder: Color,
+    // Layer 4: Floating top bar, mini-player & bottom dock
     val dockFill: Color,
+    val dockSheenTop: Color,
     val dockBorder: Color,
+    // Layer 5: Modal bottom sheets
+    val sheetFill: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val divider: Color,
     val ambientGlowTop: Color,
     val ambientGlowSide: Color,
-)
+    val ambientGlowBottom: Color,
+) {
+    // Convenience alias kept compatible with existing call sites
+    val cardBorder: Color get() = cardBorderTop
+}
 
-private val LightGlass = GlassPalette(
-    isDark = false,
-    background = Color(0xFFF2F3F7),
-    cardFill = Color(0xE0FFFFFF),
-    cardActiveFill = Color(0xF5FFFFFF),
-    cardBorder = Color(0xCCFFFFFF),
-    cardActiveBorder = Color(0x70E13B2B),
-    controlFill = Color(0xD8FFFFFF),
-    controlBorder = Color(0xB3FFFFFF),
-    dockFill = Color(0xEBFFFFFF),
-    dockBorder = Color(0xCCFFFFFF),
-    textPrimary = Color(0xFF18191C),
-    textSecondary = Color(0xFF5A606D),
-    divider = Color(0x12000000),
-    ambientGlowTop = Color(0x1AE13B2B),
-    ambientGlowSide = Color(0x1864748B),
-)
+fun buildGlassPalette(isDark: Boolean, rawOpacity: Float): GlassPalette {
+    val alpha = rawOpacity.coerceIn(0.35f, 0.95f)
+    return if (isDark) {
+        val layer1Alpha = (alpha * 0.68f).coerceIn(0.24f, 0.78f)
+        val layer2Alpha = (alpha * 0.42f).coerceIn(0.16f, 0.56f)
+        val controlAlpha = (alpha * 0.54f).coerceIn(0.20f, 0.68f)
+        val dockAlpha = (alpha * 0.88f).coerceIn(0.46f, 0.92f)
+        val sheetAlpha = (alpha * 0.96f).coerceIn(0.68f, 0.96f)
+        GlassPalette(
+            isDark = true,
+            glassOpacity = alpha,
+            background = Color(0xFF1E2430),
+            backgroundBottom = Color(0xFF141822),
+            cardFill = Color(0xFF333C4F).copy(alpha = layer1Alpha),
+            cardActiveFill = Color(0xFF4B3842).copy(alpha = (layer1Alpha + 0.12f).coerceAtMost(0.88f)),
+            cardSheenTop = Color.White.copy(alpha = (0.14f * alpha + 0.04f).coerceIn(0.06f, 0.18f)),
+            cardSheenBottom = Color(0xFF10141D).copy(alpha = 0.18f),
+            cardBorderTop = Color.White.copy(alpha = (0.28f * alpha + 0.10f).coerceIn(0.16f, 0.42f)),
+            cardBorderBottom = Color.White.copy(alpha = 0.08f),
+            cardActiveBorder = AccentCrimson.copy(alpha = 0.72f),
+            insetFill = Color(0xFF4B566F).copy(alpha = layer2Alpha),
+            insetBorder = Color.White.copy(alpha = 0.16f),
+            controlFill = Color(0xFF424C63).copy(alpha = controlAlpha),
+            controlBorder = Color.White.copy(alpha = 0.20f),
+            dockFill = Color(0xFF283040).copy(alpha = dockAlpha),
+            dockSheenTop = Color.White.copy(alpha = 0.11f),
+            dockBorder = Color.White.copy(alpha = 0.24f),
+            sheetFill = Color(0xFF262D3B).copy(alpha = sheetAlpha),
+            textPrimary = Color(0xFFF7F8FC),
+            textSecondary = Color(0xFFC5CDDC),
+            divider = Color.White.copy(alpha = 0.10f),
+            ambientGlowTop = AccentCrimson.copy(alpha = 0.24f),
+            ambientGlowSide = Color(0xFF60A5FA).copy(alpha = 0.18f),
+            ambientGlowBottom = Color(0xFFA855F7).copy(alpha = 0.12f),
+        )
+    } else {
+        val layer1Alpha = (alpha * 0.78f).coerceIn(0.32f, 0.88f)
+        val layer2Alpha = (alpha * 0.56f).coerceIn(0.24f, 0.72f)
+        val controlAlpha = (alpha * 0.72f).coerceIn(0.28f, 0.82f)
+        val dockAlpha = (alpha * 0.92f).coerceIn(0.54f, 0.94f)
+        val sheetAlpha = (alpha * 0.97f).coerceIn(0.76f, 0.97f)
+        GlassPalette(
+            isDark = false,
+            glassOpacity = alpha,
+            background = Color(0xFFEAEFF7),
+            backgroundBottom = Color(0xFFF4F6FA),
+            cardFill = Color.White.copy(alpha = layer1Alpha),
+            cardActiveFill = Color(0xFFFFF6F5).copy(alpha = (layer1Alpha + 0.08f).coerceAtMost(0.94f)),
+            cardSheenTop = Color.White.copy(alpha = (0.45f * alpha + 0.15f).coerceIn(0.25f, 0.65f)),
+            cardSheenBottom = Color(0xFFE2E8F0).copy(alpha = 0.16f),
+            cardBorderTop = Color.White.copy(alpha = (0.70f * alpha + 0.22f).coerceIn(0.45f, 0.94f)),
+            cardBorderBottom = Color(0xFFCBD5E1).copy(alpha = 0.45f),
+            cardActiveBorder = AccentCrimson.copy(alpha = 0.50f),
+            insetFill = Color.White.copy(alpha = layer2Alpha),
+            insetBorder = Color.White.copy(alpha = 0.72f),
+            controlFill = Color.White.copy(alpha = controlAlpha),
+            controlBorder = Color.White.copy(alpha = 0.78f),
+            dockFill = Color(0xFFFBFCFE).copy(alpha = dockAlpha),
+            dockSheenTop = Color.White.copy(alpha = 0.55f),
+            dockBorder = Color.White.copy(alpha = 0.85f),
+            sheetFill = Color(0xFFF7F9FC).copy(alpha = sheetAlpha),
+            textPrimary = Color(0xFF16181D),
+            textSecondary = Color(0xFF545B68),
+            divider = Color(0xFF0F172A).copy(alpha = 0.08f),
+            ambientGlowTop = AccentCrimson.copy(alpha = 0.15f),
+            ambientGlowSide = Color(0xFF60A5FA).copy(alpha = 0.17f),
+            ambientGlowBottom = Color(0xFFF59E0B).copy(alpha = 0.10f),
+        )
+    }
+}
 
-private val DarkGlass = GlassPalette(
-    isDark = true,
-    background = Color(0xFF282E3B),
-    cardFill = Color(0xD8343B4B),
-    cardActiveFill = Color(0xEC453B49),
-    cardBorder = Color(0x40FFFFFF),
-    cardActiveBorder = Color(0x99E13B2B),
-    controlFill = Color(0xCE3E4659),
-    controlBorder = Color(0x38FFFFFF),
-    dockFill = Color(0xEC303746),
-    dockBorder = Color(0x42FFFFFF),
-    textPrimary = Color(0xFFF7F8FC),
-    textSecondary = Color(0xFFC8CFDD),
-    divider = Color(0x22FFFFFF),
-    ambientGlowTop = Color(0x26E13B2B),
-    ambientGlowSide = Color(0x3094A3B8),
-)
+private val DefaultLightGlass = buildGlassPalette(isDark = false, rawOpacity = 0.72f)
 
-val LocalGlassPalette = staticCompositionLocalOf { LightGlass }
+val LocalGlassPalette = staticCompositionLocalOf { DefaultLightGlass }
 
 @Composable
 fun XinghaiTheme(
     preference: ThemePreference,
+    glassOpacity: Float = 0.72f,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -81,13 +137,13 @@ fun XinghaiTheme(
         ThemePreference.DARK -> true
     }
 
-    val palette = if (useDark) DarkGlass else LightGlass
+    val palette = buildGlassPalette(isDark = useDark, rawOpacity = glassOpacity)
     val colorScheme = if (useDark) {
         darkColorScheme(
             primary = AccentCrimson,
             onPrimary = Color(0xFFF7F8FC),
             background = palette.background,
-            surface = Color(0xFF2C3341),
+            surface = Color(0xFF283040),
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             surfaceVariant = Color(0xFF394254),

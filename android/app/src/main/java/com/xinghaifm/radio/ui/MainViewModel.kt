@@ -18,7 +18,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.xinghaifm.radio.data.CoverCacheManager
-import com.xinghaifm.radio.data.CoverLocation
 import com.xinghaifm.radio.data.PreferencesStore
 import com.xinghaifm.radio.data.StationCatalog
 import com.xinghaifm.radio.data.WebDavAuthHolder
@@ -76,6 +75,7 @@ data class RadioUiState(
     val eqPreset: EqPreset = EqPreset.BALANCED,
     val boostDb: Int = 0,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val glassOpacity: Float = 0.72f,
     // WebDAV browser state
     val webdavConnection: WebDavConnection? = null,
     val webdavSavedUrl: String = "",
@@ -89,10 +89,10 @@ data class RadioUiState(
     val nowPlayingOpen: Boolean = false,
     val settingsOpen: Boolean = false,
     val detailStation: RadioStation? = null,
-    // Network city cover cache state
+    // Network city & station cover cache state
     val cachedCovers: Map<String, ImageBitmap> = emptyMap(),
     val coverCacheCount: Int = 0,
-    val coverCacheTotal: Int = CoverLocation.entries.size,
+    val coverCacheTotal: Int = StationCatalog.curatedStations.size,
     val coverCacheBytes: Long = 0L,
     val coverCacheDownloading: Boolean = false,
 ) {
@@ -145,6 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             eqPreset = prefs.loadEqPreset(),
             boostDb = prefs.loadBoostDb(),
             themePreference = prefs.loadThemePreference(),
+            glassOpacity = prefs.loadGlassOpacity(),
             webdavSavedUrl = prefs.loadLastWebDavUrl(),
             webdavSavedPath = prefs.loadLastWebDavPath(),
             webdavSavedUser = prefs.loadLastWebDavUsername(),
@@ -195,7 +196,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun initCoverCache() {
         viewModelScope.launch(Dispatchers.IO) {
-            val (diskMap, summary) = coverCacheManager.loadDiskCache()
+            val stations = _uiState.value.stations
+            val (diskMap, summary) = coverCacheManager.loadDiskCache(stations)
             _uiState.update {
                 it.copy(
                     cachedCovers = diskMap,
@@ -235,7 +237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearCoverCache() {
         coverSyncJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) {
-            val (emptyMap, summary) = coverCacheManager.clearCache()
+            val (emptyMap, summary) = coverCacheManager.clearCache(_uiState.value.stations.size)
             _uiState.update {
                 it.copy(
                     cachedCovers = emptyMap,
@@ -451,7 +453,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist.ifBlank { "个人 WebDAV 曲库" })
-            .setAlbumTitle("星海调频 · ${track.extension}")
+            .setAlbumTitle("星海FM · ${track.extension}")
             .setDisplayTitle(track.title)
             .setSubtitle(track.artist.ifBlank { "个人 WebDAV 曲库" })
             .build()
@@ -630,6 +632,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemePreference(pref: ThemePreference) {
         prefs.saveThemePreference(pref)
         _uiState.update { it.copy(themePreference = pref) }
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.35f, 0.95f)
+        prefs.saveGlassOpacity(clamped)
+        _uiState.update { it.copy(glassOpacity = clamped) }
     }
 
     fun selectTab(tab: AppTab) {

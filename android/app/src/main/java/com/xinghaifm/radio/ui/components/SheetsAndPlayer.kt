@@ -86,20 +86,18 @@ fun MiniPlayerBar(
     val track = state.currentTrack
     val isWebDav = state.sourceMode == SourceMode.WEBDAV && track != null
 
-    val title = if (isWebDav) track!!.title else (station?.name ?: "星海调频")
+    val title = if (isWebDav) track!!.title else (station?.name ?: "星海FM")
     val subtitle = if (isWebDav) {
         "${track!!.artist.ifBlank { "个人曲库" }} · ${track.extension}"
     } else {
         "${station?.frequency ?: "FM"} · ${station?.currentProgram ?: "华语音乐广播"}"
     }
 
-    Surface(
+    GlassDockSurface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenNowPlaying),
         shape = RoundedCornerShape(22.dp),
-        color = glass.dockFill,
-        border = BorderStroke(1.dp, glass.dockBorder),
         shadowElevation = 10.dp,
     ) {
         Row(
@@ -210,7 +208,7 @@ fun NowPlayingModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (glass.isDark) Color(0xFF2E3545) else Color(0xFFF7F8FB),
+        containerColor = glass.sheetFill,
         contentColor = glass.textPrimary,
     ) {
         Column(
@@ -252,7 +250,7 @@ fun NowPlayingModalSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = if (isWebDav) track!!.title else (station?.name ?: "星海调频"),
+                text = if (isWebDav) track!!.title else (station?.name ?: "星海FM"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = glass.textPrimary,
@@ -379,12 +377,19 @@ fun NowPlayingModalSheet(
             }
 
             if (!isWebDav) {
-                Spacer(modifier = Modifier.height(16.dp))
-                FmDialScaleRow(
-                    stations = state.stations,
-                    activeStation = station,
-                    onSelectStation = onSelectStation,
-                )
+                Spacer(modifier = Modifier.height(14.dp))
+                GlassInsetPanel(
+                    cornerRadius = 16.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                        FmDialScaleRow(
+                            stations = state.stations,
+                            activeStation = station,
+                            onSelectStation = onSelectStation,
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -531,7 +536,7 @@ fun StationDetailModalSheet(
     val glass = LocalGlassPalette.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = if (glass.isDark) Color(0xFF2E3545) else Color(0xFFF7F8FB),
+        containerColor = glass.sheetFill,
         contentColor = glass.textPrimary,
     ) {
         Column(
@@ -656,6 +661,7 @@ fun PlaybackSettingsModalSheet(
     onBoostDbChange: (Int) -> Unit,
     onSetSleepTimer: (Int?) -> Unit,
     onThemePreferenceChange: (ThemePreference) -> Unit,
+    onGlassOpacityChange: (Float) -> Unit,
     onRefreshCovers: () -> Unit,
     onClearCoverCache: () -> Unit,
 ) {
@@ -666,7 +672,7 @@ fun PlaybackSettingsModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (glass.isDark) Color(0xFF2E3545) else Color(0xFFF7F8FB),
+        containerColor = glass.sheetFill,
         contentColor = glass.textPrimary,
     ) {
         Column(
@@ -797,13 +803,13 @@ fun PlaybackSettingsModalSheet(
                 }
             }
 
-            // Theme Mode Selector
+            // Theme Mode & Layered Glass Transparency Control
             GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Palette, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("界面主题色调", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                        Text("界面主题与多层玻璃", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -817,6 +823,53 @@ fun PlaybackSettingsModalSheet(
                                     selectedLabelColor = AccentCrimson,
                                 ),
                             )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassInsetPanel(cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("玻璃叠加透明度", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                Text(
+                                    text = "${(state.glassOpacity * 100).roundToInt()}%",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentCrimson,
+                                )
+                            }
+                            Slider(
+                                value = state.glassOpacity,
+                                onValueChange = onGlassOpacityChange,
+                                valueRange = 0.35f..0.95f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = AccentCrimson,
+                                    activeTrackColor = AccentCrimson,
+                                ),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    0.45f to "清透 45%",
+                                    0.72f to "均衡 72%",
+                                    0.90f to "浓磨砂 90%",
+                                ).forEach { (presetAlpha, label) ->
+                                    val selected = kotlin.math.abs(state.glassOpacity - presetAlpha) < 0.04f
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onGlassOpacityChange(presetAlpha) },
+                                        label = { Text(label, fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = AccentCrimson.copy(alpha = 0.18f),
+                                            selectedLabelColor = AccentCrimson,
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -833,13 +886,13 @@ fun PlaybackSettingsModalSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Image, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("地区封面缓存", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            Text("网络封面缓存", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                         }
                         Text(
                             text = if (state.coverCacheDownloading) {
-                                "正在下载 (${state.coverCacheCount}/${state.coverCacheTotal})"
+                                "正在拉取 (${state.coverCacheCount}/${state.coverCacheTotal})"
                             } else {
-                                "${state.coverCacheCount}/${state.coverCacheTotal} 地区 · ${formatBytesCompact(state.coverCacheBytes)}"
+                                "${state.coverCacheCount}/${state.coverCacheTotal} 台 · ${formatBytesCompact(state.coverCacheBytes)}"
                             },
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
@@ -848,7 +901,7 @@ fun PlaybackSettingsModalSheet(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "启动时按电台归属地自动从网络下载实景封面至本地缓存目录，无网时自动展示预装封面。",
+                        text = "自动从多组城市地标与音乐场景图库为各电台拉取独立网络封面并缓存在本地，无网时自动显示预装封面。",
                         fontSize = 11.sp,
                         color = glass.textSecondary,
                         lineHeight = 16.sp,
@@ -863,11 +916,11 @@ fun PlaybackSettingsModalSheet(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text(if (state.coverCacheDownloading) "下载中…" else "更新网络封面", fontSize = 12.sp)
+                            Text(if (state.coverCacheDownloading) "拉取中…" else "拉取更多网络封面", fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = onClearCoverCache,
-                            enabled = state.coverCacheCount > 0 && !state.coverCacheDownloading,
+                            enabled = state.cachedCovers.isNotEmpty() && !state.coverCacheDownloading,
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))

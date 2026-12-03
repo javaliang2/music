@@ -1,4 +1,4 @@
-# 星海调频 Android 原生版（Jetpack Compose + Google Media3）
+# 星海FM Android 原生版（Jetpack Compose + Google Media3）
 
 ## 核心架构
 - **原生界面**：Kotlin + Jetpack Compose + Material 3 玻璃拟态视觉（支持日间/夜间自动切换、电台/频道/收藏/WebDAV 曲库 4 标签页、全屏调频播放器、FM 刻度盘及节目单弹窗）。

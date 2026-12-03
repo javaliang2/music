@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer translucent frosted glass disc -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#66FFFFFF">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="85"
+                android:startX="54"
+                android:startY="23"
+                android:type="linear">
+                <item android:color="#3BFFFFFF" android:offset="0.0" />
+                <item android:color="#1A94A3B8" android:offset="0.52" />
+                <item android:color="#12FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper specular glass highlight arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.5,39.5 A26.5,26.5 0 0,1 76.5,39.5"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.1"
+        android:strokeColor="#99FFFFFF" />
+
+    <!-- Inner nested glass ring -->
+    <path
+        android:fillColor="#16FFFFFF"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z"
+        android:strokeWidth="0.7"
+        android:strokeColor="#33FFFFFF" />
+
+    <!-- Symmetric concentric radio signal arcs (left & right inside safe zone) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34.5,40.5 A19.5,19.5 0 0,0 34.5,67.5"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#B8E2E8F0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39.5,43.8 A14.2,14.2 0 0,0 39.5,64.2"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#D9F1F5F9" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M44.2,47.2 A9.4,9.4 0 0,0 44.2,60.8"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#F5FFFFFF" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M73.5,40.5 A19.5,19.5 0 0,1 73.5,67.5"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#B8E2E8F0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M68.5,43.8 A14.2,14.2 0 0,1 68.5,64.2"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#D9F1F5F9" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M63.8,47.2 A9.4,9.4 0 0,1 63.8,60.8"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8"
+        android:strokeColor="#F5FFFFFF" />
+
+    <!-- Luminous crimson FM tuning needle (top & bottom blades) -->
+    <path android:pathData="M54,28.5 C55.3,28.5 55.9,36 55.1,47.2 L52.9,47.2 C52.1,36 52.7,28.5 54,28.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="48"
+                android:startX="54"
+                android:startY="28.5"
+                android:type="linear">
+                <item android:color="#FFFF6B5B" android:offset="0.0" />
+                <item android:color="#FFE13B2B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M52.9,60.8 L55.1,60.8 C55.9,72 55.3,79.5 54,79.5 C52.7,79.5 52.1,72 52.9,60.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="79.5"
+                android:startX="54"
+                android:startY="60"
+                android:type="linear">
+                <item android:color="#FFE13B2B" android:offset="0.0" />
+                <item android:color="#FFFF6B5B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Centered 4-point starlight beacon -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,48.2 C54.7,52.4 55.6,53.3 59.8,54 C55.6,54.7 54.7,55.6 54,59.8 C53.3,55.6 52.4,54.7 48.2,54 C52.4,53.3 53.3,52.4 54,48.2 Z" />
+</vector>
