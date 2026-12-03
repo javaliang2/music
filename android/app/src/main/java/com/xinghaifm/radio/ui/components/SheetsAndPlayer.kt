@@ -733,7 +733,7 @@ fun PlaybackSettingsModalSheet(
                     Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
                 }
                 Text(
-                    text = "v1.1.0",
+                    text = "v1.1.1",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = glass.textSecondary,

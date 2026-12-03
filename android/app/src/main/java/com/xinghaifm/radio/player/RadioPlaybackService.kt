@@ -26,6 +26,7 @@ import com.xinghaifm.radio.MainActivity
 import com.xinghaifm.radio.R
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.model.EqPreset
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -54,6 +55,8 @@ class RadioPlaybackService : MediaSessionService() {
         super.onCreate()
 
         val okHttpClient = OkHttpClient.Builder()
+            .retryOnConnectionFailure(true)
+            .connectionPool(ConnectionPool(4, 30, TimeUnit.SECONDS))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)

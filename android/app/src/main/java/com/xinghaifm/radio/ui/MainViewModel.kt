@@ -202,6 +202,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
+    private var controllerConnecting = false
+    private var pendingPlaybackAction: (() -> Unit)? = null
+    private var pausedAtMs: Long = 0L
 
     private var wantsPlayback = false
     private var activeAttemptIndex = 0
@@ -211,6 +214,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var coverSyncJob: Job? = null
     private var localScanJob: Job? = null
     private var trackArtJob: Job? = null
+
+    private fun activeController(): MediaController? = mediaController?.takeIf { it.isConnected }
+
+    private val controllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            if (mediaController === controller) {
+                runCatching { controller.removeListener(playerListener) }
+                mediaController = null
+                controllerConnecting = false
+                wantsPlayback = false
+                reconnectJob?.cancel()
+                _uiState.update {
+                    it.copy(
+                        status = if (it.status == PlaybackStatus.PLAYING || it.status == PlaybackStatus.CONNECTING) {
+                            PlaybackStatus.IDLE
+                        } else {
+                            it.status
+                        },
+                        isReconnecting = false,
+                        reconnectSecondsLeft = 0,
+                    )
+                }
+            }
+        }
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -303,26 +331,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun connectMediaController() {
+    fun onAppForegrounded() {
+        val ctrl = activeController()
+        if (ctrl == null) {
+            connectMediaController(force = true)
+        } else {
+            syncOnControllerAttached(ctrl)
+        }
+    }
+
+    private fun connectMediaController(force: Boolean = false) {
+        if (activeController() != null && !force) return
+        if (controllerConnecting && !force) return
+
+        // Release any stale or disconnected controller before building a fresh connection
+        mediaController?.let { stale ->
+            if (!stale.isConnected || force) {
+                runCatching { stale.removeListener(playerListener) }
+                mediaController = null
+            } else {
+                return
+            }
+        }
+        controllerFuture?.let { prevFuture ->
+            if (!prevFuture.isDone) {
+                prevFuture.cancel(false)
+            }
+            runCatching { MediaController.releaseFuture(prevFuture) }
+            controllerFuture = null
+        }
+
+        controllerConnecting = true
         val app = getApplication<Application>()
         val token = SessionToken(app, ComponentName(app, RadioPlaybackService::class.java))
-        val future = MediaController.Builder(app, token).buildAsync()
+        val future = MediaController.Builder(app, token)
+            .setListener(controllerListener)
+            .buildAsync()
         controllerFuture = future
         future.addListener(
             {
+                if (controllerFuture !== future) return@addListener
+                controllerConnecting = false
                 try {
                     val controller = future.get()
+                    if (!controller.isConnected) {
+                        mediaController = null
+                        return@addListener
+                    }
                     mediaController = controller
                     controller.addListener(playerListener)
                     applyVolumeToController()
                     syncDspToService()
-                    syncPlaybackState()
+
+                    val pending = pendingPlaybackAction
+                    pendingPlaybackAction = null
+                    if (pending != null) {
+                        pending.invoke()
+                    } else {
+                        syncOnControllerAttached(controller)
+                    }
                 } catch (_: Exception) {
-                    // Service connection can retry on next user play action
+                    mediaController = null
+                    val hadPending = pendingPlaybackAction != null
+                    pendingPlaybackAction = null
+                    if (hadPending) {
+                        wantsPlayback = false
+                        _uiState.update {
+                            it.copy(
+                                status = PlaybackStatus.ERROR,
+                                isReconnecting = false,
+                                reconnectSecondsLeft = 0,
+                                errorMessage = "播放服务连接失败，请点击重试",
+                            )
+                        }
+                    }
                 }
             },
             ContextCompat.getMainExecutor(app)
         )
+    }
+
+    private fun syncOnControllerAttached(ctrl: MediaController) {
+        if (ctrl.isPlaying || ctrl.playbackState == Player.STATE_BUFFERING) {
+            val activeMediaId = ctrl.currentMediaItem?.mediaId
+            val matchedStation = activeMediaId?.let { id ->
+                _uiState.value.stations.find { it.id == id }
+            }
+            if (matchedStation != null) {
+                wantsPlayback = true
+                _uiState.update {
+                    it.copy(
+                        sourceMode = SourceMode.RADIO,
+                        currentStation = matchedStation,
+                    )
+                }
+            }
+        } else if (!wantsPlayback && (ctrl.playbackState == Player.STATE_IDLE || ctrl.playbackState == Player.STATE_ENDED)) {
+            _uiState.update {
+                it.copy(
+                    status = PlaybackStatus.IDLE,
+                    isReconnecting = false,
+                    reconnectSecondsLeft = 0,
+                )
+            }
+        }
+        syncPlaybackState()
     }
 
     private fun startTickerLoop() {
@@ -330,7 +443,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 delay(1000)
                 val state = _uiState.value
-                val ctrl = mediaController
+                val ctrl = activeController()
                 if (state.status == PlaybackStatus.PLAYING) {
                     if (state.sourceMode == SourceMode.RADIO) {
                         _uiState.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
@@ -345,18 +458,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncPlaybackState() {
-        val ctrl = mediaController ?: return
+        val ctrl = activeController()
+        if (ctrl == null) {
+            _uiState.update {
+                it.copy(
+                    status = if (pendingPlaybackAction != null) PlaybackStatus.CONNECTING else PlaybackStatus.IDLE,
+                )
+            }
+            return
+        }
         val newStatus = when {
             ctrl.playerError != null -> PlaybackStatus.ERROR
             ctrl.playbackState == Player.STATE_BUFFERING -> PlaybackStatus.CONNECTING
             ctrl.isPlaying -> PlaybackStatus.PLAYING
             ctrl.playbackState == Player.STATE_READY && !ctrl.playWhenReady -> PlaybackStatus.PAUSED
+            ctrl.playbackState == Player.STATE_ENDED -> {
+                wantsPlayback = false
+                PlaybackStatus.IDLE
+            }
             ctrl.playbackState == Player.STATE_IDLE && wantsPlayback -> PlaybackStatus.CONNECTING
             ctrl.playbackState == Player.STATE_IDLE -> PlaybackStatus.IDLE
             else -> if (ctrl.playWhenReady) PlaybackStatus.CONNECTING else PlaybackStatus.PAUSED
         }
         if (newStatus == PlaybackStatus.PLAYING) {
             reconnectCount = 0
+            pausedAtMs = 0L
             reconnectJob?.cancel()
             _uiState.update {
                 it.copy(
@@ -375,6 +501,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (state.sourceMode == SourceMode.RADIO) {
             val station = state.currentStation ?: return
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && wantsPlayback) {
+                val ctrl = activeController()
+                if (ctrl != null) {
+                    ctrl.seekToDefaultPosition()
+                    ctrl.prepare()
+                    ctrl.play()
+                    return
+                }
+            }
             if (activeAttemptIndex == 0 && !station.fallbackUrl.isNullOrBlank()) {
                 activeAttemptIndex = 1
                 startStationPlayback(station, attempt = 1)
@@ -419,8 +554,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playStation(station: RadioStation) {
         val state = _uiState.value
+        val ctrl = activeController()
         if (state.sourceMode == SourceMode.RADIO && state.currentStation?.id == station.id) {
-            if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING) {
+            val isActuallyActive = state.status == PlaybackStatus.PLAYING ||
+                (state.status == PlaybackStatus.CONNECTING && ctrl != null && wantsPlayback)
+            if (isActuallyActive) {
                 pausePlayback()
                 return
             }
@@ -428,6 +566,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reconnectJob?.cancel()
         reconnectCount = 0
         activeAttemptIndex = 0
+        pausedAtMs = 0L
         wantsPlayback = true
 
         val updatedRecents = (listOf(station.id) + state.recentIds.filter { it != station.id }).take(12)
@@ -451,12 +590,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startStationPlayback(station: RadioStation, attempt: Int) {
-        val ctrl = mediaController
+        val ctrl = activeController()
         if (ctrl == null) {
-            connectMediaController()
-            _uiState.update { it.copy(errorMessage = "播放器正在初始化，请稍候再试") }
+            pendingPlaybackAction = { startStationPlayback(station, attempt) }
+            _uiState.update { it.copy(status = PlaybackStatus.CONNECTING, errorMessage = null) }
+            connectMediaController(force = true)
             return
         }
+        pendingPlaybackAction = null
         val useFallback = attempt == 1 && !station.fallbackUrl.isNullOrBlank()
         val url = if (useFallback) station.fallbackUrl!! else station.streamUrl
         val isHls = if (useFallback) (station.fallbackIsHls ?: url.contains(".m3u8", ignoreCase = true)) else (station.isHls || url.contains(".m3u8", ignoreCase = true))
@@ -485,19 +626,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playTrack(track: AudioTrack, queue: List<AudioTrack>) {
         val state = _uiState.value
+        val existingCtrl = activeController()
         if (state.sourceMode.isTrackMode && state.currentTrack?.id == track.id) {
-            if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING) {
+            val isActuallyActive = state.status == PlaybackStatus.PLAYING ||
+                (state.status == PlaybackStatus.CONNECTING && existingCtrl != null && wantsPlayback)
+            if (isActuallyActive) {
                 pausePlayback()
                 return
             }
         }
-        val ctrl = mediaController ?: run {
-            connectMediaController()
-            _uiState.update { it.copy(errorMessage = "播放器正在初始化，请稍候再试") }
-            return
-        }
         reconnectJob?.cancel()
         trackArtJob?.cancel()
+        pausedAtMs = 0L
         wantsPlayback = true
 
         val nextSourceMode = if (track.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV
@@ -538,6 +678,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        startTrackPlayback(track, fallbackLabel)
+    }
+
+    private fun startTrackPlayback(track: AudioTrack, fallbackLabel: String) {
+        val ctrl = activeController()
+        if (ctrl == null) {
+            pendingPlaybackAction = { startTrackPlayback(track, fallbackLabel) }
+            _uiState.update { it.copy(status = PlaybackStatus.CONNECTING, errorMessage = null) }
+            connectMediaController(force = true)
+            return
+        }
+        pendingPlaybackAction = null
 
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
@@ -580,26 +733,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun togglePlayPause() {
         val state = _uiState.value
-        val ctrl = mediaController
+        val ctrl = activeController()
         if (ctrl == null) {
-            state.currentStation?.let { playStation(it) }
+            if (state.sourceMode.isTrackMode && state.currentTrack != null) {
+                playTrack(state.currentTrack, state.trackQueue)
+            } else {
+                val target = state.currentStation ?: state.stations.firstOrNull() ?: return
+                playStation(target)
+            }
             return
         }
-        if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING) {
+        if (state.status == PlaybackStatus.PLAYING || (state.status == PlaybackStatus.CONNECTING && wantsPlayback)) {
             pausePlayback()
         } else if (state.sourceMode.isTrackMode && state.currentTrack != null) {
             wantsPlayback = true
-            if (ctrl.mediaItemCount == 0 || state.status == PlaybackStatus.ERROR) {
+            if (ctrl.mediaItemCount == 0 ||
+                ctrl.playbackState == Player.STATE_IDLE ||
+                ctrl.playbackState == Player.STATE_ENDED ||
+                state.status == PlaybackStatus.ERROR ||
+                ctrl.currentMediaItem?.mediaId != state.currentTrack.id
+            ) {
                 playTrack(state.currentTrack, state.trackQueue)
             } else {
+                pausedAtMs = 0L
                 ctrl.play()
             }
         } else {
             val target = state.currentStation ?: state.stations.firstOrNull() ?: return
-            if (ctrl.mediaItemCount == 0 || state.status == PlaybackStatus.ERROR) {
+            val mediaMismatch = ctrl.currentMediaItem?.mediaId != target.id
+            val staleOrUnprepared = ctrl.mediaItemCount == 0 ||
+                ctrl.playbackState == Player.STATE_IDLE ||
+                ctrl.playbackState == Player.STATE_ENDED ||
+                state.status == PlaybackStatus.ERROR ||
+                mediaMismatch
+            val pausedLong = pausedAtMs > 0L && (System.currentTimeMillis() - pausedAtMs) > 12_000L
+            if (staleOrUnprepared || pausedLong) {
                 playStation(target)
             } else {
                 wantsPlayback = true
+                pausedAtMs = 0L
                 ctrl.play()
             }
         }
@@ -607,8 +779,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun pausePlayback() {
         wantsPlayback = false
+        pendingPlaybackAction = null
+        pausedAtMs = System.currentTimeMillis()
         reconnectJob?.cancel()
-        mediaController?.pause()
+        activeController()?.pause()
         _uiState.update {
             it.copy(
                 status = PlaybackStatus.PAUSED,
@@ -654,7 +828,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun seekTrack(positionMs: Long) {
         if (!_uiState.value.sourceMode.isTrackMode) return
-        val ctrl = mediaController ?: return
+        val ctrl = activeController() ?: return
         val clamped = positionMs.coerceIn(0L, _uiState.value.trackDurationMs.coerceAtLeast(positionMs))
         ctrl.seekTo(clamped)
         _uiState.update { it.copy(trackPositionMs = clamped) }
@@ -673,7 +847,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyVolumeToController() {
         val s = _uiState.value
-        mediaController?.volume = if (s.isMuted) 0f else s.volume
+        activeController()?.volume = if (s.isMuted) 0f else s.volume
     }
 
     fun setSleepTimer(minutes: Int?) {
@@ -723,7 +897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncDspToService() {
-        mediaController?.sendCustomCommand(
+        activeController()?.sendCustomCommand(
             SessionCommand(RadioPlaybackService.CMD_UPDATE_DSP, Bundle.EMPTY),
             Bundle.EMPTY
         )
@@ -1078,13 +1252,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         PlaybackBridge.onNextRequested = null
         PlaybackBridge.onPreviousRequested = null
+        pendingPlaybackAction = null
         reconnectJob?.cancel()
         sleepTimerJob?.cancel()
         coverSyncJob?.cancel()
         localScanJob?.cancel()
         trackArtJob?.cancel()
         mediaController?.removeListener(playerListener)
+        mediaController = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         super.onCleared()
     }
 }
