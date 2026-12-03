@@ -3,15 +3,22 @@
 package com.xinghaifm.radio.player
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -26,9 +33,17 @@ import com.xinghaifm.radio.MainActivity
 import com.xinghaifm.radio.R
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.model.EqPreset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import kotlin.math.pow
 
 object PlaybackBridge {
     @Volatile
@@ -38,10 +53,81 @@ object PlaybackBridge {
     var onPreviousRequested: (() -> Unit)? = null
 
     @Volatile
+    var isTrackQueueActive: Boolean = false
+
+    @Volatile
     var currentEqPreset: EqPreset = EqPreset.BALANCED
 
     @Volatile
     var currentBoostDb: Int = 0
+
+    @Volatile
+    var baseVolume: Float = 0.9f
+
+    @Volatile
+    var isMuted: Boolean = false
+
+    @Volatile
+    var replayGainEnabled: Boolean = true
+
+    @Volatile
+    var activeReplayGainDb: Float = 0f
+}
+
+/**
+ * Routes remote track streams (marked with customCacheKey "track:...") through the 1 GB SimpleCache,
+ * while letting live radio streams and local content:// URIs bypass disk caching.
+ */
+private class SmartCacheRoutingDataSourceFactory(
+    private val directFactory: DataSource.Factory,
+    private val cacheFactory: DataSource.Factory,
+) : DataSource.Factory {
+    override fun createDataSource(): DataSource {
+        return SmartCacheRoutingDataSource(
+            direct = directFactory.createDataSource(),
+            cached = cacheFactory.createDataSource(),
+        )
+    }
+}
+
+private class SmartCacheRoutingDataSource(
+    private val direct: DataSource,
+    private val cached: DataSource,
+) : DataSource {
+    private var activeSource: DataSource? = null
+    private val transferListeners = mutableListOf<TransferListener>()
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        transferListeners.add(transferListener)
+        direct.addTransferListener(transferListener)
+        cached.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val useCache = dataSpec.key?.startsWith(PlaybackCacheManager.TRACK_CACHE_KEY_PREFIX) == true &&
+            (dataSpec.uri.scheme.equals("http", ignoreCase = true) ||
+                dataSpec.uri.scheme.equals("https", ignoreCase = true))
+        val target = if (useCache) cached else direct
+        activeSource = target
+        return target.open(dataSpec)
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        return activeSource?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+    }
+
+    override fun getUri(): Uri? = activeSource?.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> =
+        activeSource?.responseHeaders ?: emptyMap()
+
+    override fun close() {
+        try {
+            activeSource?.close()
+        } finally {
+            activeSource = null
+        }
+    }
 }
 
 class RadioPlaybackService : MediaSessionService() {
@@ -50,6 +136,9 @@ class RadioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var fadeJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -76,8 +165,20 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("XinghaiFM/1.0 (Android; Media3 ExoPlayer)")
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+            .setUserAgent("XinghaiFM/1.1.2 (Android; Media3 ExoPlayer)")
+        val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+
+        val simpleCache = PlaybackCacheManager.getCache(this)
+        val cacheDataSourceFactory = CacheDataSource.Factory()
+            .setCache(simpleCache)
+            .setUpstreamDataSourceFactory(httpDataSourceFactory)
+            .setCacheReadDataSourceFactory(directDataSourceFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+        val routingDataSourceFactory = SmartCacheRoutingDataSourceFactory(
+            directFactory = directDataSourceFactory,
+            cacheFactory = cacheDataSourceFactory,
+        )
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -85,7 +186,7 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(routingDataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -95,9 +196,21 @@ class RadioPlaybackService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 attachAudioEffects(audioSessionId)
             }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    fadeInToTargetVolume(player)
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    applyEffectiveVolume(player)
+                }
+            }
         })
 
-        // Expose Next / Previous buttons cleanly on lock screen & Bluetooth even for live radio streams
+        // Expose Next / Previous cleanly for both live radio stations and native service-managed track queues
         val forwardingPlayer = object : ForwardingPlayer(player) {
             override fun getAvailableCommands(): Player.Commands {
                 return super.getAvailableCommands()
@@ -120,19 +233,37 @@ class RadioPlaybackService : MediaSessionService() {
             }
 
             override fun seekToNext() {
-                PlaybackBridge.onNextRequested?.invoke() ?: super.seekToNext()
+                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 0) {
+                    if (player.hasNextMediaItem()) {
+                        super.seekToNextMediaItem()
+                    } else {
+                        super.seekToMediaItem(0, 0L)
+                    }
+                } else {
+                    PlaybackBridge.onNextRequested?.invoke() ?: super.seekToNext()
+                }
             }
 
             override fun seekToPrevious() {
-                PlaybackBridge.onPreviousRequested?.invoke() ?: super.seekToPrevious()
+                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 0) {
+                    if (player.currentPosition > 3_500L) {
+                        super.seekTo(0L)
+                    } else if (player.hasPreviousMediaItem()) {
+                        super.seekToPreviousMediaItem()
+                    } else {
+                        super.seekToMediaItem(player.mediaItemCount - 1, 0L)
+                    }
+                } else {
+                    PlaybackBridge.onPreviousRequested?.invoke() ?: super.seekToPrevious()
+                }
             }
 
             override fun seekToNextMediaItem() {
-                PlaybackBridge.onNextRequested?.invoke() ?: super.seekToNextMediaItem()
+                seekToNext()
             }
 
             override fun seekToPreviousMediaItem() {
-                PlaybackBridge.onPreviousRequested?.invoke() ?: super.seekToPreviousMediaItem()
+                seekToPrevious()
             }
         }
 
@@ -154,6 +285,7 @@ class RadioPlaybackService : MediaSessionService() {
                 val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
                     .add(SessionCommand(CMD_UPDATE_DSP, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_UPDATE_VOLUME, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -166,9 +298,15 @@ class RadioPlaybackService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle,
             ): ListenableFuture<SessionResult> {
-                if (customCommand.customAction == CMD_UPDATE_DSP) {
-                    applyDspSettings()
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                when (customCommand.customAction) {
+                    CMD_UPDATE_DSP -> {
+                        applyDspSettings()
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    CMD_UPDATE_VOLUME -> {
+                        exoPlayer?.let { applyEffectiveVolume(it) }
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
                 }
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
@@ -185,7 +323,44 @@ class RadioPlaybackService : MediaSessionService() {
             .setCallback(callback)
             .build()
 
+        applyEffectiveVolume(player)
         exoPlayer = player
+    }
+
+    private fun computeTargetVolume(): Float {
+        if (PlaybackBridge.isMuted) return 0f
+        val base = PlaybackBridge.baseVolume.coerceIn(0f, 1f)
+        val rgMultiplier = if (PlaybackBridge.replayGainEnabled && PlaybackBridge.isTrackQueueActive) {
+            val clampedDb = PlaybackBridge.activeReplayGainDb.coerceIn(-12f, 4.5f)
+            10.0.pow(clampedDb / 20.0).toFloat()
+        } else {
+            1f
+        }
+        return (base * rgMultiplier).coerceIn(0f, 1f)
+    }
+
+    private fun applyEffectiveVolume(player: ExoPlayer) {
+        fadeJob?.cancel()
+        player.volume = computeTargetVolume()
+    }
+
+    private fun fadeInToTargetVolume(player: ExoPlayer) {
+        fadeJob?.cancel()
+        val target = computeTargetVolume()
+        if (target <= 0.02f) {
+            player.volume = target
+            return
+        }
+        fadeJob = serviceScope.launch {
+            val steps = 6
+            val start = (target * 0.25f).coerceAtLeast(0.05f)
+            for (i in 1..steps) {
+                val frac = i.toFloat() / steps.toFloat()
+                player.volume = start + (target - start) * frac
+                delay(24L)
+            }
+            player.volume = computeTargetVolume()
+        }
     }
 
     private fun attachAudioEffects(audioSessionId: Int) {
@@ -283,6 +458,8 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        fadeJob?.cancel()
+        serviceScope.cancel()
         releaseAudioEffects()
         mediaSession?.run {
             exoPlayer?.release()
@@ -295,5 +472,6 @@ class RadioPlaybackService : MediaSessionService() {
 
     companion object {
         const val CMD_UPDATE_DSP = "com.xinghaifm.radio.UPDATE_DSP"
+        const val CMD_UPDATE_VOLUME = "com.xinghaifm.radio.UPDATE_VOLUME"
     }
 }

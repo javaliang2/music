@@ -89,6 +89,14 @@ class TrackCoverManager(private val context: Context) {
         failedNetworkKeys.clear()
     }
 
+    private val tagHelper = AudioTagAndLyricsHelper(context)
+
+    fun getCachedCoverBytes(track: AudioTrack): ByteArray? {
+        val file = cacheFileForKey(trackCoverCacheKey(track))
+        if (!file.exists() || file.length() <= MIN_VALID_BYTES) return null
+        return runCatching { file.readBytes() }.getOrNull()
+    }
+
     suspend fun loadDiskCacheForTracks(tracks: List<AudioTrack>): Map<String, ImageBitmap> =
         withContext(Dispatchers.IO) {
             val map = mutableMapOf<String, ImageBitmap>()
@@ -120,9 +128,13 @@ class TrackCoverManager(private val context: Context) {
             decodeSampledFile(cachedFile, MAX_COVER_PX)?.let { return@withContext it.asImageBitmap() }
         }
 
-        // 1. For local files, try embedded ID3/FLAC/M4A artwork first
+        // 1. Embedded ID3/FLAC artwork (local via MediaMetadataRetriever, WebDAV via header Range request)
         if (track.source == TrackSource.LOCAL) {
             extractEmbeddedArtworkBytes(track.uri)?.let { bytes ->
+                saveCompressedBitmap(key, bytes)?.let { return@withContext it }
+            }
+        } else {
+            tagHelper.readHeaderTags(track)?.embeddedArtworkBytes?.let { bytes ->
                 saveCompressedBitmap(key, bytes)?.let { return@withContext it }
             }
         }

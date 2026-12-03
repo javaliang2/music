@@ -183,6 +183,18 @@ class CoverCacheManager(context: Context) {
         )
     }
 
+    fun getCachedCoverBytes(station: RadioStation): ByteArray? {
+        val stFile = cacheFileForKey(stationCoverKey(station.id))
+        if (stFile.exists() && stFile.length() > MIN_VALID_BYTES) {
+            return runCatching { stFile.readBytes() }.getOrNull()
+        }
+        val locFile = cacheFileForKey(resolveCoverLocation(station).key)
+        if (locFile.exists() && locFile.length() > MIN_VALID_BYTES) {
+            return runCatching { locFile.readBytes() }.getOrNull()
+        }
+        return null
+    }
+
     fun clearCache(totalStations: Int = StationCatalog.curatedStations.size): Pair<Map<String, ImageBitmap>, CoverCacheSummary> {
         cacheFolder.listFiles()?.forEach { file ->
             if (file.isFile) file.delete()

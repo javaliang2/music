@@ -107,6 +107,32 @@ enum class ThemePreference(val id: String, val label: String) {
     DARK("dark", "柔雾深灰"),
 }
 
+enum class TrackPlayMode(val id: String, val label: String) {
+    LOOP_ALL("loop_all", "列表循环"),
+    SINGLE_LOOP("single_loop", "单曲循环"),
+    SHUFFLE("shuffle", "随机播放"),
+}
+
+enum class LocalGroupBy(val id: String, val label: String) {
+    ALL("all", "全部"),
+    FOLDER("folder", "文件夹"),
+    ARTIST("artist", "歌手"),
+    ALBUM("album", "专辑"),
+    FORMAT("format", "格式"),
+}
+
+enum class TrackSortOrder(val id: String, val label: String) {
+    TITLE("title", "按歌名"),
+    ARTIST("artist", "按歌手"),
+    QUALITY_SIZE("size", "音质/体积"),
+    DURATION("duration", "按时长"),
+}
+
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+)
+
 data class AudioTrack(
     val id: String,
     val title: String,
@@ -118,6 +144,7 @@ data class AudioTrack(
     val uri: String,
     val folderLabel: String = "",
     val source: TrackSource,
+    val lrcUri: String? = null,
 )
 
 data class LocalFolderEntry(
@@ -135,6 +162,7 @@ data class WebDavEntry(
     val streamUrl: String = "",
     val title: String = name,
     val artist: String = "",
+    val lrcUrl: String? = null,
 ) {
     fun toAudioTrack(): AudioTrack = AudioTrack(
         id = id,
@@ -145,6 +173,7 @@ data class WebDavEntry(
         uri = streamUrl,
         folderLabel = path.substringBeforeLast('/', "").trim('/').ifBlank { "WebDAV" },
         source = TrackSource.WEBDAV,
+        lrcUri = lrcUrl,
     )
 }
 
@@ -153,4 +182,21 @@ data class WebDavConnection(
     val basePath: String,
     val username: String,
     val password: String,
+)
+
+data class SavedWebDavProfile(
+    val id: String,
+    val name: String,
+    val serverUrl: String,
+    val basePath: String,
+    val username: String,
+    val hasSavedPassword: Boolean = false,
+    val autoConnect: Boolean = true,
+    val lastPath: String = "/",
+)
+
+data class PinnedWebDavFolder(
+    val profileId: String,
+    val path: String,
+    val label: String,
 )

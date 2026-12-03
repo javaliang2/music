@@ -32,16 +32,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -62,6 +68,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,10 +97,13 @@ import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.LibrarySubTab
+import com.xinghaifm.radio.model.LocalGroupBy
 import com.xinghaifm.radio.model.PlaybackStatus
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
+import com.xinghaifm.radio.model.SavedWebDavProfile
 import com.xinghaifm.radio.model.SourceMode
+import com.xinghaifm.radio.model.TrackSortOrder
 import com.xinghaifm.radio.model.WebDavEntry
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.components.FmDialScaleRow
@@ -901,10 +912,17 @@ fun LibraryTabScreen(
     onAddLocalFiles: (List<Uri>) -> Unit,
     onClearManualFiles: () -> Unit,
     onLocalSearchChange: (String) -> Unit,
+    onLocalGroupByChange: (LocalGroupBy) -> Unit,
+    onSelectLocalGroupKey: (String?) -> Unit,
+    onCycleLocalSortOrder: (TrackSortOrder) -> Unit,
     onPlayLocalTrack: (AudioTrack, List<AudioTrack>) -> Unit,
     onPlayRandomLocal: () -> Unit,
-    onConnect: (url: String, basePath: String, user: String, pass: String) -> Unit,
+    onConnect: (url: String, basePath: String, user: String, pass: String, saveCredentials: Boolean, autoConnect: Boolean) -> Unit,
+    onConnectSavedProfile: (SavedWebDavProfile) -> Unit,
+    onDeleteSavedProfile: (String) -> Unit,
     onNavigate: (String) -> Unit,
+    onTogglePinFolder: () -> Unit,
+    onPlayWebDavRecursive: () -> Unit,
     onDisconnect: () -> Unit,
     onPlayWebDavTrack: (WebDavEntry, List<WebDavEntry>) -> Unit,
     onRequestTrackCover: (AudioTrack) -> Unit,
@@ -914,6 +932,8 @@ fun LibraryTabScreen(
     var basePath by rememberSaveable { mutableStateOf(state.webdavSavedPath.ifBlank { "/" }) }
     var username by rememberSaveable { mutableStateOf(state.webdavSavedUser) }
     var password by rememberSaveable { mutableStateOf("") }
+    var saveCredentials by rememberSaveable { mutableStateOf(true) }
+    var autoConnectOnLaunch by rememberSaveable { mutableStateOf(true) }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -929,8 +949,14 @@ fun LibraryTabScreen(
     )
 
     val filteredLocal = state.filteredLocalTracks
+    val groupBuckets = state.localGroupBuckets
+    val showGroupOverview = state.localGroupBy != LocalGroupBy.ALL && state.selectedLocalGroupKey == null
     val tracksOnly = state.webdavEntries.filter { !it.isDirectory }
     val totalLocalBytes = remember(state.localTracks) { state.localTracks.sumOf { it.sizeBytes } }
+    val activePinnedFolders = remember(state.webdavPinnedFolders, state.activeWebDavProfileId) {
+        state.webdavPinnedFolders.filter { it.profileId == state.activeWebDavProfileId }
+    }
+    val isCurrentFolderPinned = activePinnedFolders.any { it.path == state.webdavCurrentPath }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1262,6 +1288,31 @@ fun LibraryTabScreen(
                         }
 
                         Surface(
+                            onClick = {
+                                val nextOrder = when (state.localSortOrder) {
+                                    TrackSortOrder.TITLE -> TrackSortOrder.ARTIST
+                                    TrackSortOrder.ARTIST -> TrackSortOrder.QUALITY_SIZE
+                                    TrackSortOrder.QUALITY_SIZE -> TrackSortOrder.DURATION
+                                    TrackSortOrder.DURATION -> TrackSortOrder.TITLE
+                                }
+                                onCycleLocalSortOrder(nextOrder)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = glass.controlFill,
+                            border = BorderStroke(0.9.dp, glass.controlBorder),
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(state.localSortOrder.label, fontSize = 11.5.sp, color = glass.textPrimary)
+                            }
+                        }
+
+                        Surface(
                             onClick = onPlayRandomLocal,
                             shape = RoundedCornerShape(14.dp),
                             color = glass.controlFill,
@@ -1269,18 +1320,149 @@ fun LibraryTabScreen(
                             modifier = Modifier.height(40.dp),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text("随机听", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("随机听", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
                             }
                         }
                     }
                 }
 
-                if (filteredLocal.isEmpty()) {
+                item(key = "local_group_chips") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(LocalGroupBy.entries, key = { it.id }) { grp ->
+                            val selected = state.localGroupBy == grp
+                            Surface(
+                                onClick = { onLocalGroupByChange(grp) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) AccentCrimson else glass.controlFill,
+                                border = BorderStroke(0.9.dp, if (selected) AccentCrimson else glass.controlBorder),
+                            ) {
+                                Text(
+                                    text = grp.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selected) Color.White else glass.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.localGroupBy != LocalGroupBy.ALL && state.selectedLocalGroupKey != null) {
+                    item(key = "local_group_back") {
+                        GlassCard(
+                            cornerRadius = 16.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .clickable { onSelectLocalGroupKey(null) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${state.localGroupBy.label}：${state.selectedLocalGroupKey}",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = glass.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = "${filteredLocal.size} 首",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = AccentCrimson,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showGroupOverview) {
+                    if (groupBuckets.isEmpty()) {
+                        item(key = "local_group_empty") {
+                            GlassCard(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 14.dp),
+                            ) {
+                                Text(
+                                    text = "当前分组下没有匹配的歌曲",
+                                    modifier = Modifier.padding(24.dp),
+                                    fontSize = 13.sp,
+                                    color = glass.textSecondary,
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = groupBuckets,
+                            key = { _, bucket -> "grp_${state.localGroupBy.id}_${bucket.first}" },
+                        ) { idx, (groupName, count) ->
+                            GlassCard(
+                                cornerRadius = 18.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = if (idx == groupBuckets.lastIndex) 14.dp else 8.dp)
+                                    .clickable { onSelectLocalGroupKey(groupName) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = if (state.localGroupBy == LocalGroupBy.FOLDER) Icons.Rounded.Folder else Icons.Rounded.LibraryMusic,
+                                            contentDescription = null,
+                                            tint = AccentCrimson,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = groupName,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = glass.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "$count 首",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            color = glass.textSecondary,
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (filteredLocal.isEmpty()) {
                     item(key = "local_search_empty") {
                         GlassCard(
                             cornerRadius = 22.dp,
@@ -1406,6 +1588,67 @@ fun LibraryTabScreen(
         } else {
             // Remote WebDAV Section
             if (state.webdavConnection == null) {
+                if (state.webdavProfiles.isNotEmpty()) {
+                    item(key = "webdav_saved_profiles") {
+                        GlassCard(
+                            cornerRadius = 22.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("已保存服务器 (Keystore 加密)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                state.webdavProfiles.forEach { profile ->
+                                    GlassInsetPanel(
+                                        cornerRadius = 14.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !state.webdavLoading) {
+                                                onConnectSavedProfile(profile)
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Rounded.CloudQueue, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = profile.name,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = glass.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${profile.username.ifBlank { "匿名" }} · 上次路径 ${profile.lastPath}",
+                                                        fontSize = 11.sp,
+                                                        color = glass.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            IconButton(onClick = { onDeleteSavedProfile(profile.id) }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除配置", tint = glass.textSecondary, modifier = Modifier.size(17.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "webdav_form") {
                     GlassCard(
                         cornerRadius = 24.dp,
@@ -1423,7 +1666,7 @@ fun LibraryTabScreen(
                                 Text("连接远程 WebDAV 服务器", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                             }
                             Text(
-                                text = "直连 NAS / Alist / 网盘无损曲库 · 密码仅留存在当前会话内存中",
+                                text = "直连 NAS / Alist / 网盘无损曲库 · 支持 Keystore 加密保存密码及 1GB 音频边听边存",
                                 fontSize = 11.5.sp,
                                 color = glass.textSecondary,
                             )
@@ -1458,12 +1701,42 @@ fun LibraryTabScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Android Keystore 加密保存密码", fontSize = 12.sp, color = glass.textPrimary)
+                                Switch(
+                                    checked = saveCredentials,
+                                    onCheckedChange = { saveCredentials = it },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentCrimson),
+                                )
+                            }
+
+                            if (saveCredentials) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("下次启动自动恢复连接", fontSize = 12.sp, color = glass.textSecondary)
+                                    Switch(
+                                        checked = autoConnectOnLaunch,
+                                        onCheckedChange = { autoConnectOnLaunch = it },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentCrimson),
+                                    )
+                                }
+                            }
+
                             if (state.webdavError != null) {
                                 Text(state.webdavError, fontSize = 12.sp, color = AccentCrimson)
                             }
 
                             Button(
-                                onClick = { onConnect(serverUrl, basePath, username, password) },
+                                onClick = {
+                                    onConnect(serverUrl, basePath, username, password, saveCredentials, autoConnectOnLaunch)
+                                },
                                 enabled = !state.webdavLoading && serverUrl.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
                                 shape = RoundedCornerShape(14.dp),
@@ -1490,38 +1763,107 @@ fun LibraryTabScreen(
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDone,
-                                contentDescription = null,
-                                tint = if (glass.isDark) Color(0xFF10B981) else Color(0xFF059669),
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = state.webdavConnection.serverUrl,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = glass.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = if (glass.isDark) Color(0xFF10B981) else Color(0xFF059669),
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = state.webdavConnection.serverUrl,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = glass.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "当前路径: ${state.webdavCurrentPath}",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        color = glass.textSecondary,
+                                        maxLines = 1,
+                                    )
+                                }
+                                IconButton(onClick = onTogglePinFolder) {
+                                    Icon(
+                                        imageVector = if (isCurrentFolderPinned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                        contentDescription = if (isCurrentFolderPinned) "取消收藏目录" else "收藏当前目录",
+                                        tint = if (isCurrentFolderPinned) AccentCrimson else glass.textSecondary,
+                                    )
+                                }
+                                IconButton(onClick = { onNavigate(state.webdavCurrentPath) }) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = glass.textPrimary)
+                                }
+                                OutlinedButton(onClick = onDisconnect, shape = RoundedCornerShape(12.dp)) {
+                                    Text("断开", fontSize = 12.sp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = onPlayWebDavRecursive,
+                                    enabled = !state.webdavQueueBuilding && !state.webdavLoading,
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp),
+                                ) {
+                                    if (state.webdavQueueBuilding) {
+                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("正在汇总子目录曲目…", color = Color.White, fontSize = 12.sp)
+                                    } else {
+                                        Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("播放本目录及子目录全部", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+
+                            if (state.webdavError != null) {
                                 Text(
-                                    text = "当前路径: ${state.webdavCurrentPath}",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    color = glass.textSecondary,
-                                    maxLines = 1,
+                                    text = state.webdavError,
+                                    fontSize = 11.5.sp,
+                                    color = AccentCrimson,
                                 )
                             }
-                            IconButton(onClick = { onNavigate(state.webdavCurrentPath) }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = glass.textPrimary)
-                            }
-                            OutlinedButton(onClick = onDisconnect, shape = RoundedCornerShape(12.dp)) {
-                                Text("断开", fontSize = 12.sp)
+
+                            if (activePinnedFolders.isNotEmpty()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(activePinnedFolders, key = { "${it.profileId}_${it.path}" }) { pin ->
+                                        val isHere = pin.path == state.webdavCurrentPath
+                                        Surface(
+                                            onClick = { onNavigate(pin.path) },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (isHere) AccentCrimson.copy(alpha = 0.16f) else glass.nestedControlFill,
+                                            border = BorderStroke(
+                                                0.85.dp,
+                                                if (isHere) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
+                                            ),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(12.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(pin.label, fontSize = 11.sp, color = glass.textPrimary, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
