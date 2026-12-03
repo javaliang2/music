@@ -552,7 +552,7 @@ class CoverCacheManager(context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "XinghaiFM-Android/1.0 (https://github.com)"
+        private const val USER_AGENT = "XinghaiFM-Android/1.1.3 (https://github.com)"
         private const val CACHE_TTL_MS = 14L * 24 * 3600 * 1000
         private const val MIN_VALID_BYTES = 4_096
         private const val MAX_COVER_DIMENSION_PX = 640

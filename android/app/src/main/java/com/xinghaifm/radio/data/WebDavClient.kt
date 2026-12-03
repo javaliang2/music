@@ -153,7 +153,7 @@ class WebDavClient {
                     .url(targetUrl)
                     .method("PROPFIND", propfindBody)
                     .header("Depth", "1")
-                    .header("User-Agent", "XinghaiFM-Android/1.1.2")
+                    .header("User-Agent", "XinghaiFM-Android/1.1.3")
 
                 if (connection.username.isNotBlank() || connection.password.isNotBlank()) {
                     reqBuilder.header(

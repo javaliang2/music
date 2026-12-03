@@ -165,7 +165,7 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("XinghaiFM/1.1.2 (Android; Media3 ExoPlayer)")
+            .setUserAgent("XinghaiFM/1.1.3 (Android; Media3 ExoPlayer)")
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
 
         val simpleCache = PlaybackCacheManager.getCache(this)

@@ -411,7 +411,7 @@ class AudioTagAndLyricsHelper(private val context: Context) {
                 val reqBuilder = Request.Builder()
                     .url(track.uri)
                     .header("Range", "bytes=0-${maxBytes - 1}")
-                    .header("User-Agent", "XinghaiFM-Android/1.1.2")
+                    .header("User-Agent", "XinghaiFM-Android/1.1.3")
                 WebDavAuthHolder.authHeaderForUrl(track.uri)?.let { auth ->
                     reqBuilder.header("Authorization", auth)
                 }
@@ -445,7 +445,7 @@ class AudioTagAndLyricsHelper(private val context: Context) {
             if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
                 val reqBuilder = Request.Builder()
                     .url(uriStr)
-                    .header("User-Agent", "XinghaiFM-Android/1.1.2")
+                    .header("User-Agent", "XinghaiFM-Android/1.1.3")
                 WebDavAuthHolder.authHeaderForUrl(uriStr)?.let { auth ->
                     reqBuilder.header("Authorization", auth)
                 }
@@ -739,7 +739,7 @@ class AudioTagAndLyricsHelper(private val context: Context) {
             ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
     companion object {
-        private const val LYRICS_USER_AGENT = "XinghaiFM-Android/1.1.2 (https://github.com)"
+        private const val LYRICS_USER_AGENT = "XinghaiFM-Android/1.1.3 (https://github.com)"
         private const val LYRICS_CACHE_TTL_MS = 30L * 24 * 3600 * 1000
         private const val MIN_LYRICS_CACHE_BYTES = 12L
         private const val CACHE_SOURCE_PREFIX = "#XFM_SRC:"
