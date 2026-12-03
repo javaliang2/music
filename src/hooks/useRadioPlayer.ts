@@ -134,6 +134,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
   currentStationRef.current = currentStation;
   const currentTrackRef = useRef(currentTrack);
   currentTrackRef.current = currentTrack;
+  const webdavQueueRef = useRef(webdavQueue);
+  webdavQueueRef.current = webdavQueue;
   const webdavSessionIdRef = useRef(webdavSessionId);
   webdavSessionIdRef.current = webdavSessionId;
   const audioSettingsRef = useRef(audioSettings);
@@ -700,16 +702,21 @@ export function useRadioPlayer(stations: RadioStation[]) {
   );
 
   const playNextTrackInQueue = useCallback(() => {
-    if (!webdavSessionId || webdavQueue.length === 0) return;
+    const queue = webdavQueueRef.current;
+    const sessionId = webdavSessionIdRef.current;
+    if (!sessionId || queue.length === 0) return;
     wantsPlaybackRef.current = true;
     autoSwitchedForBgRef.current = false;
+    lastWebDavSeekRef.current = 0;
     clearReconnectState();
     unlockDspSync();
-    const idx = currentTrack ? webdavQueue.findIndex((t) => t.id === currentTrack.id) : -1;
-    const nextTrack = webdavQueue[(idx + 1) % webdavQueue.length];
+    const active = currentTrackRef.current;
+    const idx = active ? queue.findIndex((t) => t.id === active.id) : -1;
+    const nextTrack = queue[(idx + 1) % queue.length];
+    currentTrackRef.current = nextTrack;
     setCurrentTrack(nextTrack);
-    startWebDavPlayback(nextTrack, webdavSessionId, 0);
-  }, [clearReconnectState, currentTrack, startWebDavPlayback, unlockDspSync, webdavQueue, webdavSessionId]);
+    startWebDavPlayback(nextTrack, sessionId, 0);
+  }, [clearReconnectState, startWebDavPlayback, unlockDspSync]);
 
   // Attach audio element listeners to BOTH native & DSP audio elements
   useEffect(() => {
@@ -1235,10 +1242,15 @@ export function useRadioPlayer(stations: RadioStation[]) {
       }
 
       wantsPlaybackRef.current = true;
+      lastWebDavSeekRef.current = 0;
       clearReconnectState();
+      sourceModeRef.current = 'webdav';
+      currentTrackRef.current = track;
+      webdavQueueRef.current = queue.length > 0 ? queue : [track];
+      webdavSessionIdRef.current = sessionId;
       setSourceMode('webdav');
       setCurrentTrack(track);
-      setWebdavQueue(queue);
+      setWebdavQueue(queue.length > 0 ? queue : [track]);
       setWebdavSessionId(sessionId);
       startWebDavPlayback(track, sessionId, 0);
     },
@@ -1262,9 +1274,13 @@ export function useRadioPlayer(stations: RadioStation[]) {
       stopAudioElement(nativeAudioRef.current);
       stopAudioElement(dspAudioRef.current);
       setStatus('idle');
+      sourceModeRef.current = 'radio';
       setSourceMode('radio');
     }
     lastWebDavSeekRef.current = 0;
+    currentTrackRef.current = null;
+    webdavQueueRef.current = [];
+    webdavSessionIdRef.current = null;
     setCurrentTrack(null);
     setWebdavQueue([]);
     setWebdavSessionId(null);

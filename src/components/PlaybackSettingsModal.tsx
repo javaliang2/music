@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Moon,
@@ -62,11 +62,26 @@ export function PlaybackSettingsModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
+  const [customSleepOpen, setCustomSleepOpen] = useState(false);
+  const [customMinutes, setCustomMinutes] = useState('25');
+
   if (!isOpen) return null;
 
   const displayVol = isMuted ? 0 : volume;
   const activeMinutesGuess =
     sleepSecondsLeft !== null ? Math.ceil(sleepSecondsLeft / 60) : null;
+  const isCustomActive =
+    sleepSecondsLeft !== null &&
+    activeMinutesGuess !== null &&
+    ![15, 30, 45, 60].includes(activeMinutesGuess);
+
+  const applyCustomSleep = () => {
+    const parsed = parseInt(customMinutes, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      onSetSleepTimer(Math.min(240, Math.max(1, parsed)));
+      setCustomSleepOpen(false);
+    }
+  };
 
   return (
     <div
@@ -248,12 +263,15 @@ export function PlaybackSettingsModal({
                 const selected =
                   mins === null
                     ? sleepSecondsLeft === null
-                    : sleepSecondsLeft !== null && activeMinutesGuess !== null && activeMinutesGuess <= mins && activeMinutesGuess > (mins === 15 ? 0 : mins - 15);
+                    : sleepSecondsLeft !== null && activeMinutesGuess === mins;
                 return (
                   <button
                     key={mins ?? 'off'}
                     type="button"
-                    onClick={() => onSetSleepTimer(mins)}
+                    onClick={() => {
+                      setCustomSleepOpen(false);
+                      onSetSleepTimer(mins);
+                    }}
                     className={`min-h-9 rounded-xl px-3 text-xs font-medium transition-all active:scale-95 ${
                       selected
                         ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
@@ -264,7 +282,44 @@ export function PlaybackSettingsModal({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => setCustomSleepOpen((prev) => !prev)}
+                className={`min-h-9 rounded-xl px-3 text-xs font-medium transition-all active:scale-95 ${
+                  customSleepOpen || isCustomActive
+                    ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                    : 'ios-glass-control text-[#3F4554] dark:text-[#CBD5E1]'
+                }`}
+              >
+                {isCustomActive ? `自定义 ${activeMinutesGuess}分` : '自定义'}
+              </button>
             </div>
+            {customSleepOpen && (
+              <div className="ios-glass-inset mt-3 flex items-center gap-2 rounded-2xl p-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={240}
+                  inputMode="numeric"
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomSleep();
+                  }}
+                  aria-label="自定义睡眠定时分钟数"
+                  placeholder="1-240"
+                  className="font-mono-tuner h-9 w-20 rounded-xl border border-black/15 bg-white/85 px-2.5 text-center text-xs font-semibold text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/20 dark:bg-white/10 dark:text-[#F5F2EB]"
+                />
+                <span className="text-xs text-[#3F4554] dark:text-[#CBD5E1]">分钟 (1~240)</span>
+                <button
+                  type="button"
+                  onClick={applyCustomSleep}
+                  className="ios-glass-btn-primary ml-auto min-h-9 rounded-xl px-3.5 text-xs font-semibold text-white transition-transform active:scale-95"
+                >
+                  开始定时
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Theme Switcher */}

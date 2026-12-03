@@ -1,29 +1,45 @@
 package com.xinghaifm.radio.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -31,16 +47,21 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -58,14 +79,33 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xinghaifm.radio.data.trackCoverCacheKey
@@ -110,90 +150,110 @@ fun MiniPlayerBar(
         shape = RoundedCornerShape(22.dp),
         shadowElevation = 10.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (activeTrack != null) {
-                    val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
-                    if (trackArt != null) {
-                        Image(
-                            bitmap = trackArt,
-                            contentDescription = activeTrack.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(AccentCrimson.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
-                                contentDescription = null,
-                                tint = AccentCrimson,
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (activeTrack != null) {
+                        val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
+                        if (trackArt != null) {
+                            Image(
+                                bitmap = trackArt,
+                                contentDescription = activeTrack.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(AccentCrimson.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = AccentCrimson,
+                                )
+                            }
                         }
+                    } else if (station != null) {
+                        StationArtworkTile(station = station, compact = true, modifier = Modifier.matchParentSize())
                     }
-                } else if (station != null) {
-                    StationArtworkTile(station = station, compact = true, modifier = Modifier.matchParentSize())
                 }
-            }
 
-            Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = glass.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (state.status == PlaybackStatus.CONNECTING) "正在缓冲连接…" else subtitle,
-                    fontSize = 11.sp,
-                    color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            IconButton(onClick = onTogglePlayPause) {
-                when (state.status) {
-                    PlaybackStatus.CONNECTING -> CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = AccentCrimson,
-                        strokeWidth = 2.dp,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = glass.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    PlaybackStatus.PLAYING -> Icon(
-                        imageVector = Icons.Rounded.Pause,
-                        contentDescription = "暂停",
-                        tint = AccentCrimson,
+                    Text(
+                        text = if (state.status == PlaybackStatus.CONNECTING) "正在缓冲连接…" else subtitle,
+                        fontSize = 11.sp,
+                        color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    else -> Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "播放",
+                }
+
+                IconButton(onClick = onTogglePlayPause) {
+                    when (state.status) {
+                        PlaybackStatus.CONNECTING -> CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = AccentCrimson,
+                            strokeWidth = 2.dp,
+                        )
+                        PlaybackStatus.PLAYING -> Icon(
+                            imageVector = Icons.Rounded.Pause,
+                            contentDescription = "暂停",
+                            tint = AccentCrimson,
+                        )
+                        else -> Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "播放",
+                            tint = glass.textPrimary,
+                        )
+                    }
+                }
+
+                IconButton(onClick = onNext) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = if (isTrack) "下一首" else "下一台",
                         tint = glass.textPrimary,
                     )
                 }
             }
 
-            IconButton(onClick = onNext) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "下一台",
-                    tint = glass.textPrimary,
-                )
+            if (isTrack && state.trackDurationMs > 0L) {
+                val fraction = (state.trackPositionMs.toFloat() / state.trackDurationMs.toFloat())
+                    .coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .background(glass.divider),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(AccentCrimson),
+                    )
+                }
             }
         }
     }
@@ -225,6 +285,15 @@ fun NowPlayingModalSheet(
     val isTrack = activeTrack != null
     val isLocalTrack = activeTrack?.source == TrackSource.LOCAL
     val isFav = station != null && station.id in state.favorites
+    var controlsExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val displayVolumePct = if (state.isMuted) 0 else (state.volume * 100).roundToInt()
+    val sleepBadge = state.sleepSecondsLeft?.let { "定时 ${(it + 59) / 60}分" }
+    val controlSummary = listOfNotNull(
+        if (displayVolumePct == 0) "静音" else "$displayVolumePct%",
+        state.eqPreset.label,
+        sleepBadge,
+    ).joinToString(" · ")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -240,11 +309,56 @@ fun NowPlayingModalSheet(
                 .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Compact sheet top context row with optional Program Guide shortcut
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        isLocalTrack -> "本地无损曲库"
+                        isTrack -> "WebDAV 私人曲库"
+                        else -> station?.region?.label ?: "星海FM"
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = glass.textSecondary,
+                )
+                if (!isTrack && station != null) {
+                    Surface(
+                        onClick = {
+                            onDismiss()
+                            onOpenDetail()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = glass.nestedControlFill,
+                        border = BorderStroke(0.85.dp, glass.nestedControlBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = "节目单",
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("节目单", fontSize = 11.sp, color = glass.textPrimary)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             Box(
                 modifier = Modifier
                     .then(
-                        if (isTrack) Modifier.size(164.dp)
-                        else Modifier.width(228.dp).height(171.dp)
+                        if (isTrack) Modifier.size(176.dp)
+                        else Modifier.width(232.dp).height(174.dp)
                     )
                     .clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
@@ -278,7 +392,7 @@ fun NowPlayingModalSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
                 text = activeTrack?.title ?: (station?.name ?: "星海FM"),
@@ -286,6 +400,7 @@ fun NowPlayingModalSheet(
                 fontWeight = FontWeight.Bold,
                 color = glass.textPrimary,
                 maxLines = 2,
+                textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -297,6 +412,8 @@ fun NowPlayingModalSheet(
                 },
                 fontSize = 13.sp,
                 color = glass.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -328,38 +445,17 @@ fun NowPlayingModalSheet(
                 )
             }
 
-            if (isTrack && state.trackDurationMs > 0) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Slider(
-                    value = state.trackPositionMs.toFloat(),
-                    onValueChange = { onSeekTrack(it.toLong()) },
-                    valueRange = 0f..state.trackDurationMs.toFloat().coerceAtLeast(1f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentCrimson,
-                        activeTrackColor = AccentCrimson,
-                        inactiveTrackColor = glass.nestedControlBorder,
-                    ),
+            if (isTrack) {
+                Spacer(modifier = Modifier.height(16.dp))
+                TrackProgressScrubber(
+                    positionMs = state.trackPositionMs,
+                    durationMs = state.trackDurationMs,
+                    extension = activeTrack?.extension ?: "AUDIO",
+                    onSeek = onSeekTrack,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDurationMs(state.trackPositionMs),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = glass.textSecondary,
-                    )
-                    Text(
-                        text = formatDurationMs(state.trackDurationMs),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = glass.textSecondary,
-                    )
-                }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Primary Playback Controls
             Row(
@@ -368,7 +464,11 @@ fun NowPlayingModalSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onRandom) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = "随机电台", tint = glass.textSecondary)
+                    Icon(
+                        Icons.Rounded.Shuffle,
+                        contentDescription = if (isTrack) "随机播放" else "随机电台",
+                        tint = glass.textSecondary,
+                    )
                 }
                 IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一曲", modifier = Modifier.size(32.dp))
@@ -419,7 +519,7 @@ fun NowPlayingModalSheet(
             }
 
             if (!isTrack) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 GlassInsetPanel(
                     cornerRadius = 16.dp,
                     modifier = Modifier.fillMaxWidth(),
@@ -434,126 +534,498 @@ fun NowPlayingModalSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Volume Control
-            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+            // Single Unified Button hiding Volume + Audio DSP + Sleep Timer
+            Surface(
+                onClick = { controlsExpanded = !controlsExpanded },
+                shape = RoundedCornerShape(18.dp),
+                color = if (controlsExpanded) AccentCrimson.copy(alpha = 0.12f) else glass.nestedControlFill,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (controlsExpanded) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(onClick = onToggleMute) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (state.isMuted || state.volume == 0f)
-                                Icons.AutoMirrored.Rounded.VolumeOff
-                            else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "静音切换",
-                            tint = glass.textSecondary,
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = AccentCrimson,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "音量 · 音效 · 定时",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = glass.textPrimary,
                         )
                     }
-                    Slider(
-                        value = if (state.isMuted) 0f else state.volume,
-                        onValueChange = onVolumeChange,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = AccentCrimson,
-                            activeTrackColor = AccentCrimson,
-                            inactiveTrackColor = glass.nestedControlBorder,
-                        ),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Text(
+                            text = controlSummary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = glass.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (controlsExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (controlsExpanded) "收起" else "展开",
+                            tint = if (controlsExpanded) AccentCrimson else glass.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = controlsExpanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Volume Control
+                    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("音量调节", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                Text(
+                                    text = if (state.isMuted || displayVolumePct == 0) "已静音" else "$displayVolumePct%",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    color = AccentCrimson,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onToggleMute) {
+                                    Icon(
+                                        imageVector = if (state.isMuted || state.volume == 0f)
+                                            Icons.AutoMirrored.Rounded.VolumeOff
+                                        else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = "静音切换",
+                                        tint = glass.textSecondary,
+                                    )
+                                }
+                                Slider(
+                                    value = if (state.isMuted) 0f else state.volume,
+                                    onValueChange = onVolumeChange,
+                                    modifier = Modifier.weight(1f),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = AccentCrimson,
+                                        activeTrackColor = AccentCrimson,
+                                        inactiveTrackColor = glass.nestedControlBorder,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
+                    // Native Media3 Audio DSP Equalizer + Boost
+                    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Media3 原生音效引擎", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                EqPreset.entries.forEach { preset ->
+                                    val selected = state.eqPreset == preset
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onEqPresetChange(preset) },
+                                        label = { Text(preset.label, fontSize = 12.sp) },
+                                        colors = glassFilterChipColors(),
+                                        border = glassFilterChipBorder(selected),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(0, 3, 6).forEach { db ->
+                                    val selected = state.boostDb == db
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onBoostDbChange(db) },
+                                        label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
+                                        colors = glassFilterChipColors(),
+                                        border = glassFilterChipBorder(selected),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Sleep Timer with Custom Duration
+                    SleepTimerControlCard(
+                        sleepSecondsLeft = state.sleepSecondsLeft,
+                        activeSleepMinutes = state.activeSleepMinutes,
+                        onSetSleepTimer = onSetSleepTimer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackProgressScrubber(
+    positionMs: Long,
+    durationMs: Long,
+    extension: String,
+    onSeek: (Long) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val density = LocalDensity.current
+    var barWidthPx by remember { mutableIntStateOf(1) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val currentDurationMs by rememberUpdatedState(durationMs)
+    val currentOnSeek by rememberUpdatedState(onSeek)
+
+    val safeDuration = durationMs.coerceAtLeast(0L)
+    val liveFraction = if (safeDuration > 0L) {
+        (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val displayFraction = if (isDragging) dragFraction else liveFraction
+    val displayPosMs = if (safeDuration > 0L) {
+        (displayFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+    } else {
+        0L
+    }
+    val remainingMs = (safeDuration - displayPosMs).coerceAtLeast(0L)
+
+    val trackHeight by animateDpAsState(
+        targetValue = if (isDragging) 9.dp else 5.dp,
+        label = "scrubberTrackHeight",
+    )
+    val thumbSize by animateDpAsState(
+        targetValue = if (isDragging) 18.dp else 13.dp,
+        label = "scrubberThumbSize",
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val dur = currentDurationMs
+                        if (dur > 0L) {
+                            val w = barWidthPx.coerceAtLeast(1).toFloat()
+                            val f = (offset.x / w).coerceIn(0f, 1f)
+                            currentOnSeek((f * dur).toLong())
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            if (currentDurationMs > 0L) {
+                                isDragging = true
+                                val w = barWidthPx.coerceAtLeast(1).toFloat()
+                                dragFraction = (offset.x / w).coerceIn(0f, 1f)
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            if (isDragging) {
+                                change.consume()
+                                val w = barWidthPx.coerceAtLeast(1).toFloat()
+                                dragFraction = (change.position.x / w).coerceIn(0f, 1f)
+                            }
+                        },
+                        onDragEnd = {
+                            if (isDragging) {
+                                val dur = currentDurationMs
+                                if (dur > 0L) {
+                                    currentOnSeek((dragFraction * dur).toLong())
+                                }
+                                isDragging = false
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        },
+                    )
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            // Pill Rail
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(glass.insetFill)
+                    .border(0.75.dp, glass.nestedControlBorder, RoundedCornerShape(999.dp)),
+            ) {
+                if (safeDuration > 0L && displayFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(displayFraction.coerceIn(0.005f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFFFF6B5B), AccentCrimson)
+                                )
+                            ),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Glowing Thumb Indicator
+            if (safeDuration > 0L) {
+                val thumbPx = with(density) { thumbSize.toPx() }
+                val maxOffset = (barWidthPx - thumbPx).roundToInt().coerceAtLeast(0)
+                val xPx = ((displayFraction * barWidthPx) - thumbPx / 2f)
+                    .roundToInt()
+                    .coerceIn(0, maxOffset)
 
-            // Native Media3 Audio DSP Equalizer + Boost
-            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Media3 原生音效引擎", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EqPreset.entries.forEach { preset ->
-                            val selected = state.eqPreset == preset
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onEqPresetChange(preset) },
-                                label = { Text(preset.label, fontSize = 12.sp) },
-                                colors = glassFilterChipColors(),
-                                border = glassFilterChipBorder(selected),
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0, 3, 6).forEach { db ->
-                            val selected = state.boostDb == db
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onBoostDbChange(db) },
-                                label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
-                                colors = glassFilterChipColors(),
-                                border = glassFilterChipBorder(selected),
-                            )
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(x = xPx, y = 0) }
+                        .size(thumbSize)
+                        .shadow(elevation = if (isDragging) 6.dp else 3.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(2.dp, AccentCrimson, CircleShape),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatDurationMs(displayPosMs),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Medium,
+                color = if (isDragging) AccentCrimson else glass.textSecondary,
+            )
+            GlassInsetPanel(cornerRadius = 6.dp) {
+                Text(
+                    text = extension.ifBlank { "AUDIO" },
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = glass.textSecondary,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+            Text(
+                text = if (safeDuration > 0L) {
+                    "-${formatDurationMs(remainingMs)} / ${formatDurationMs(safeDuration)}"
+                } else {
+                    "--:--"
+                },
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = glass.textSecondary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SleepTimerControlCard(
+    sleepSecondsLeft: Int?,
+    activeSleepMinutes: Int?,
+    onSetSleepTimer: (Int?) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val presetMinutes = listOf(15, 30, 45, 60)
+    val isCustomActive = sleepSecondsLeft != null &&
+        activeSleepMinutes != null &&
+        activeSleepMinutes !in presetMinutes
+
+    var customEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var customInputText by rememberSaveable {
+        mutableStateOf(
+            if (isCustomActive && activeSleepMinutes != null) activeSleepMinutes.toString() else "25"
+        )
+    }
+
+    fun submitCustom() {
+        val parsed = customInputText.trim().toIntOrNull()
+        if (parsed != null && parsed > 0) {
+            onSetSleepTimer(parsed.coerceIn(1, 240))
+            customEditorOpen = false
+        }
+    }
+
+    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = sleepSecondsLeft?.let { "睡眠定时 · 剩余 ${formatDurationSeconds(it)}" } ?: "睡眠定时关闭",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = glass.textPrimary,
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Sleep Timer + Schedule shortcut
-            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = state.sleepSecondsLeft?.let { "睡眠定时 · 剩余 ${formatDurationSeconds(it)}" } ?: "睡眠定时关闭",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        if (!isTrack && station != null) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        onDismiss()
-                                        onOpenDetail()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("节目单", fontSize = 12.sp, color = glass.textSecondary)
-                            }
-                        }
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf<Int?>(null, 15, 30, 45, 60).forEach { mins ->
+                    val selected = if (mins == null) {
+                        sleepSecondsLeft == null
+                    } else {
+                        activeSleepMinutes == mins && sleepSecondsLeft != null
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf<Int?>(null, 15, 30, 45, 60).forEach { mins ->
-                            val selected = if (mins == null) {
-                                state.sleepSecondsLeft == null
-                            } else {
-                                state.activeSleepMinutes == mins && state.sleepSecondsLeft != null
-                            }
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSetSleepTimer(mins) },
-                                label = { Text(if (mins == null) "关闭" else "${mins}分钟", fontSize = 12.sp) },
-                                colors = glassFilterChipColors(),
-                                border = glassFilterChipBorder(selected),
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            customEditorOpen = false
+                            onSetSleepTimer(mins)
+                        },
+                        label = { Text(if (mins == null) "关闭" else "${mins}分钟", fontSize = 12.sp) },
+                        colors = glassFilterChipColors(),
+                        border = glassFilterChipBorder(selected),
+                    )
+                }
+                FilterChip(
+                    selected = customEditorOpen || isCustomActive,
+                    onClick = { customEditorOpen = !customEditorOpen },
+                    label = {
+                        Text(
+                            text = if (isCustomActive) "自定义 ${activeSleepMinutes}分" else "自定义",
+                            fontSize = 12.sp,
+                        )
+                    },
+                    colors = glassFilterChipColors(),
+                    border = glassFilterChipBorder(customEditorOpen || isCustomActive),
+                )
+            }
+
+            AnimatedVisibility(visible = customEditorOpen) {
+                GlassInsetPanel(
+                    cornerRadius = 14.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val cur = customInputText.toIntOrNull() ?: 25
+                                customInputText = (cur - 5).coerceIn(1, 240).toString()
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Rounded.Remove, contentDescription = "减少5分钟", tint = glass.textPrimary, modifier = Modifier.size(16.dp))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(glass.controlFill)
+                                .border(0.9.dp, glass.nestedControlBorder, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicTextField(
+                                value = customInputText,
+                                onValueChange = { next ->
+                                    if (next.length <= 3 && next.all { it.isDigit() }) {
+                                        customInputText = next
+                                    }
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { submitCustom() }),
+                                textStyle = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = glass.textPrimary,
+                                    textAlign = TextAlign.Center,
+                                ),
+                                cursorBrush = SolidColor(AccentCrimson),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp),
                             )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                val cur = customInputText.toIntOrNull() ?: 25
+                                customInputText = (cur + 5).coerceIn(1, 240).toString()
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "增加5分钟", tint = glass.textPrimary, modifier = Modifier.size(16.dp))
+                        }
+
+                        Text(
+                            text = "分钟",
+                            fontSize = 12.sp,
+                            color = glass.textSecondary,
+                        )
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Button(
+                            onClick = { submitCustom() },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Text("设定", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -735,7 +1207,7 @@ fun PlaybackSettingsModalSheet(
                     Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
                 }
                 Text(
-                    text = "v1.1.1",
+                    text = "v1.1.2",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = glass.textSecondary,
@@ -820,38 +1292,12 @@ fun PlaybackSettingsModalSheet(
                 }
             }
 
-            // Sleep Timer
-            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = state.sleepSecondsLeft?.let { "睡眠定时 · 剩余 ${formatDurationSeconds(it)}" } ?: "睡眠定时关闭",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = glass.textPrimary,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf<Int?>(null, 15, 30, 45, 60).forEach { mins ->
-                            val selected = if (mins == null) {
-                                state.sleepSecondsLeft == null
-                            } else {
-                                state.activeSleepMinutes == mins && state.sleepSecondsLeft != null
-                            }
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSetSleepTimer(mins) },
-                                label = { Text(if (mins == null) "关闭" else "${mins}分钟", fontSize = 12.sp) },
-                                colors = glassFilterChipColors(),
-                                border = glassFilterChipBorder(selected),
-                            )
-                        }
-                    }
-                }
-            }
+            // Sleep Timer with Custom Duration
+            SleepTimerControlCard(
+                sleepSecondsLeft = state.sleepSecondsLeft,
+                activeSleepMinutes = state.activeSleepMinutes,
+                onSetSleepTimer = onSetSleepTimer,
+            )
 
             // Theme Mode & Layered Glass Transparency Control
             GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {

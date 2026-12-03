@@ -45,7 +45,9 @@ internal fun cleanTrackMetadataForSearch(raw: String): String {
     return raw
         .replace(Regex("""^\d{1,3}[\s._-]+"""), "")
         .replace(Regex("""\[[^\]]*]"""), " ")
-        .replace(Regex("""\((?:feat\.?|ft\.?|live|remaster(?:ed)?|flac|320k|lossless|hq|sq|版|伴奏)[^)]*\)""", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("""【[^】]*】"""), " ")
+        .replace(Regex("""[（(](?:feat\.?|ft\.?|live|remaster(?:ed)?|flac|320k|lossless|hq|sq|现场|伴奏|纯音乐|版)[^)）]*[)）]""", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("""\s+-\s+(?:live|现场|伴奏).*$""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""\s+"""), " ")
         .trim()
 }
@@ -178,54 +180,72 @@ class TrackCoverManager(private val context: Context) {
         artist: String,
         album: String,
     ): String? {
+        val primaryArtist = artist
+            .split(Regex("""\s*[/、&,]\s*|\s+feat\.?\s+|\s+ft\.?\s+""", RegexOption.IGNORE_CASE))
+            .firstOrNull()
+            ?.trim()
+            .orEmpty()
         val queries = buildList {
-            if (artist.isNotBlank() && album.isNotBlank()) add("$artist $album")
-            if (artist.isNotBlank() && title.isNotBlank()) add("$artist $title")
+            if (primaryArtist.isNotBlank() && album.isNotBlank()) add("$primaryArtist $album")
+            if (primaryArtist.isNotBlank() && title.isNotBlank()) add("$primaryArtist $title")
             if (title.isNotBlank()) add(title)
             if (album.isNotBlank() && album != title) add(album)
         }.distinct()
 
-        for (query in queries.take(2)) {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val entity = if (album.isNotBlank() && query == "$artist $album") "album" else "song"
-            val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=5&country=CN"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .build()
+        val normArtist = primaryArtist.lowercase()
+        val normTitle = title.lowercase()
+        val normAlbum = album.lowercase()
+        val minRequiredScore = if (normArtist.isNotBlank() || normTitle.isNotBlank()) 3 else 2
 
-            val hit = try {
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val body = resp.body?.string().orEmpty()
-                    if (body.isBlank()) return@use null
-                    val results = JSONObject(body).optJSONArray("results") ?: return@use null
-                    var bestUrl: String? = null
-                    var bestScore = -1
-                    for (i in 0 until results.length()) {
-                        val item = results.optJSONObject(i) ?: continue
-                        val art100 = item.optString("artworkUrl100")
-                        if (!art100.startsWith("https://")) continue
+        for (country in listOf("CN", "HK", "US")) {
+            for (query in queries.take(2)) {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val entity = if (album.isNotBlank() && query == "$primaryArtist $album") "album" else "song"
+                val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=6&country=$country"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build()
 
-                        val resArtist = item.optString("artistName").lowercase()
-                        val resTrack = item.optString("trackName").lowercase()
-                        val resAlbum = item.optString("collectionName").lowercase()
+                val hit = try {
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) return@use null
+                        val results = JSONObject(body).optJSONArray("results") ?: return@use null
+                        var bestUrl: String? = null
+                        var bestScore = -1
+                        for (i in 0 until results.length()) {
+                            val item = results.optJSONObject(i) ?: continue
+                            val art100 = item.optString("artworkUrl100")
+                            if (!art100.startsWith("https://")) continue
 
-                        var score = 1
-                        if (artist.isNotBlank() && resArtist.contains(artist.lowercase())) score += 4
-                        if (title.isNotBlank() && resTrack.contains(title.lowercase())) score += 3
-                        if (album.isNotBlank() && resAlbum.contains(album.lowercase())) score += 2
-                        if (score > bestScore) {
-                            bestScore = score
-                            bestUrl = art100.replace("100x100bb", "600x600bb")
+                            val resArtist = item.optString("artistName").lowercase()
+                            val resTrack = item.optString("trackName").lowercase()
+                            val resAlbum = item.optString("collectionName").lowercase()
+
+                            var score = 0
+                            if (normArtist.isNotBlank() && (resArtist.contains(normArtist) || normArtist.contains(resArtist))) {
+                                score += 4
+                            }
+                            if (normTitle.isNotBlank() && (resTrack.contains(normTitle) || normTitle.contains(resTrack))) {
+                                score += 3
+                            }
+                            if (normAlbum.isNotBlank() && (resAlbum.contains(normAlbum) || normAlbum.contains(resAlbum))) {
+                                score += 2
+                            }
+                            if (score >= minRequiredScore && score > bestScore) {
+                                bestScore = score
+                                bestUrl = art100.replace("100x100bb", "600x600bb")
+                            }
                         }
+                        bestUrl
                     }
-                    bestUrl
+                } catch (_: Exception) {
+                    null
                 }
-            } catch (_: Exception) {
-                null
+                if (hit != null) return hit
             }
-            if (hit != null) return hit
         }
         return null
     }

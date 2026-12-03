@@ -242,13 +242,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            syncPlaybackState()
             if (playbackState == Player.STATE_ENDED &&
                 _uiState.value.sourceMode.isTrackMode &&
                 wantsPlayback
             ) {
                 playNextTrackInQueue()
+                return
             }
+            syncPlaybackState()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -440,18 +441,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startTickerLoop() {
         viewModelScope.launch {
+            var radioMsAccumulator = 0L
             while (true) {
-                delay(1000)
+                val tickMs = if (_uiState.value.sourceMode.isTrackMode) 250L else 1000L
+                delay(tickMs)
                 val state = _uiState.value
                 val ctrl = activeController()
                 if (state.status == PlaybackStatus.PLAYING) {
-                    if (state.sourceMode == SourceMode.RADIO) {
-                        _uiState.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+                    if (!state.sourceMode.isTrackMode) {
+                        radioMsAccumulator += tickMs
+                        if (radioMsAccumulator >= 1000L) {
+                            val secDelta = (radioMsAccumulator / 1000L).toInt()
+                            radioMsAccumulator %= 1000L
+                            _uiState.update { it.copy(elapsedSeconds = it.elapsedSeconds + secDelta) }
+                        }
                     } else if (ctrl != null) {
+                        radioMsAccumulator = 0L
                         val pos = ctrl.currentPosition.coerceAtLeast(0L)
-                        val dur = ctrl.duration.takeIf { it > 0 } ?: 0L
+                        val dur = ctrl.duration.takeIf { it > 0 } ?: state.trackDurationMs
                         _uiState.update { it.copy(trackPositionMs = pos, trackDurationMs = dur) }
                     }
+                } else {
+                    radioMsAccumulator = 0L
                 }
             }
         }
@@ -480,6 +491,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ctrl.playbackState == Player.STATE_IDLE -> PlaybackStatus.IDLE
             else -> if (ctrl.playWhenReady) PlaybackStatus.CONNECTING else PlaybackStatus.PAUSED
         }
+        val trackDur = if (_uiState.value.sourceMode.isTrackMode) {
+            ctrl.duration.takeIf { it > 0 } ?: _uiState.value.trackDurationMs
+        } else {
+            _uiState.value.trackDurationMs
+        }
+        val trackPos = if (_uiState.value.sourceMode.isTrackMode) {
+            ctrl.currentPosition.coerceAtLeast(0L)
+        } else {
+            _uiState.value.trackPositionMs
+        }
         if (newStatus == PlaybackStatus.PLAYING) {
             reconnectCount = 0
             pausedAtMs = 0L
@@ -487,13 +508,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     status = newStatus,
+                    trackPositionMs = trackPos,
+                    trackDurationMs = trackDur,
                     errorMessage = null,
                     isReconnecting = false,
                     reconnectSecondsLeft = 0,
                 )
             }
         } else {
-            _uiState.update { it.copy(status = newStatus) }
+            _uiState.update {
+                it.copy(
+                    status = newStatus,
+                    trackPositionMs = trackPos,
+                    trackDurationMs = trackDur,
+                )
+            }
         }
     }
 
@@ -624,10 +653,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctrl.play()
     }
 
-    fun playTrack(track: AudioTrack, queue: List<AudioTrack>) {
+    fun playTrack(track: AudioTrack, queue: List<AudioTrack>, forceRestart: Boolean = false) {
         val state = _uiState.value
         val existingCtrl = activeController()
-        if (state.sourceMode.isTrackMode && state.currentTrack?.id == track.id) {
+        if (!forceRestart && state.sourceMode.isTrackMode && state.currentTrack?.id == track.id) {
             val isActuallyActive = state.status == PlaybackStatus.PLAYING ||
                 (state.status == PlaybackStatus.CONNECTING && existingCtrl != null && wantsPlayback)
             if (isActuallyActive) {
@@ -725,10 +754,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun playNextTrackInQueue() {
         val state = _uiState.value
         val queue = state.trackQueue
-        if (queue.isEmpty()) return
+        if (queue.isEmpty()) {
+            wantsPlayback = false
+            syncPlaybackState()
+            return
+        }
         val idx = state.currentTrack?.let { cur -> queue.indexOfFirst { it.id == cur.id } } ?: -1
         val next = queue[(idx + 1) % queue.size]
-        playTrack(next, queue)
+        playTrack(next, queue, forceRestart = true)
     }
 
     fun togglePlayPause() {

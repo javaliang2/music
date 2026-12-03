@@ -58,7 +58,7 @@ fun buildGlassPalette(isDark: Boolean, rawOpacity: Float): GlassPalette {
         val layer1Alpha = (alpha * 0.78f).coerceIn(0.36f, 0.86f)
         val insetAlpha = (0.40f + 0.22f * alpha).coerceIn(0.42f, 0.64f)
         val controlAlpha = (alpha * 0.72f).coerceIn(0.32f, 0.80f)
-        val dockAlpha = (alpha * 0.90f).coerceIn(0.54f, 0.94f)
+        val dockAlpha = (0.76f + 0.18f * alpha).coerceIn(0.80f, 0.96f)
         val sheetAlpha = (alpha * 0.96f).coerceIn(0.74f, 0.96f)
         GlassPalette(
             isDark = true,
@@ -92,7 +92,7 @@ fun buildGlassPalette(isDark: Boolean, rawOpacity: Float): GlassPalette {
     } else {
         val layer1Alpha = (alpha * 0.84f).coerceIn(0.42f, 0.90f)
         val controlAlpha = (alpha * 0.82f).coerceIn(0.38f, 0.88f)
-        val dockAlpha = (alpha * 0.92f).coerceIn(0.58f, 0.95f)
+        val dockAlpha = (0.91f + 0.07f * alpha).coerceIn(0.92f, 0.98f)
         val sheetAlpha = (alpha * 0.97f).coerceIn(0.80f, 0.97f)
         GlassPalette(
             isDark = false,
@@ -112,9 +112,9 @@ fun buildGlassPalette(isDark: Boolean, rawOpacity: Float): GlassPalette {
             controlBorder = Color(0xFF0F172A).copy(alpha = 0.15f),
             nestedControlFill = Color(0xFF0F172A).copy(alpha = (0.060f + 0.035f * alpha).coerceIn(0.068f, 0.105f)),
             nestedControlBorder = Color(0xFF0F172A).copy(alpha = 0.15f),
-            dockFill = Color(0xFFF3F6FB).copy(alpha = dockAlpha),
-            dockSheenTop = Color.White.copy(alpha = 0.48f),
-            dockBorder = Color.White.copy(alpha = 0.90f),
+            dockFill = Color(0xFFF6F8FD).copy(alpha = dockAlpha),
+            dockSheenTop = Color.White.copy(alpha = 0.56f),
+            dockBorder = Color(0xFF0F172A).copy(alpha = 0.14f),
             sheetFill = Color(0xFFEDF1F8).copy(alpha = sheetAlpha),
             textPrimary = Color(0xFF101319),
             textSecondary = Color(0xFF3D4452),
