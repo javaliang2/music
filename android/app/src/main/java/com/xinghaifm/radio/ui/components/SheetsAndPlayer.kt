@@ -933,71 +933,65 @@ private fun CompactThreeLineLyricsBox(
         }
     }
 
-    GlassInsetPanel(
-        cornerRadius = 18.dp,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable {
                 if (lyrics.isEmpty() && !loading) onRetryOnline() else onOpenFullLyrics()
-            },
+            }
+            .heightIn(min = 74.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 76.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                loading -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            color = AccentCrimson,
-                            strokeWidth = 1.8.dp,
-                        )
-                        Text(
-                            text = "正在匹配歌词…",
-                            fontSize = 12.sp,
-                            color = glass.textSecondary,
-                        )
-                    }
-                }
-                displaySlots.isEmpty() -> {
+        when {
+            loading -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        color = AccentCrimson,
+                        strokeWidth = 1.8.dp,
+                    )
                     Text(
-                        text = "暂无歌词 · 点击联网匹配",
+                        text = "正在匹配歌词…",
                         fontSize = 12.sp,
                         color = glass.textSecondary,
-                        textAlign = TextAlign.Center,
                     )
                 }
-                else -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        displaySlots.forEach { (text, isActive) ->
-                            Text(
-                                text = text.ifEmpty { " " },
-                                fontSize = if (isActive) 13.5.sp else 12.sp,
-                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                color = when {
-                                    text.isEmpty() -> Color.Transparent
-                                    isActive -> AccentCrimson
-                                    else -> glass.textSecondary.copy(alpha = 0.78f)
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 18.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+            }
+            displaySlots.isEmpty() -> {
+                Text(
+                    text = "暂无歌词 · 点击联网匹配",
+                    fontSize = 12.sp,
+                    color = glass.textSecondary.copy(alpha = 0.80f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            else -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    displaySlots.forEach { (text, isActive) ->
+                        Text(
+                            text = text.ifEmpty { " " },
+                            fontSize = if (isActive) 13.5.sp else 12.sp,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                text.isEmpty() -> Color.Transparent
+                                isActive -> AccentCrimson
+                                else -> glass.textSecondary.copy(alpha = 0.78f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
