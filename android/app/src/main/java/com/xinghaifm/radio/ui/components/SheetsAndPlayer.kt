@@ -1,5 +1,6 @@
 package com.xinghaifm.radio.ui.components
 
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -90,6 +91,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -110,6 +112,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -122,6 +125,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.LyricLine
@@ -321,6 +325,22 @@ fun NowPlayingModalSheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val dialogView = LocalView.current
+        val keepScreenAwake = state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING
+        DisposableEffect(dialogView, keepScreenAwake) {
+            dialogView.keepScreenOn = keepScreenAwake
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            if (keepScreenAwake) {
+                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            onDispose {
+                dialogView.keepScreenOn = false
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -349,64 +369,27 @@ fun NowPlayingModalSheet(
                     .navigationBarsPadding(),
             ) {
                 val minViewportHeight = maxHeight
+                val topTrackInlineLayout = isTrack && !showLyrics
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = minViewportHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = 22.dp,
+                            vertical = if (topTrackInlineLayout) 10.dp else 14.dp,
+                        ),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Top header bar: Collapse + Mode Title + Program Guide
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            onClick = onDismiss,
-                            shape = CircleShape,
-                            color = glass.nestedControlFill,
-                            border = BorderStroke(0.85.dp, glass.nestedControlBorder),
-                            modifier = Modifier.size(40.dp),
+                    val headerContent: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "收起全屏播放器",
-                                    tint = glass.textPrimary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = when {
-                                    isLocalTrack -> "本地无损曲库"
-                                    isTrack -> "WebDAV 私人曲库"
-                                    else -> station?.region?.label ?: "星海FM"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = glass.textSecondary,
-                            )
-                            Text(
-                                text = if (activeTrack != null) activeTrack.extension else (station?.frequency ?: "FM"),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = AccentCrimson,
-                            )
-                        }
-
-                        if (!isTrack && station != null) {
                             Surface(
-                                onClick = {
-                                    onDismiss()
-                                    onOpenDetail()
-                                },
+                                onClick = onDismiss,
                                 shape = CircleShape,
                                 color = glass.nestedControlFill,
                                 border = BorderStroke(0.85.dp, glass.nestedControlBorder),
@@ -414,289 +397,343 @@ fun NowPlayingModalSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CalendarMonth,
-                                        contentDescription = "节目单",
-                                        tint = AccentCrimson,
-                                        modifier = Modifier.size(18.dp),
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "收起全屏播放器",
+                                        tint = glass.textPrimary,
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
-                        } else if (isTrack) {
-                            Surface(
-                                onClick = { showLyrics = !showLyrics },
-                                shape = CircleShape,
-                                color = if (showLyrics) AccentCrimson.copy(alpha = 0.16f) else glass.nestedControlFill,
-                                border = BorderStroke(
-                                    width = 0.85.dp,
-                                    color = if (showLyrics) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
-                                ),
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lyrics,
-                                        contentDescription = if (showLyrics) "切换封面" else "查看歌词",
-                                        tint = if (showLyrics) AccentCrimson else glass.textPrimary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = when {
+                                        isLocalTrack -> "本地无损曲库"
+                                        isTrack -> "WebDAV 私人曲库"
+                                        else -> station?.region?.label ?: "星海FM"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = glass.textSecondary,
+                                )
+                                Text(
+                                    text = if (activeTrack != null) activeTrack.extension else (station?.frequency ?: "FM"),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentCrimson,
+                                )
                             }
-                        } else {
-                            Spacer(modifier = Modifier.size(40.dp))
+
+                            if (!isTrack && station != null) {
+                                Surface(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenDetail()
+                                    },
+                                    shape = CircleShape,
+                                    color = glass.nestedControlFill,
+                                    border = BorderStroke(0.85.dp, glass.nestedControlBorder),
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CalendarMonth,
+                                            contentDescription = "节目单",
+                                            tint = AccentCrimson,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            } else if (isTrack) {
+                                Surface(
+                                    onClick = { showLyrics = !showLyrics },
+                                    shape = CircleShape,
+                                    color = if (showLyrics) AccentCrimson.copy(alpha = 0.16f) else glass.nestedControlFill,
+                                    border = BorderStroke(
+                                        width = 0.85.dp,
+                                        color = if (showLyrics) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
+                                    ),
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lyrics,
+                                            contentDescription = if (showLyrics) "返回封面" else "全屏歌词",
+                                            tint = if (showLyrics) AccentCrimson else glass.textPrimary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.size(40.dp))
+                            }
                         }
                     }
 
-                    // Center Hero Stage: Artwork / Synced Lyrics + Title + Status + Progress/Dial + Transport
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (isTrack && showLyrics) {
-                            SyncedLyricsStage(
-                                lyrics = state.currentTrackLyrics,
-                                sourceLabel = state.lyricsSourceLabel,
-                                loading = state.lyricsLoading,
-                                positionMs = state.trackPositionMs,
-                                onSeek = onSeekTrack,
-                                onRetryOnline = onRetryOnlineLyrics,
-                                onCloseLyrics = { showLyrics = false },
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .then(
-                                        if (isTrack) Modifier.size(224.dp)
-                                        else Modifier.width(268.dp).height(201.dp)
-                                    )
-                                    .shadow(elevation = 16.dp, shape = RoundedCornerShape(28.dp))
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .border(1.dp, glass.cardBorderTop, RoundedCornerShape(28.dp))
-                                    .then(
-                                        if (isTrack) Modifier.clickable { showLyrics = true } else Modifier
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (activeTrack != null) {
-                                    val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
-                                    if (trackArt != null) {
-                                        Image(
-                                            bitmap = trackArt,
-                                            contentDescription = activeTrack.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .background(AccentCrimson.copy(alpha = 0.16f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
-                                                contentDescription = null,
-                                                tint = AccentCrimson,
-                                                modifier = Modifier.size(72.dp),
-                                            )
-                                        }
-                                    }
-                                    if (state.currentTrackLyrics.isNotEmpty()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = Color.Black.copy(alpha = 0.45f),
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(10.dp),
-                                        ) {
-                                            Text(
-                                                text = "点击看歌词",
-                                                fontSize = 10.sp,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                } else if (station != null) {
-                                    StationArtworkTile(station = station, compact = false, modifier = Modifier.matchParentSize())
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(22.dp))
-
-                        Text(
-                            text = activeTrack?.title ?: (station?.name ?: "星海FM"),
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = glass.textPrimary,
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = if (activeTrack != null) {
-                                val defaultSource = if (isLocalTrack) "本地曲库" else "远程 WebDAV 曲库"
-                                val rgBadge = if (state.replayGainEnabled && abs(state.activeReplayGainDb) > 0.15f) {
-                                    String.format(Locale.US, " · RG %+.1fdB", state.activeReplayGainDb)
-                                } else {
-                                    ""
-                                }
-                                "${activeTrack.artist.ifBlank { defaultSource }} · ${activeTrack.extension}$rgBadge"
-                            } else {
-                                "${station?.frequency ?: ""} · ${station?.city ?: ""} · ${station?.codec ?: ""} ${station?.bitrate ?: 0}kbps"
-                            },
-                            fontSize = 13.sp,
-                            color = glass.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    val centerHeroStage: @Composable () -> Unit = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    top = if (topTrackInlineLayout) 6.dp else 12.dp,
+                                    bottom = if (topTrackInlineLayout) 10.dp else 12.dp,
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            LiveSpectrumBars(status = state.status, barCount = 12)
-                            Text(
-                                text = when {
-                                    state.isReconnecting -> "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
-                                    state.status == PlaybackStatus.PLAYING && isLocalTrack ->
-                                        "本地曲库播放中 · ${activeTrack?.folderLabel?.ifBlank { "本机音频" } ?: "本机音频"}"
-                                    state.status == PlaybackStatus.PLAYING && isTrack ->
-                                        "远程曲库播放中"
-                                    state.status == PlaybackStatus.PLAYING ->
-                                        "直播中 · 已收听 ${formatDurationSeconds(state.elapsedSeconds)}"
-                                    state.status == PlaybackStatus.CONNECTING ->
-                                        if (isTrack) "正在加载音频…" else "正在缓冲连接直播流…"
-                                    state.status == PlaybackStatus.ERROR -> state.errorMessage ?: "播放出错"
-                                    else -> if (isTrack) {
-                                        if (isLocalTrack) "本地音乐待命" else "远程曲库待命"
-                                    } else {
-                                        station?.currentProgram ?: "准备收听"
-                                    }
-                                },
-                                fontSize = 12.sp,
-                                color = if (state.status == PlaybackStatus.ERROR) AccentCrimson else glass.textSecondary,
-                            )
-                        }
-
-                        if (isTrack) {
-                            Spacer(modifier = Modifier.height(20.dp))
-                            TrackProgressScrubber(
-                                positionMs = state.trackPositionMs,
-                                durationMs = state.trackDurationMs,
-                                extension = activeTrack?.extension ?: "AUDIO",
-                                onSeek = onSeekTrack,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        // Primary Playback Controls
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isTrack) {
-                                IconButton(onClick = onCyclePlayMode) {
-                                    val modeIcon = when (state.trackPlayMode) {
-                                        TrackPlayMode.LOOP_ALL -> Icons.Rounded.Repeat
-                                        TrackPlayMode.SINGLE_LOOP -> Icons.Rounded.RepeatOne
-                                        TrackPlayMode.SHUFFLE -> Icons.Rounded.Shuffle
-                                    }
-                                    Icon(
-                                        imageVector = modeIcon,
-                                        contentDescription = state.trackPlayMode.label,
-                                        tint = AccentCrimson,
-                                    )
-                                }
-                            } else {
-                                IconButton(onClick = onRandom) {
-                                    Icon(
-                                        Icons.Rounded.Shuffle,
-                                        contentDescription = "随机电台",
-                                        tint = glass.textSecondary,
-                                    )
-                                }
-                            }
-                            IconButton(onClick = onPrev, modifier = Modifier.size(50.dp)) {
-                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一曲", tint = glass.textPrimary, modifier = Modifier.size(34.dp))
-                            }
-                            Surface(
-                                onClick = onTogglePlayPause,
-                                shape = CircleShape,
-                                color = AccentCrimson,
-                                modifier = Modifier.size(68.dp),
-                                shadowElevation = 8.dp,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    when (state.status) {
-                                        PlaybackStatus.CONNECTING -> CircularProgressIndicator(
-                                            modifier = Modifier.size(26.dp),
-                                            color = Color.White,
-                                            strokeWidth = 2.5.dp,
-                                        )
-                                        PlaybackStatus.PLAYING -> Icon(
-                                            imageVector = Icons.Rounded.Pause,
-                                            contentDescription = "暂停",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(34.dp),
-                                        )
-                                        else -> Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = "播放",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(36.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            IconButton(onClick = onNext, modifier = Modifier.size(50.dp)) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = "下一曲", tint = glass.textPrimary, modifier = Modifier.size(34.dp))
-                            }
-                            if (!isTrack && station != null) {
-                                IconButton(onClick = { onToggleFavorite(station.id) }) {
-                                    Icon(
-                                        imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                        contentDescription = "收藏",
-                                        tint = if (isFav) AccentCrimson else glass.textSecondary,
-                                    )
-                                }
-                            } else if (isTrack) {
-                                Text(
-                                    text = state.trackPlayMode.label.take(2),
-                                    fontSize = 11.sp,
-                                    color = glass.textSecondary,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .width(48.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .clickable(onClick = onCyclePlayMode)
-                                        .padding(vertical = 6.dp),
+                            if (isTrack && showLyrics) {
+                                SyncedLyricsStage(
+                                    lyrics = state.currentTrackLyrics,
+                                    sourceLabel = state.lyricsSourceLabel,
+                                    loading = state.lyricsLoading,
+                                    positionMs = state.trackPositionMs,
+                                    onSeek = onSeekTrack,
+                                    onRetryOnline = onRetryOnlineLyrics,
+                                    onCloseLyrics = { showLyrics = false },
                                 )
                             } else {
-                                Spacer(modifier = Modifier.size(48.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .then(
+                                            if (isTrack) Modifier.size(190.dp)
+                                            else Modifier.width(268.dp).height(201.dp)
+                                        )
+                                        .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .border(1.dp, glass.cardBorderTop, RoundedCornerShape(26.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (activeTrack != null) {
+                                        val trackArt = state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(activeTrack)]
+                                        if (trackArt != null) {
+                                            Image(
+                                                bitmap = trackArt,
+                                                contentDescription = activeTrack.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .background(AccentCrimson.copy(alpha = 0.16f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isLocalTrack) Icons.Rounded.MusicNote else Icons.Rounded.LibraryMusic,
+                                                    contentDescription = null,
+                                                    tint = AccentCrimson,
+                                                    modifier = Modifier.size(64.dp),
+                                                )
+                                            }
+                                        }
+                                    } else if (station != null) {
+                                        StationArtworkTile(station = station, compact = false, modifier = Modifier.matchParentSize())
+                                    }
+                                }
                             }
-                        }
 
-                        if (!isTrack) {
-                            Spacer(modifier = Modifier.height(18.dp))
-                            GlassInsetPanel(
-                                cornerRadius = 16.dp,
-                                modifier = Modifier.fillMaxWidth(),
+                            if (topTrackInlineLayout) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                CompactThreeLineLyricsBox(
+                                    lyrics = state.currentTrackLyrics,
+                                    loading = state.lyricsLoading,
+                                    positionMs = state.trackPositionMs,
+                                    onOpenFullLyrics = { showLyrics = true },
+                                    onRetryOnline = onRetryOnlineLyrics,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            } else {
+                                Spacer(modifier = Modifier.height(20.dp))
+                            }
+
+                            Text(
+                                text = activeTrack?.title ?: (station?.name ?: "星海FM"),
+                                fontSize = if (topTrackInlineLayout) 18.5.sp else 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = glass.textPrimary,
+                                maxLines = if (topTrackInlineLayout) 1 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(if (topTrackInlineLayout) 3.dp else 5.dp))
+                            Text(
+                                text = if (activeTrack != null) {
+                                    val defaultSource = if (isLocalTrack) "本地曲库" else "远程 WebDAV 曲库"
+                                    val rgBadge = if (state.replayGainEnabled && abs(state.activeReplayGainDb) > 0.15f) {
+                                        String.format(Locale.US, " · RG %+.1fdB", state.activeReplayGainDb)
+                                    } else {
+                                        ""
+                                    }
+                                    "${activeTrack.artist.ifBlank { defaultSource }} · ${activeTrack.extension}$rgBadge"
+                                } else {
+                                    "${station?.frequency ?: ""} · ${station?.city ?: ""} · ${station?.codec ?: ""} ${station?.bitrate ?: 0}kbps"
+                                },
+                                fontSize = if (topTrackInlineLayout) 12.sp else 13.sp,
+                                color = glass.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
+                            Spacer(modifier = Modifier.height(if (topTrackInlineLayout) 7.dp else 14.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                                    FmDialScaleRow(
-                                        stations = state.stations,
-                                        activeStation = station,
-                                        onSelectStation = onSelectStation,
+                                LiveSpectrumBars(status = state.status, barCount = 10)
+                                Text(
+                                    text = when {
+                                        state.isReconnecting -> "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
+                                        state.status == PlaybackStatus.PLAYING && isLocalTrack ->
+                                            "本地曲库播放中 · ${activeTrack?.folderLabel?.ifBlank { "本机音频" } ?: "本机音频"}"
+                                        state.status == PlaybackStatus.PLAYING && isTrack ->
+                                            "远程曲库播放中"
+                                        state.status == PlaybackStatus.PLAYING ->
+                                            "直播中 · 已收听 ${formatDurationSeconds(state.elapsedSeconds)}"
+                                        state.status == PlaybackStatus.CONNECTING ->
+                                            if (isTrack) "正在加载音频…" else "正在缓冲连接直播流…"
+                                        state.status == PlaybackStatus.ERROR -> state.errorMessage ?: "播放出错"
+                                        else -> if (isTrack) {
+                                            if (isLocalTrack) "本地音乐待命" else "远程曲库待命"
+                                        } else {
+                                            station?.currentProgram ?: "准备收听"
+                                        }
+                                    },
+                                    fontSize = if (topTrackInlineLayout) 11.5.sp else 12.sp,
+                                    color = if (state.status == PlaybackStatus.ERROR) AccentCrimson else glass.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            if (isTrack) {
+                                Spacer(modifier = Modifier.height(if (topTrackInlineLayout) 12.dp else 18.dp))
+                                TrackProgressScrubber(
+                                    positionMs = state.trackPositionMs,
+                                    durationMs = state.trackDurationMs,
+                                    extension = activeTrack?.extension ?: "AUDIO",
+                                    onSeek = onSeekTrack,
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(if (topTrackInlineLayout) 14.dp else 22.dp))
+
+                            // Primary Playback Controls
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (isTrack) {
+                                    IconButton(onClick = onCyclePlayMode) {
+                                        val modeIcon = when (state.trackPlayMode) {
+                                            TrackPlayMode.LOOP_ALL -> Icons.Rounded.Repeat
+                                            TrackPlayMode.SINGLE_LOOP -> Icons.Rounded.RepeatOne
+                                            TrackPlayMode.SHUFFLE -> Icons.Rounded.Shuffle
+                                        }
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = state.trackPlayMode.label,
+                                            tint = AccentCrimson,
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = onRandom) {
+                                        Icon(
+                                            Icons.Rounded.Shuffle,
+                                            contentDescription = "随机电台",
+                                            tint = glass.textSecondary,
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一曲", tint = glass.textPrimary, modifier = Modifier.size(32.dp))
+                                }
+                                Surface(
+                                    onClick = onTogglePlayPause,
+                                    shape = CircleShape,
+                                    color = AccentCrimson,
+                                    modifier = Modifier.size(if (topTrackInlineLayout) 62.dp else 68.dp),
+                                    shadowElevation = 8.dp,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        when (state.status) {
+                                            PlaybackStatus.CONNECTING -> CircularProgressIndicator(
+                                                modifier = Modifier.size(24.dp),
+                                                color = Color.White,
+                                                strokeWidth = 2.5.dp,
+                                            )
+                                            PlaybackStatus.PLAYING -> Icon(
+                                                imageVector = Icons.Rounded.Pause,
+                                                contentDescription = "暂停",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(32.dp),
+                                            )
+                                            else -> Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "播放",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = "下一曲", tint = glass.textPrimary, modifier = Modifier.size(32.dp))
+                                }
+                                if (!isTrack && station != null) {
+                                    IconButton(onClick = { onToggleFavorite(station.id) }) {
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            contentDescription = "收藏",
+                                            tint = if (isFav) AccentCrimson else glass.textSecondary,
+                                        )
+                                    }
+                                } else if (isTrack) {
+                                    Text(
+                                        text = state.trackPlayMode.label.take(2),
+                                        fontSize = 11.sp,
+                                        color = glass.textSecondary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .width(48.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(onClick = onCyclePlayMode)
+                                            .padding(vertical = 6.dp),
                                     )
+                                } else {
+                                    Spacer(modifier = Modifier.size(48.dp))
+                                }
+                            }
+
+                            if (!isTrack) {
+                                Spacer(modifier = Modifier.height(18.dp))
+                                GlassInsetPanel(
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                        FmDialScaleRow(
+                                            stations = state.stations,
+                                            activeStation = station,
+                                            onSelectStation = onSelectStation,
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    if (topTrackInlineLayout) {
+                        // Anchor header + album cover + 3-line lyrics + controls near the top, keeping bottom dock below
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            headerContent()
+                            Spacer(modifier = Modifier.height(8.dp))
+                            centerHeroStage()
+                        }
+                    } else {
+                        headerContent()
+                        centerHeroStage()
                     }
 
                     // Bottom Control Dock: Single Unified Button hiding Volume + Audio DSP + Sleep Timer
@@ -852,6 +889,114 @@ fun NowPlayingModalSheet(
                                     onSetSleepTimer = onSetSleepTimer,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactThreeLineLyricsBox(
+    lyrics: List<LyricLine>,
+    loading: Boolean,
+    positionMs: Long,
+    onOpenFullLyrics: () -> Unit,
+    onRetryOnline: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val hasTimestamps = remember(lyrics) { lyrics.any { it.timeMs >= 0L } }
+    val activeIdx = remember(lyrics, positionMs, hasTimestamps) {
+        if (!hasTimestamps) -1
+        else lyrics.indexOfLast { it.timeMs in 0L..positionMs }
+    }
+
+    val displaySlots: List<Pair<String, Boolean>> = remember(lyrics, activeIdx, hasTimestamps) {
+        if (lyrics.isEmpty()) {
+            emptyList()
+        } else if (!hasTimestamps) {
+            (0 until 3).map { i -> (lyrics.getOrNull(i)?.text ?: "") to false }
+        } else {
+            val startIdx = when {
+                lyrics.size <= 3 -> 0
+                activeIdx <= 0 -> 0
+                activeIdx >= lyrics.lastIndex -> lyrics.size - 3
+                else -> activeIdx - 1
+            }
+            (0 until 3).map { offset ->
+                val idx = startIdx + offset
+                val lineText = lyrics.getOrNull(idx)?.text.orEmpty()
+                val isActive = idx == activeIdx && lineText.isNotEmpty()
+                lineText to isActive
+            }
+        }
+    }
+
+    GlassInsetPanel(
+        cornerRadius = 18.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable {
+                if (lyrics.isEmpty() && !loading) onRetryOnline() else onOpenFullLyrics()
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 76.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                loading -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = AccentCrimson,
+                            strokeWidth = 1.8.dp,
+                        )
+                        Text(
+                            text = "正在匹配歌词…",
+                            fontSize = 12.sp,
+                            color = glass.textSecondary,
+                        )
+                    }
+                }
+                displaySlots.isEmpty() -> {
+                    Text(
+                        text = "暂无歌词 · 点击联网匹配",
+                        fontSize = 12.sp,
+                        color = glass.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        displaySlots.forEach { (text, isActive) ->
+                            Text(
+                                text = text.ifEmpty { " " },
+                                fontSize = if (isActive) 13.5.sp else 12.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    text.isEmpty() -> Color.Transparent
+                                    isActive -> AccentCrimson
+                                    else -> glass.textSecondary.copy(alpha = 0.78f)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -1536,7 +1681,7 @@ fun PlaybackSettingsModalSheet(
                     Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
                 }
                 Text(
-                    text = "v1.1.3",
+                    text = "v1.1.4",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = glass.textSecondary,
