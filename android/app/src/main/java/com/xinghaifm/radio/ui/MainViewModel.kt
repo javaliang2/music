@@ -130,6 +130,7 @@ data class RadioUiState(
     val webdavSavedUser: String = "",
     val webdavCurrentPath: String = "/",
     val webdavEntries: List<WebDavEntry> = emptyList(),
+    val webdavSearchQuery: String = "",
     val webdavLoading: Boolean = false,
     val webdavQueueBuilding: Boolean = false,
     val webdavError: String? = null,
@@ -225,6 +226,16 @@ data class RadioUiState(
                 .map { it.key to it.value }
         }
 
+    val filteredWebDavEntries: List<WebDavEntry>
+        get() {
+            val q = webdavSearchQuery.trim().lowercase()
+            if (q.isEmpty()) return webdavEntries
+            return webdavEntries.filter { entry ->
+                val haystack = "${entry.name} ${entry.title} ${entry.artist} ${entry.extension}".lowercase()
+                haystack.contains(q)
+            }
+        }
+
     val featuredStations: List<RadioStation>
         get() = stations.filter { it.featured }.take(6)
 
@@ -307,6 +318,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             trackDurationMs = restoredTrack?.durationMs ?: 0L,
             trackPlayMode = prefs.loadTrackPlayMode(),
             replayGainEnabled = prefs.loadReplayGainEnabled(),
+            volume = prefs.loadVolume(),
+            isMuted = prefs.loadIsMuted(),
             favorites = prefs.loadFavorites(),
             recentIds = prefs.loadRecentIds(),
             eqPreset = prefs.loadEqPreset(),
@@ -1329,14 +1342,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
+        val muted = clamped == 0f
+        prefs.saveVolume(clamped)
+        prefs.saveIsMuted(muted)
         PlaybackBridge.baseVolume = clamped
-        PlaybackBridge.isMuted = clamped == 0f
-        _uiState.update { it.copy(volume = clamped, isMuted = clamped == 0f) }
+        PlaybackBridge.isMuted = muted
+        _uiState.update { it.copy(volume = clamped, isMuted = muted) }
         applyVolumeToController()
     }
 
     fun toggleMute() {
         val nextMuted = !_uiState.value.isMuted
+        prefs.saveIsMuted(nextMuted)
         PlaybackBridge.isMuted = nextMuted
         _uiState.update { it.copy(isMuted = nextMuted) }
         applyVolumeToController()
@@ -1552,12 +1569,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val preloadedCovers = trackCoverManager.loadDiskCacheForTracks(tracks)
             val (tcCount, tcBytes) = trackCoverManager.cacheStats()
             _uiState.update {
+                val shouldHydrateLocalQueue = it.sourceMode == SourceMode.LOCAL &&
+                    it.trackQueue.size <= 1 &&
+                    it.currentTrack != null &&
+                    tracks.any { t -> t.id == it.currentTrack.id || t.uri == it.currentTrack.uri }
+                val matchedCur = if (shouldHydrateLocalQueue) {
+                    tracks.firstOrNull { t -> t.id == it.currentTrack?.id || t.uri == it.currentTrack?.uri }
+                } else {
+                    null
+                }
                 it.copy(
                     localTracks = tracks,
                     localScanning = false,
                     trackCovers = it.trackCovers + preloadedCovers,
                     trackCoverCacheCount = tcCount,
                     trackCoverCacheBytes = tcBytes,
+                    currentTrack = matchedCur ?: it.currentTrack,
+                    trackQueue = if (shouldHydrateLocalQueue) tracks else it.trackQueue,
+                    trackDurationMs = matchedCur?.durationMs?.takeIf { d -> d > 0L } ?: it.trackDurationMs,
                     localStatusMessage = if (!silent && tracks.isEmpty()) {
                         "暂未发现可用音频，请确认设备中有 MP3/FLAC/M4A 等文件或尝试手动添加目录"
                     } else if (!silent) {
@@ -1578,7 +1607,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     enriched
                 }
                 _uiState.update { s ->
-                    s.copy(localTracks = finalTracks)
+                    val shouldRefreshQueue = s.sourceMode == SourceMode.LOCAL &&
+                        s.currentTrack != null &&
+                        s.trackQueue.size == tracks.size
+                    s.copy(
+                        localTracks = finalTracks,
+                        trackQueue = if (shouldRefreshQueue) finalTracks else s.trackQueue,
+                    )
                 }
             }
         }
@@ -1857,15 +1892,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     lastPath = path,
                 )
                 _uiState.update {
+                    val dirTracks = entries.filter { e -> !e.isDirectory }.map { e -> e.toAudioTrack() }
+                    val shouldHydrateWebDavQueue = it.sourceMode == SourceMode.WEBDAV &&
+                        it.trackQueue.size <= 1 &&
+                        it.currentTrack != null &&
+                        dirTracks.any { t -> t.id == it.currentTrack.id || t.uri == it.currentTrack.uri }
                     it.copy(
                         webdavConnection = conn,
                         webdavProfiles = updatedProfiles,
                         activeWebDavProfileId = profileId,
                         webdavCurrentPath = path,
                         webdavEntries = entries,
+                        webdavSearchQuery = "",
                         webdavLoading = false,
                         webdavError = null,
                         trackCovers = it.trackCovers + preloaded,
+                        trackQueue = if (shouldHydrateWebDavQueue) dirTracks else it.trackQueue,
                     )
                 }
             }.onFailure { err ->
@@ -1880,10 +1922,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setWebDavSearchQuery(query: String) {
+        _uiState.update { it.copy(webdavSearchQuery = query) }
+    }
+
     fun navigateWebDav(relativePath: String) {
         val conn = _uiState.value.webdavConnection ?: return
         viewModelScope.launch {
-            _uiState.update { it.copy(webdavLoading = true, webdavError = null) }
+            _uiState.update { it.copy(webdavLoading = true, webdavError = null, webdavSearchQuery = "") }
             webDavClient.listDirectory(conn, relativePath)
                 .onSuccess { (path, entries) ->
                     val audioTracks = entries.filter { !it.isDirectory }.map { it.toAudioTrack() }
@@ -1922,6 +1968,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 webdavConnection = null,
                 webdavCurrentPath = "/",
                 webdavEntries = emptyList(),
+                webdavSearchQuery = "",
                 webdavError = null,
                 sourceMode = if (wasPlayingWebDav) SourceMode.RADIO else state.sourceMode,
                 currentTrack = if (wasPlayingWebDav) null else state.currentTrack,

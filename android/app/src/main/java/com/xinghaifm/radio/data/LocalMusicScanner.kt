@@ -61,7 +61,7 @@ class LocalMusicScanner(private val context: Context) {
         filterShortAudio: Boolean = true,
     ): List<AudioTrack> = withContext(Dispatchers.IO) {
         val merged = linkedMapOf<String, AudioTrack>()
-        val seenSignatures = hashSetOf<String>()
+        val sigToUri = hashMapOf<String, String>()
         val minDurationMs = if (filterShortAudio) 30_000L else 5_000L
 
         fun applyCachedMeta(track: AudioTrack): AudioTrack {
@@ -84,10 +84,28 @@ class LocalMusicScanner(private val context: Context) {
             } else {
                 track.uri
             }
-            if (track.uri in merged) return
-            if (track.sizeBytes > 0L && sig in seenSignatures) return
+            val existingKey = when {
+                track.uri in merged -> track.uri
+                track.sizeBytes > 0L -> sigToUri[sig]
+                else -> null
+            }
+            if (existingKey != null) {
+                val existing = merged[existingKey] ?: return
+                val combined = existing.copy(
+                    artist = existing.artist.ifBlank { track.artist },
+                    album = existing.album.ifBlank { track.album },
+                    durationMs = if (existing.durationMs > 0L) existing.durationMs else track.durationMs,
+                    lrcUri = existing.lrcUri ?: track.lrcUri,
+                )
+                if (combined != existing) {
+                    merged[existingKey] = combined
+                }
+                return
+            }
             merged[track.uri] = track
-            seenSignatures.add(sig)
+            if (track.sizeBytes > 0L) {
+                sigToUri[sig] = track.uri
+            }
         }
 
         if (includeMediaStore && hasAudioPermission()) {

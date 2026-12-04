@@ -58,6 +58,18 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_LAST_STATION, id).apply()
     }
 
+    fun loadVolume(): Float = prefs.getFloat(KEY_VOLUME, 0.9f).coerceIn(0f, 1f)
+
+    fun saveVolume(volume: Float) {
+        prefs.edit().putFloat(KEY_VOLUME, volume.coerceIn(0f, 1f)).apply()
+    }
+
+    fun loadIsMuted(): Boolean = prefs.getBoolean(KEY_IS_MUTED, false)
+
+    fun saveIsMuted(muted: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_MUTED, muted).apply()
+    }
+
     fun loadEqPreset(): EqPreset {
         val id = prefs.getString(KEY_EQ_PRESET, EqPreset.BALANCED.id)
         return EqPreset.entries.firstOrNull { it.id == id } ?: EqPreset.BALANCED
@@ -292,6 +304,8 @@ class PreferencesStore(context: Context) {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_RECENT = "recent_ids"
         private const val KEY_LAST_STATION = "last_station_id"
+        private const val KEY_VOLUME = "playback_volume"
+        private const val KEY_IS_MUTED = "playback_is_muted"
         private const val KEY_EQ_PRESET = "eq_preset"
         private const val KEY_BOOST_DB = "boost_db"
         private const val KEY_REPLAY_GAIN = "replay_gain_enabled"

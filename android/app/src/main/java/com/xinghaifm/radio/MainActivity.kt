@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -66,6 +67,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xinghaifm.radio.model.LibrarySubTab
+import com.xinghaifm.radio.model.LocalFolderEntry
+import com.xinghaifm.radio.model.LocalGroupBy
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.ui.AppTab
 import com.xinghaifm.radio.ui.MainViewModel
@@ -153,6 +157,29 @@ private fun XinghaiMainScaffold(
     if (!view.isInEditMode) {
         SideEffect {
             onSyncSystemBars(glass.isDark)
+        }
+    }
+
+    val noModalOpen = !state.nowPlayingOpen && !state.settingsOpen && state.detailStation == null
+    val canGoBackWebDav = noModalOpen &&
+        state.activeTab == AppTab.LIBRARY &&
+        state.librarySubTab == LibrarySubTab.REMOTE &&
+        state.webdavConnection != null &&
+        state.webdavCurrentPath != "/"
+    val canGoBackLocalGroup = noModalOpen &&
+        state.activeTab == AppTab.LIBRARY &&
+        state.librarySubTab == LibrarySubTab.LOCAL &&
+        state.localGroupBy != LocalGroupBy.ALL &&
+        state.selectedLocalGroupKey != null
+
+    BackHandler(enabled = canGoBackWebDav || canGoBackLocalGroup) {
+        if (canGoBackWebDav) {
+            val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
+                if (it.isBlank()) "/" else "/$it/"
+            }
+            viewModel.navigateWebDav(parent)
+        } else if (canGoBackLocalGroup) {
+            viewModel.selectLocalGroupKey(null)
         }
     }
 
@@ -283,6 +310,7 @@ private fun XinghaiMainScaffold(
                         onConnectSavedProfile = viewModel::connectSavedWebDavProfile,
                         onDeleteSavedProfile = viewModel::deleteSavedWebDavProfile,
                         onNavigate = viewModel::navigateWebDav,
+                        onWebDavSearchChange = viewModel::setWebDavSearchQuery,
                         onTogglePinFolder = viewModel::togglePinCurrentWebDavFolder,
                         onPlayWebDavRecursive = viewModel::playWebDavFolderRecursive,
                         onDisconnect = viewModel::disconnectWebDav,
@@ -324,6 +352,7 @@ private fun XinghaiMainScaffold(
                 onRandom = viewModel::playRandom,
                 onCyclePlayMode = viewModel::cycleTrackPlayMode,
                 onSelectStation = viewModel::playStation,
+                onSelectTrack = { track -> viewModel.playTrack(track, state.trackQueue, forceRestart = true) },
                 onSeekTrack = viewModel::seekTrack,
                 onRetryOnlineLyrics = viewModel::retryOnlineLyrics,
                 onVolumeChange = viewModel::setVolume,

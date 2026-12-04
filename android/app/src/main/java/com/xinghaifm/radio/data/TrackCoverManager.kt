@@ -378,7 +378,7 @@ class TrackCoverManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "XinghaiFM-Android/1.1.3 (https://github.com)"
+        private const val USER_AGENT = "XinghaiFM-Android/1.1.5 (https://github.com)"
         private const val CACHE_TTL_MS = 30L * 24 * 3600 * 1000
         private const val MIN_VALID_BYTES = 2_048
         private const val MAX_COVER_PX = 512

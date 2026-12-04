@@ -921,6 +921,7 @@ fun LibraryTabScreen(
     onConnectSavedProfile: (SavedWebDavProfile) -> Unit,
     onDeleteSavedProfile: (String) -> Unit,
     onNavigate: (String) -> Unit,
+    onWebDavSearchChange: (String) -> Unit,
     onTogglePinFolder: () -> Unit,
     onPlayWebDavRecursive: () -> Unit,
     onDisconnect: () -> Unit,
@@ -951,6 +952,7 @@ fun LibraryTabScreen(
     val filteredLocal = state.filteredLocalTracks
     val groupBuckets = state.localGroupBuckets
     val showGroupOverview = state.localGroupBy != LocalGroupBy.ALL && state.selectedLocalGroupKey == null
+    val filteredWebDav = state.filteredWebDavEntries
     val tracksOnly = state.webdavEntries.filter { !it.isDirectory }
     val totalLocalBytes = remember(state.localTracks) { state.localTracks.sumOf { it.sizeBytes } }
     val activePinnedFolders = remember(state.webdavPinnedFolders, state.activeWebDavProfileId) {
@@ -1893,6 +1895,75 @@ fun LibraryTabScreen(
                     }
                 }
 
+                if (!state.webdavLoading && (state.webdavEntries.size >= 6 || state.webdavSearchQuery.isNotEmpty())) {
+                    item(key = "webdav_search_bar") {
+                        GlassInsetPanel(
+                            cornerRadius = 14.dp,
+                            standalone = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .height(40.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = glass.textSecondary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (state.webdavSearchQuery.isEmpty()) {
+                                        Text(
+                                            text = "搜索当前目录文件夹或曲目…",
+                                            fontSize = 12.5.sp,
+                                            color = glass.textSecondary.copy(alpha = 0.86f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = state.webdavSearchQuery,
+                                        onValueChange = onWebDavSearchChange,
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontSize = 13.sp,
+                                            color = glass.textPrimary,
+                                        ),
+                                        cursorBrush = SolidColor(AccentCrimson),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (state.webdavSearchQuery.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .clickable { onWebDavSearchChange("") },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Clear,
+                                            contentDescription = "清空",
+                                            tint = glass.textSecondary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (state.webdavLoading) {
                     item(key = "webdav_loading") {
                         Box(
@@ -1920,9 +1991,33 @@ fun LibraryTabScreen(
                             )
                         }
                     }
+                } else if (filteredWebDav.isEmpty()) {
+                    item(key = "webdav_search_empty") {
+                        GlassCard(
+                            cornerRadius = 22.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 28.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(26.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("当前目录未找到匹配项目", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(onClick = { onWebDavSearchChange("") }) {
+                                    Text("清空搜索条件", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 } else {
                     itemsIndexed(
-                        items = state.webdavEntries,
+                        items = filteredWebDav,
                         key = { _, entry -> "wd_${entry.id}" },
                     ) { idx, entry ->
                         val isPlayingTrack = !entry.isDirectory &&
@@ -1952,7 +2047,7 @@ fun LibraryTabScreen(
                             cornerRadius = 18.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = if (idx == state.webdavEntries.lastIndex) 14.dp else 8.dp)
+                                .padding(bottom = if (idx == filteredWebDav.lastIndex) 14.dp else 8.dp)
                                 .clickable {
                                     if (entry.isDirectory) onNavigate(entry.path)
                                     else onPlayWebDavTrack(entry, tracksOnly)

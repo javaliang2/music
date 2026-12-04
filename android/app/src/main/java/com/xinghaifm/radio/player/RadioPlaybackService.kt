@@ -165,7 +165,7 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("XinghaiFM/1.1.3 (Android; Media3 ExoPlayer)")
+            .setUserAgent("XinghaiFM/1.1.5 (Android; Media3 ExoPlayer)")
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
 
         val simpleCache = PlaybackCacheManager.getCache(this)
@@ -233,7 +233,7 @@ class RadioPlaybackService : MediaSessionService() {
             }
 
             override fun seekToNext() {
-                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 0) {
+                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 1) {
                     if (player.hasNextMediaItem()) {
                         super.seekToNextMediaItem()
                     } else {
@@ -245,7 +245,7 @@ class RadioPlaybackService : MediaSessionService() {
             }
 
             override fun seekToPrevious() {
-                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 0) {
+                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 1) {
                     if (player.currentPosition > 3_500L) {
                         super.seekTo(0L)
                     } else if (player.hasPreviousMediaItem()) {
