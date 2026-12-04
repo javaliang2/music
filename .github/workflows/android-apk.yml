@@ -33,7 +33,16 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          if [ -z "$KEY_PASS" ] && [ -n "$KEYSTORE_PASS" ]; then
+            KEY_PASS="$KEYSTORE_PASS"
+            echo "ANDROID_KEY_PASSWORD not set; reusing ANDROID_KEYSTORE_PASSWORD."
+          fi
+          MISSING=""
+          [ -z "$KEYSTORE_B64" ] && MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASS" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PASS" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
+          if [ -z "$MISSING" ]; then
             printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/xinghai-release.jks"
             {
               echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/xinghai-release.jks"
@@ -49,7 +58,7 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "Using fixed release keystore from GitHub Secrets."
           else
-            echo "::warning::Release keystore secrets are not fully configured; falling back to ephemeral debug signing (cannot overwrite-install across runs)."
+            echo "::warning::Release keystore secrets missing:$MISSING. Falling back to ephemeral debug signing (cannot overwrite-install across runs)."
           fi
 
       - name: Build Debug & Release APKs
