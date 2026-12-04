@@ -26,6 +26,32 @@ jobs:
         with:
           gradle-version: current
 
+      - name: Configure Release Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/xinghai-release.jks"
+            {
+              echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/xinghai-release.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD<<__KS_PASS_EOF__"
+              printf '%s\n' "$KEYSTORE_PASS"
+              echo "__KS_PASS_EOF__"
+              echo "ANDROID_KEY_ALIAS<<__KS_ALIAS_EOF__"
+              printf '%s\n' "$KEY_ALIAS"
+              echo "__KS_ALIAS_EOF__"
+              echo "ANDROID_KEY_PASSWORD<<__KEY_PASS_EOF__"
+              printf '%s\n' "$KEY_PASS"
+              echo "__KEY_PASS_EOF__"
+            } >> "$GITHUB_ENV"
+            echo "Using fixed release keystore from GitHub Secrets."
+          else
+            echo "::warning::Release keystore secrets are not fully configured; falling back to ephemeral debug signing (cannot overwrite-install across runs)."
+          fi
+
       - name: Build Debug & Release APKs
         working-directory: android
         run: gradle assembleDebug assembleRelease --no-daemon

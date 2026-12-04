@@ -13,6 +13,14 @@
 2. 打开仓库页面的 **Actions → Build Android APK**（每次修改 `android/` 自动触发，也可点击 **Run workflow** 手动触发）。
 3. 构建完成后，在底部 **Artifacts** 中下载 `xinghai-fm-release-apk` 解压即可得到可直接安装的 `app-release.apk`。
 
+#### 配置固定签名（支持新版直接覆盖安装、无需卸载）
+在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中添加以下 4 个 Secrets：
+- `ANDROID_KEYSTORE_BASE64`：`.jks` 签名文件的 Base64 编码字符串
+- `ANDROID_KEYSTORE_PASSWORD`：Keystore 密码
+- `ANDROID_KEY_ALIAS`：Key 别名（例如 `xinghai`）
+- `ANDROID_KEY_PASSWORD`：Key 密码
+
 ### 方式二：本地 Android Studio 打包
 1. 使用 **Android Studio** 打开本目录下的 `android/` 文件夹，等待 Gradle 同步完成。
-2. 菜单选择 **Build → Build Bundle(s) / APK(s) → Build APK(s)** 即可生成安装包。
+2. 如需固定签名，可在 `android/keystore.properties` 中填写 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`（已被 `.gitignore` 忽略）。
+3. 菜单选择 **Build → Build Bundle(s) / APK(s) → Build APK(s)** 即可生成安装包。
