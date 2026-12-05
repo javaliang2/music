@@ -694,6 +694,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
+        } else if (reconnectJob?.isActive == true && wantsPlayback && !_uiState.value.sourceMode.isTrackMode) {
+            // Keep active auto-reconnect countdown running when returning to foreground
+            return
         } else {
             wantsPlayback = false
             activePlayerAttemptToken = 0L
@@ -1106,13 +1109,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ctrl = activeController()
         if (ctrl == null) {
             pendingPlaybackAction = { startStationPlayback(station, attempt) }
-            _uiState.update { it.copy(status = PlaybackStatus.CONNECTING, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    status = PlaybackStatus.CONNECTING,
+                    errorMessage = null,
+                    isReconnecting = false,
+                    reconnectSecondsLeft = 0,
+                )
+            }
             connectMediaController(force = true)
             return
         }
         pendingPlaybackAction = null
         val token = ++playbackAttemptToken
         activePlayerAttemptToken = token
+        _uiState.update {
+            it.copy(
+                status = PlaybackStatus.CONNECTING,
+                errorMessage = null,
+                isReconnecting = false,
+                reconnectSecondsLeft = 0,
+            )
+        }
         val useFallback = attempt == 1 && !station.fallbackUrl.isNullOrBlank()
         val url = if (useFallback) station.fallbackUrl!! else station.streamUrl
         val isHls = if (useFallback) (station.fallbackIsHls ?: url.contains(".m3u8", ignoreCase = true)) else (station.isHls || url.contains(".m3u8", ignoreCase = true))
