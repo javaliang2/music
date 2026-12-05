@@ -12,24 +12,22 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+        useCredentials: true,
+        includeManifestIcons: false,
         manifest: {
           id: '/',
           name: '星海调频 — 全球华语音乐电台',
           short_name: '星海调频',
           description: '覆盖全球华语音乐广播电台与 WebDAV 个人曲库的实时调频收听应用。',
-          theme_color: '#0B0C0E',
-          background_color: '#0B0C0E',
+          theme_color: '#1C222E',
+          background_color: '#1C222E',
           display: 'standalone',
+          orientation: 'any',
           start_url: '/',
           scope: '/',
           lang: 'zh-CN',
+          categories: ['music', 'entertainment'],
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -54,7 +52,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/.*/i,
