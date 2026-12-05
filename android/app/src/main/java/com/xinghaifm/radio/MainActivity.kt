@@ -361,6 +361,7 @@ private fun XinghaiMainScaffold(
                 onSetSleepTimer = viewModel::setSleepTimer,
                 onEqPresetChange = viewModel::setEqPreset,
                 onBoostDbChange = viewModel::setBoostDb,
+                onReplayGainChange = viewModel::setReplayGainEnabled,
                 onOpenDetail = { state.currentStation?.let(viewModel::setDetailStation) },
             )
         }
@@ -384,6 +385,7 @@ private fun XinghaiMainScaffold(
                 onClearTrackCoverCache = viewModel::clearTrackCoverCache,
                 onAutoFetchLyricsChange = viewModel::setAutoFetchLyrics,
                 onClearLyricsCache = viewModel::clearLyricsCache,
+                onMediaCacheMaxBytesChange = viewModel::setMediaCacheMaxBytes,
                 onClearMediaAudioCache = viewModel::clearMediaAudioCache,
             )
         }

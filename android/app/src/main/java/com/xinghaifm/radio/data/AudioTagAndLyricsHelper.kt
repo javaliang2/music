@@ -2,6 +2,7 @@ package com.xinghaifm.radio.data
 
 import android.content.Context
 import android.net.Uri
+import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.LyricLine
 import com.xinghaifm.radio.model.TrackSource
@@ -388,17 +389,45 @@ class AudioTagAndLyricsHelper(private val context: Context) {
         URLEncoder.encode(value.trim(), "UTF-8").replace("+", "%20")
 
     suspend fun readHeaderTags(track: AudioTrack): ParsedAudioTags? = withContext(Dispatchers.IO) {
-        val bytes = readHeaderBytes(track, maxBytes = 262_144) ?: return@withContext null
+        var bytes = readHeaderBytes(track, maxBytes = INITIAL_TAG_HEADER_BYTES) ?: return@withContext null
         if (bytes.size < 10) return@withContext null
 
+        val isId3 = bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte() && bytes[2] == '3'.code.toByte()
+        val isFlac = bytes[0] == 'f'.code.toByte() && bytes[1] == 'L'.code.toByte() &&
+            bytes[2] == 'a'.code.toByte() && bytes[3] == 'C'.code.toByte()
+
+        if (bytes.size >= INITIAL_TAG_HEADER_BYTES) {
+            if (isId3) {
+                val declaredEnd = (10 + readSyncSafeInt(bytes, 6)).coerceAtMost(MAX_TAG_HEADER_BYTES)
+                if (declaredEnd > bytes.size) {
+                    bytes = readHeaderBytes(track, maxBytes = declaredEnd) ?: bytes
+                }
+            } else if (isFlac && !hasCompleteFlacMetadata(bytes)) {
+                bytes = readHeaderBytes(track, maxBytes = MAX_TAG_HEADER_BYTES) ?: bytes
+            }
+        }
+
         return@withContext when {
-            bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte() && bytes[2] == '3'.code.toByte() ->
-                parseId3v2Tags(bytes)
-            bytes[0] == 'f'.code.toByte() && bytes[1] == 'L'.code.toByte() &&
-                bytes[2] == 'a'.code.toByte() && bytes[3] == 'C'.code.toByte() ->
-                parseFlacTags(bytes)
+            isId3 -> parseId3v2Tags(bytes)
+            isFlac -> parseFlacTags(bytes)
             else -> null
         }
+    }
+
+    private fun hasCompleteFlacMetadata(bytes: ByteArray): Boolean {
+        var pos = 4
+        while (pos + 4 <= bytes.size) {
+            val headerByte = bytes[pos].toInt() and 0xFF
+            val isLast = (headerByte and 0x80) != 0
+            val length = ((bytes[pos + 1].toInt() and 0xFF) shl 16) or
+                ((bytes[pos + 2].toInt() and 0xFF) shl 8) or
+                (bytes[pos + 3].toInt() and 0xFF)
+            pos += 4
+            if (length < 0 || pos + length > bytes.size) return false
+            pos += length
+            if (isLast) return true
+        }
+        return false
     }
 
     private fun readHeaderBytes(track: AudioTrack, maxBytes: Int): ByteArray? {
@@ -411,7 +440,7 @@ class AudioTagAndLyricsHelper(private val context: Context) {
                 val reqBuilder = Request.Builder()
                     .url(track.uri)
                     .header("Range", "bytes=0-${maxBytes - 1}")
-                    .header("User-Agent", "XinghaiFM-Android/1.1.5")
+                    .header("User-Agent", "XinghaiFM-Android/${BuildConfig.VERSION_NAME}")
                 WebDavAuthHolder.authHeaderForUrl(track.uri)?.let { auth ->
                     reqBuilder.header("Authorization", auth)
                 }
@@ -445,7 +474,7 @@ class AudioTagAndLyricsHelper(private val context: Context) {
             if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
                 val reqBuilder = Request.Builder()
                     .url(uriStr)
-                    .header("User-Agent", "XinghaiFM-Android/1.1.5")
+                    .header("User-Agent", "XinghaiFM-Android/${BuildConfig.VERSION_NAME}")
                 WebDavAuthHolder.authHeaderForUrl(uriStr)?.let { auth ->
                     reqBuilder.header("Authorization", auth)
                 }
@@ -739,7 +768,9 @@ class AudioTagAndLyricsHelper(private val context: Context) {
             ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
     companion object {
-        private const val LYRICS_USER_AGENT = "XinghaiFM-Android/1.1.5 (https://github.com)"
+        private val LYRICS_USER_AGENT = "XinghaiFM-Android/${BuildConfig.VERSION_NAME} (https://github.com)"
+        private const val INITIAL_TAG_HEADER_BYTES = 262_144
+        private const val MAX_TAG_HEADER_BYTES = 2 * 1024 * 1024
         private const val LYRICS_CACHE_TTL_MS = 30L * 24 * 3600 * 1000
         private const val MIN_LYRICS_CACHE_BYTES = 12L
         private const val CACHE_SOURCE_PREFIX = "#XFM_SRC:"

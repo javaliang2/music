@@ -11,6 +11,7 @@ import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.model.TrackPlayMode
 import com.xinghaifm.radio.model.TrackSortOrder
 import com.xinghaifm.radio.model.TrackSource
+import com.xinghaifm.radio.player.PlaybackCacheManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -172,6 +173,15 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_FETCH_LYRICS, enabled).apply()
     }
 
+    fun loadMediaCacheMaxBytes(): Long {
+        val raw = prefs.getLong(KEY_MEDIA_CACHE_MAX_BYTES, PlaybackCacheManager.DEFAULT_MAX_CACHE_BYTES)
+        return PlaybackCacheManager.normalizeMaxBytes(raw)
+    }
+
+    fun saveMediaCacheMaxBytes(maxBytes: Long) {
+        prefs.edit().putLong(KEY_MEDIA_CACHE_MAX_BYTES, PlaybackCacheManager.normalizeMaxBytes(maxBytes)).apply()
+    }
+
     fun saveResumeSnapshot(snapshot: PlaybackResumeSnapshot) {
         val obj = JSONObject().apply {
             put("sourceMode", snapshot.sourceMode.name)
@@ -320,6 +330,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_LOCAL_FILES = "local_file_uris"
         private const val KEY_AUTO_TRACK_COVERS = "auto_track_covers"
         private const val KEY_AUTO_FETCH_LYRICS = "auto_fetch_lyrics"
+        private const val KEY_MEDIA_CACHE_MAX_BYTES = "media_cache_max_bytes"
         private const val KEY_RESUME_SNAPSHOT = "playback_resume_snapshot"
         private const val KEY_TRACK_META_CACHE = "local_track_meta_cache"
         private const val KEY_WEBDAV_URL = "webdav_url"
