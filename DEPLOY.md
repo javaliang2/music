@@ -122,6 +122,28 @@ NODE_ENV=production PORT=8000 node server.mjs
 
 ---
 
+## 四点五、双节点自动分流部署（可选：美国主站 + 国内/亚太中转节点）
+
+如果您将主站部署在美国/海外，同时有第二台位于中国大陆、香港或新加坡的服务器，可两台服务器都使用本仓库部署，并在各自项目目录下新建 `.env` 文件（`cp .env.example .env`），再执行 `docker compose up -d --build`：
+
+- **美国主站 `.env` 示例**（假设第二台节点域名为 `https://cn.example.com`）：
+  ```env
+  PORT=8000
+  NODE_REGION=us
+  CN_STREAM_PROXY_ORIGIN=https://cn.example.com
+  ```
+- **国内 / 香港 / 新加坡中转节点 `.env` 示例**（假设主站域名为 `https://us.example.com`）：
+  ```env
+  PORT=8000
+  NODE_REGION=cn
+  PRIMARY_SERVER_ORIGIN=https://us.example.com
+  RELAY_ALLOWED_ORIGINS=https://us.example.com
+  ```
+
+> **提示**：两台节点都需要绑定有效的 **HTTPS** 域名；配置完成后，可在主站页面右上角「播放与音效设置 → 双节点音频分流」点击 **测试节点连通与延迟** 验证。
+
+---
+
 ## 五、后续更新与小版本升级
 
 ### 1. 仅拉取 GitHub 最新代码并重建启动（Docker）

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  Globe,
+  Loader2,
   Moon,
   SlidersHorizontal,
   Sun,
@@ -8,13 +10,21 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AudioChannelMode, AudioSettings, BoostDb, EqPreset } from '../types/radio.ts';
+import type {
+  AudioChannelMode,
+  AudioSettings,
+  BoostDb,
+  EqPreset,
+  ProxyRoutingMode,
+  StreamRoutingSettings,
+} from '../types/radio.ts';
 import {
   BOOST_OPTIONS,
   EQ_PRESET_CONFIGS,
   EQ_PRESET_ORDER,
   isIosDevice,
 } from '../utils/audioDsp.ts';
+import { isLocalHttpContext, normalizeProxyOrigin } from '../utils/streamRouting.ts';
 
 interface PlaybackSettingsModalProps {
   isOpen: boolean;
@@ -29,6 +39,10 @@ interface PlaybackSettingsModalProps {
   onBoostDbChange: (db: BoostDb) => void;
   onPreferHighQualityChange: (enabled: boolean) => void;
   onSmartIosRoutingChange: (enabled: boolean) => void;
+  streamRouting: StreamRoutingSettings;
+  serverCnProxyOrigin: string | null;
+  effectiveCnProxyOrigin: string | null;
+  onUpdateStreamRouting: (patch: Partial<StreamRoutingSettings>) => void;
   sleepSecondsLeft: number | null;
   onSetSleepTimer: (minutes: number | null) => void;
   isDark: boolean;
@@ -55,6 +69,10 @@ export function PlaybackSettingsModal({
   onBoostDbChange,
   onPreferHighQualityChange,
   onSmartIosRoutingChange,
+  streamRouting,
+  serverCnProxyOrigin,
+  effectiveCnProxyOrigin,
+  onUpdateStreamRouting,
   sleepSecondsLeft,
   onSetSleepTimer,
   isDark,
@@ -71,6 +89,19 @@ export function PlaybackSettingsModal({
 
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
   const [customMinutes, setCustomMinutes] = useState('25');
+  const [draftProxyOrigin, setDraftProxyOrigin] = useState(streamRouting.customCnProxyOrigin);
+  const [proxyFeedback, setProxyFeedback] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const [testingProxy, setTestingProxy] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDraftProxyOrigin(streamRouting.customCnProxyOrigin);
+      setProxyFeedback(null);
+    }
+  }, [isOpen, streamRouting.customCnProxyOrigin]);
 
   if (!isOpen) return null;
 
@@ -88,6 +119,90 @@ export function PlaybackSettingsModal({
     if (Number.isFinite(parsed) && parsed > 0) {
       onSetSleepTimer(Math.min(240, Math.max(1, parsed)));
       setCustomSleepOpen(false);
+    }
+  };
+
+  const applyCustomProxyOrigin = () => {
+    const trimmed = draftProxyOrigin.trim();
+    if (!trimmed) {
+      onUpdateStreamRouting({ customCnProxyOrigin: '' });
+      setProxyFeedback({
+        tone: 'ok',
+        text: serverCnProxyOrigin
+          ? `已恢复使用服务端默认节点（${serverCnProxyOrigin}）`
+          : '已清除自定义中转节点',
+      });
+      return;
+    }
+    const normalized = normalizeProxyOrigin(trimmed, isLocalHttpContext());
+    if (!normalized) {
+      setProxyFeedback({
+        tone: 'error',
+        text: '请输入有效的 HTTPS 域名（例如 https://cn-relay.example.com）',
+      });
+      return;
+    }
+    if (typeof window !== 'undefined' && normalized === window.location.origin) {
+      setProxyFeedback({
+        tone: 'error',
+        text: '不能填写当前主站自身地址，请填写第二台国内/亚太节点域名',
+      });
+      return;
+    }
+    setDraftProxyOrigin(normalized);
+    onUpdateStreamRouting({ customCnProxyOrigin: normalized });
+    setProxyFeedback({ tone: 'ok', text: `已启用节点：${normalized}` });
+  };
+
+  const testProxyHealth = async () => {
+    const trimmed = draftProxyOrigin.trim();
+    const targetOrigin = trimmed
+      ? normalizeProxyOrigin(trimmed, isLocalHttpContext())
+      : effectiveCnProxyOrigin;
+
+    if (!targetOrigin) {
+      setProxyFeedback({
+        tone: 'error',
+        text: '请先输入有效的 HTTPS 中转节点域名，或在服务端配置默认节点',
+      });
+      return;
+    }
+
+    setTestingProxy(true);
+    setProxyFeedback(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const startedAt = performance.now();
+
+    try {
+      const res = await fetch(`${targetOrigin}/api/health`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      const elapsedMs = Math.max(1, Math.round(performance.now() - startedAt));
+      if (!res.ok) {
+        setProxyFeedback({ tone: 'error', text: `节点响应异常（HTTP ${res.status}）` });
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; nodeRegion?: string } | null;
+      if (!data?.ok) {
+        setProxyFeedback({ tone: 'error', text: '目标地址不是有效的星海调频中转服务' });
+        return;
+      }
+      const regionSuffix =
+        data.nodeRegion && data.nodeRegion !== 'primary' ? ` · 区域 ${data.nodeRegion}` : '';
+      setProxyFeedback({
+        tone: 'ok',
+        text: `连通正常 · ${elapsedMs} ms${regionSuffix}`,
+      });
+    } catch {
+      setProxyFeedback({
+        tone: 'error',
+        text: '连接超时或跨域受限，请确认节点已部署 HTTPS 并开启 CORS',
+      });
+    } finally {
+      window.clearTimeout(timer);
+      setTestingProxy(false);
     }
   };
 
@@ -268,6 +383,115 @@ export function PlaybackSettingsModal({
                 )}
                 <span>后台稳播</span>
               </button>
+            </div>
+          </section>
+
+          {/* Dual-Node Stream Routing */}
+          <section className="ios-glass-card space-y-3 rounded-2xl p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                <Globe className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                <span>双节点音频分流</span>
+              </span>
+              <span className="text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
+                {effectiveCnProxyOrigin ? '已配置第二节点' : '当前仅用主站'}
+              </span>
+            </div>
+
+            <div className="ios-glass-inset grid grid-cols-3 gap-1 rounded-2xl p-1">
+              {(
+                [
+                  { id: 'auto', label: '智能分流' },
+                  { id: 'cn-all', label: '优先亚太节点' },
+                  { id: 'primary-only', label: '仅走当前主站' },
+                ] as { id: ProxyRoutingMode; label: string }[]
+              ).map((opt) => {
+                const active = streamRouting.mode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateStreamRouting({ mode: opt.id })}
+                    className={`min-h-9 rounded-xl px-1.5 text-[11px] font-medium transition-all active:scale-95 ${
+                      active
+                        ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                        : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-[#3F4554] dark:text-[#CBD5E1]">
+              智能分流下，中国大陆电台需要中转时会自动走国内/香港/新加坡节点（异常时自动回切主站），海外电台仍走当前主站。
+            </p>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  inputMode="url"
+                  value={draftProxyOrigin}
+                  onChange={(e) => setDraftProxyOrigin(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomProxyOrigin();
+                  }}
+                  placeholder={serverCnProxyOrigin || 'https://cn-relay.example.com'}
+                  aria-label="国内或亚太音频中转节点 HTTPS 地址"
+                  className="font-mono-tuner h-9 min-w-0 flex-1 rounded-xl border border-black/15 bg-white/85 px-3 text-xs text-[#18191C] outline-none placeholder:text-[#6B7280] focus:border-[#E13B2B] dark:border-white/20 dark:bg-white/10 dark:text-[#F5F2EB] dark:placeholder:text-[#9CA3AF]"
+                />
+                <button
+                  type="button"
+                  onClick={applyCustomProxyOrigin}
+                  className="ios-glass-btn-primary min-h-9 shrink-0 rounded-xl px-3 text-xs font-semibold text-white transition-transform active:scale-95"
+                >
+                  应用
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void testProxyHealth();
+                  }}
+                  disabled={testingProxy}
+                  className="ios-glass-control inline-flex min-h-8 items-center gap-1.5 rounded-xl px-3 text-[11px] font-medium text-[#18191C] transition-transform active:scale-95 disabled:opacity-60 dark:text-[#F5F2EB]"
+                >
+                  {testingProxy ? (
+                    <Loader2 className="h-3 w-3 animate-spin text-[#E13B2B]" aria-hidden="true" />
+                  ) : null}
+                  <span>测试节点连通与延迟</span>
+                </button>
+
+                {streamRouting.customCnProxyOrigin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftProxyOrigin('');
+                      onUpdateStreamRouting({ customCnProxyOrigin: '' });
+                      setProxyFeedback({ tone: 'ok', text: '已清除自定义节点地址' });
+                    }}
+                    className="text-[11px] text-[#3F4554] underline-offset-2 hover:underline dark:text-[#CBD5E1]"
+                  >
+                    清除自定义节点
+                  </button>
+                )}
+              </div>
+
+              {proxyFeedback && (
+                <p
+                  className={`text-[11px] font-medium ${
+                    proxyFeedback.tone === 'ok'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                  }`}
+                >
+                  {proxyFeedback.text}
+                </p>
+              )}
             </div>
           </section>
 

@@ -32,7 +32,12 @@ import { StationDetailDrawer } from './components/StationDetailDrawer.tsx';
 import { type NavSection, TopBar } from './components/TopBar.tsx';
 import { useRadioPlayer } from './hooks/useRadioPlayer.ts';
 import { useTheme } from './hooks/useTheme.ts';
-import type { GenreCategory, RadioStation, RegionCode } from './types/radio.ts';
+import type {
+  GenreCategory,
+  RadioStation,
+  RegionCode,
+  ServerRoutingConfig,
+} from './types/radio.ts';
 import type { WebDavConnectionInfo, WebDavEntry, WebDavTrack } from './types/webdav.ts';
 
 const REGION_FILTERS: { id: RegionCode; label: string }[] = [
@@ -82,6 +87,7 @@ export default function App() {
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [serverRoutingConfig, setServerRoutingConfig] = useState<ServerRoutingConfig | null>(null);
 
   // WebDAV in-memory session state (never stored in localStorage)
   const [webdavSession, setWebdavSession] = useState<WebDavConnectionInfo | null>(null);
@@ -101,8 +107,17 @@ export default function App() {
     fetch('/api/stations')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data && Array.isArray(data.stations) && data.stations.length > 0) {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.stations) && data.stations.length > 0) {
           setStations(data.stations);
+        }
+        if (data.routing && typeof data.routing === 'object') {
+          setServerRoutingConfig({
+            cnProxyOrigin:
+              typeof data.routing.cnProxyOrigin === 'string' ? data.routing.cnProxyOrigin : null,
+            nodeRegion:
+              typeof data.routing.nodeRegion === 'string' ? data.routing.nodeRegion : 'primary',
+          });
         }
       })
       .catch(() => {
@@ -116,7 +131,7 @@ export default function App() {
     };
   }, []);
 
-  const player = useRadioPlayer(stations);
+  const player = useRadioPlayer(stations, serverRoutingConfig);
 
   const handleConnectWebDav = useCallback(
     async (payload: {
@@ -1923,6 +1938,10 @@ export default function App() {
         onBoostDbChange={player.setBoostDb}
         onPreferHighQualityChange={player.setPreferHighQuality}
         onSmartIosRoutingChange={player.setSmartIosRouting}
+        streamRouting={player.streamRouting}
+        serverCnProxyOrigin={serverRoutingConfig?.cnProxyOrigin || null}
+        effectiveCnProxyOrigin={player.effectiveCnProxyOrigin}
+        onUpdateStreamRouting={player.updateStreamRouting}
         sleepSecondsLeft={player.sleepSecondsLeft}
         onSetSleepTimer={player.setSleepTimer}
         isDark={isDark}

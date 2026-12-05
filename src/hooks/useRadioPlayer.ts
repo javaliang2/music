@@ -8,6 +8,8 @@ import type {
   EqPreset,
   PlaybackStatus,
   RadioStation,
+  ServerRoutingConfig,
+  StreamRoutingSettings,
 } from '../types/radio.ts';
 import type { WebDavTrack } from '../types/webdav.ts';
 import {
@@ -16,6 +18,12 @@ import {
   readStoredAudioSettings,
   saveStoredAudioSettings,
 } from '../utils/audioDsp.ts';
+import {
+  readStoredStreamRouting,
+  resolveEffectiveCnProxyOrigin,
+  saveStoredStreamRouting,
+  shouldUseCnRelayForStation,
+} from '../utils/streamRouting.ts';
 
 const FAVORITES_KEY = 'soundisle_favorites_v1';
 const RECENT_KEY = 'soundisle_recent_v1';
@@ -110,7 +118,10 @@ function createAudioElement(withCors: boolean): HTMLAudioElement {
   return audio;
 }
 
-export function useRadioPlayer(stations: RadioStation[]) {
+export function useRadioPlayer(
+  stations: RadioStation[],
+  serverRoutingConfig: ServerRoutingConfig | null = null
+) {
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
   const dspEngineRef = useRef<AudioDspEngine | null>(null);
@@ -121,6 +132,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
   const bgCheckTimerRef = useRef<number | null>(null);
   const retryStepRef = useRef<number>(0);
   const hlsInPlaceRecoveryRef = useRef<number>(0);
+  const usedCnRelayRef = useRef<boolean>(false);
 
   // Playback intent & bounded reconnect tracking
   const wantsPlaybackRef = useRef<boolean>(false);
@@ -154,6 +166,9 @@ export function useRadioPlayer(stations: RadioStation[]) {
 
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     readStoredAudioSettings()
+  );
+  const [streamRouting, setStreamRoutingState] = useState<StreamRoutingSettings>(() =>
+    readStoredStreamRouting()
   );
   const [channelMode, setChannelMode] = useState<AudioChannelMode>('direct');
   const [directReason, setDirectReason] = useState<DirectChannelReason>(null);
@@ -190,6 +205,10 @@ export function useRadioPlayer(stations: RadioStation[]) {
   webdavSessionIdRef.current = webdavSessionId;
   const audioSettingsRef = useRef(audioSettings);
   audioSettingsRef.current = audioSettings;
+  const streamRoutingRef = useRef(streamRouting);
+  streamRoutingRef.current = streamRouting;
+  const serverRoutingRef = useRef<ServerRoutingConfig | null>(serverRoutingConfig);
+  serverRoutingRef.current = serverRoutingConfig;
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
   const isMutedRef = useRef(isMuted);
@@ -396,7 +415,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
       attempt = 0,
       cacheBust = false,
       forceDirect = false,
-      directReasonOverride: DirectChannelReason = null
+      directReasonOverride: DirectChannelReason = null,
+      proxyNodeOverride: 'auto' | 'primary' = 'auto'
     ) => {
       const nativeAudio = nativeAudioRef.current;
       const dspAudio = dspAudioRef.current;
@@ -492,22 +512,35 @@ export function useRadioPlayer(stations: RadioStation[]) {
         }
       }
 
-      // Route non-HLS radio through same-origin /api/stream proxy when DSP is active
-      // so crossOrigin="anonymous" never triggers Web Audio silence on iOS/Safari.
+      // Route non-HLS radio through same-origin /api/stream (or the configured CN/APAC relay)
+      // when DSP is active, origin uses http://, or cn-all routing is selected.
+      const currentRouting = streamRoutingRef.current;
+      const effectiveCnOrigin = resolveEffectiveCnProxyOrigin(
+        currentRouting,
+        serverRoutingRef.current
+      );
+      const preferCnRelay =
+        proxyNodeOverride !== 'primary' &&
+        shouldUseCnRelayForStation(station, currentRouting, effectiveCnOrigin);
+
       const useProxy =
         !selectedIsHls &&
         (resolvedChannel === 'enhanced' ||
           attempt === 1 ||
           station.requiresProxy ||
-          selectedUrl.startsWith('http://'));
+          selectedUrl.startsWith('http://') ||
+          (currentRouting.mode === 'cn-all' && preferCnRelay));
 
       let rawTarget: string;
       if (useProxy) {
+        usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
         const params = new URLSearchParams({ id: station.id });
         if (useFallbackVariant) params.set('fallback', '1');
         if (cacheBust) params.set('t', String(Date.now()));
-        rawTarget = `/api/stream?${params.toString()}`;
+        const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
+        rawTarget = `${basePrefix}/api/stream?${params.toString()}`;
       } else {
+        usedCnRelayRef.current = false;
         rawTarget = selectedUrl;
       }
 
@@ -808,7 +841,15 @@ export function useRadioPlayer(stations: RadioStation[]) {
             : nextAttempt % 2 === 1
               ? 1
               : 0;
-        startRadioPlayback(station, rotatedStep, true, autoSwitchedForBgRef.current);
+        const rotatedNode: 'auto' | 'primary' = nextAttempt % 2 === 0 ? 'primary' : 'auto';
+        startRadioPlayback(
+          station,
+          rotatedStep,
+          true,
+          autoSwitchedForBgRef.current,
+          null,
+          rotatedNode
+        );
       }, delay);
     },
     [clearReconnectState, getActiveAudio, startRadioPlayback, startWebDavPlayback]
@@ -981,6 +1022,18 @@ export function useRadioPlayer(stations: RadioStation[]) {
         }
 
         const step = retryStepRef.current;
+        if (reconnectAttemptRef.current === 0 && usedCnRelayRef.current) {
+          // If the secondary CN/APAC relay failed on first attempt, transparently fail over to primary node
+          startRadioPlayback(
+            station,
+            step === 0 ? 1 : step,
+            true,
+            channel === 'direct',
+            null,
+            'primary'
+          );
+          return;
+        }
         if (
           reconnectAttemptRef.current === 0 &&
           step === 0 &&
@@ -1333,6 +1386,28 @@ export function useRadioPlayer(stations: RadioStation[]) {
   const setSmartIosRouting = useCallback(
     (smartIosRouting: boolean) => updateAudioSettings({ smartIosRouting }),
     [updateAudioSettings]
+  );
+
+  const updateStreamRouting = useCallback(
+    (patch: Partial<StreamRoutingSettings>) => {
+      const next: StreamRoutingSettings = {
+        ...streamRoutingRef.current,
+        ...patch,
+      };
+      streamRoutingRef.current = next;
+      setStreamRoutingState(next);
+      saveStoredStreamRouting(next);
+
+      if (
+        wantsPlaybackRef.current &&
+        sourceModeRef.current === 'radio' &&
+        currentStationRef.current
+      ) {
+        clearReconnectState();
+        startRadioPlayback(currentStationRef.current, 0, true, autoSwitchedForBgRef.current);
+      }
+    },
+    [clearReconnectState, startRadioPlayback]
   );
 
   const playStation = useCallback(
@@ -1790,6 +1865,11 @@ export function useRadioPlayer(stations: RadioStation[]) {
     togglePlayPause,
   ]);
 
+  const effectiveCnProxyOrigin = resolveEffectiveCnProxyOrigin(
+    streamRouting,
+    serverRoutingConfig
+  );
+
   return {
     sourceMode,
     currentStation,
@@ -1808,6 +1888,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
     elapsedSeconds,
     sleepSecondsLeft,
     audioSettings,
+    streamRouting,
+    effectiveCnProxyOrigin,
     channelMode,
     directReason,
     activeStreamQuality,
@@ -1818,6 +1900,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
     setBoostDb,
     setPreferHighQuality,
     setSmartIosRouting,
+    updateStreamRouting,
     playStation,
     playWebDavTrack,
     clearWebDavPlayback,

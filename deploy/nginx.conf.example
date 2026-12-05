@@ -11,11 +11,12 @@ server {
     ssl_certificate /etc/letsencrypt/live/radio.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/radio.example.com/privkey.pem;
 
-    # 音频流代理路由：必须关闭缓冲并延长读取超时，避免长播放断流
+    # 音频流代理路由：必须关闭缓冲并延长读取超时，避免长播放断流（双节点跨域拉流时透传 Origin）
     location ~ ^/api/(stream|webdav/stream) {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header Origin $http_origin;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

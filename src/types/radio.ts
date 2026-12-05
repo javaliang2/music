@@ -69,3 +69,14 @@ export interface AudioSettings {
   smartIosRouting: boolean;
 }
 
+export type ProxyRoutingMode = 'auto' | 'cn-all' | 'primary-only';
+
+export interface StreamRoutingSettings {
+  mode: ProxyRoutingMode;
+  customCnProxyOrigin: string;
+}
+
+export interface ServerRoutingConfig {
+  cnProxyOrigin: string | null;
+  nodeRegion: string;
+}

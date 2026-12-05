@@ -18,6 +18,45 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 8000 : 3000);
 const CACHE_TTL_MS = 20 * 60 * 1000;
 
+function normalizeHttpOrigin(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+const NODE_REGION = (process.env.NODE_REGION || 'primary').trim() || 'primary';
+const CN_STREAM_PROXY_ORIGIN = normalizeHttpOrigin(process.env.CN_STREAM_PROXY_ORIGIN);
+const PRIMARY_SERVER_ORIGIN = normalizeHttpOrigin(process.env.PRIMARY_SERVER_ORIGIN);
+const RELAY_ALLOWED_ORIGINS = new Set(
+  (process.env.RELAY_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((item) => normalizeHttpOrigin(item))
+    .filter((item): item is string => Boolean(item))
+);
+
+function applyPublicRelayCors(req: express.Request, res: express.Response): void {
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  if (RELAY_ALLOWED_ORIGINS.size > 0) {
+    const normalizedReqOrigin = normalizeHttpOrigin(originHeader);
+    if (normalizedReqOrigin && RELAY_ALLOWED_ORIGINS.has(normalizedReqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', normalizedReqOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Length, Accept-Ranges');
+}
+
 interface RadioBrowserRaw {
   stationuuid: string;
   name: string;
@@ -345,7 +384,50 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
   }
 
   scoredLive.sort((a, b) => b.rank - a.rank);
-  const liveItems = scoredLive.slice(0, 64).map((item) => item.station);
+  let liveItems = scoredLive.slice(0, 64).map((item) => item.station);
+
+  // If this server runs as a CN relay where radio-browser.info may be unreachable,
+  // optionally fall back to syncing the station catalog from PRIMARY_SERVER_ORIGIN.
+  if (
+    liveItems.length === 0 &&
+    PRIMARY_SERVER_ORIGIN &&
+    isSafePublicUrl(PRIMARY_SERVER_ORIGIN)
+  ) {
+    const syncController = new AbortController();
+    const syncTimer = setTimeout(() => syncController.abort(), 6000);
+    try {
+      const syncRes = await fetch(`${PRIMARY_SERVER_ORIGIN}/api/stations`, {
+        signal: syncController.signal,
+        headers: { 'User-Agent': 'XinghaiFM-Relay/1.0' },
+      });
+      if (syncRes.ok) {
+        const payload = (await syncRes.json()) as { stations?: unknown };
+        if (Array.isArray(payload.stations)) {
+          liveItems = payload.stations
+            .filter((item): item is RadioStation => {
+              if (!item || typeof item !== 'object') return false;
+              const s = item as Partial<RadioStation>;
+              if (
+                typeof s.id !== 'string' ||
+                typeof s.name !== 'string' ||
+                typeof s.streamUrl !== 'string' ||
+                s.source !== 'live'
+              ) {
+                return false;
+              }
+              if (!isSafePublicUrl(s.streamUrl)) return false;
+              if (s.fallbackUrl && !isSafePublicUrl(s.fallbackUrl)) return false;
+              return true;
+            })
+            .slice(0, 64);
+        }
+      }
+    } catch {
+      // Keep curated stations fallback if primary sync fails
+    } finally {
+      clearTimeout(syncTimer);
+    }
+  }
 
   const merged = [...CURATED_STATIONS, ...liveItems];
   cache = {
@@ -387,8 +469,29 @@ async function createServer() {
   // Pre-warm station directory in background
   fetchLiveStations().catch(() => {});
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+  app.options('/api/health', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  app.get('/api/health', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, nodeRegion: NODE_REGION });
+  });
+
+  app.options('/api/routing-config', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  app.get('/api/routing-config', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      cnProxyOrigin: CN_STREAM_PROXY_ORIGIN,
+      nodeRegion: NODE_REGION,
+    });
   });
 
   app.post('/api/webdav/connect', handleWebDavConnect);
@@ -397,21 +500,42 @@ async function createServer() {
   app.head('/api/webdav/stream', handleWebDavStream);
   app.get('/api/webdav/stream', handleWebDavStream);
 
-  app.get('/api/stations', async (_req, res) => {
+  app.options('/api/stations', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  app.get('/api/stations', async (req, res) => {
+    applyPublicRelayCors(req, res);
+    const routing = {
+      cnProxyOrigin: CN_STREAM_PROXY_ORIGIN,
+      nodeRegion: NODE_REGION,
+    };
     try {
       const stations = await fetchLiveStations();
-      res.json({ stations, updatedAt: cache.fetchedAt || Date.now() });
+      res.json({ stations, updatedAt: cache.fetchedAt || Date.now(), routing });
     } catch {
-      res.json({ stations: CURATED_STATIONS, updatedAt: Date.now() });
+      res.json({ stations: CURATED_STATIONS, updatedAt: Date.now(), routing });
     }
   });
 
-  app.get('/api/stream', async (req, res) => {
+  app.options('/api/stream', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  const handleRadioStreamProxy = async (req: express.Request, res: express.Response) => {
+    applyPublicRelayCors(req, res);
     const stationId = typeof req.query.id === 'string' ? req.query.id : '';
     const useFallback = req.query.fallback === '1';
 
-    const stations = cache.stations.length > 0 ? cache.stations : CURATED_STATIONS;
-    const station = stations.find((s) => s.id === stationId);
+    let stations = cache.stations.length > 0 ? cache.stations : CURATED_STATIONS;
+    let station = stations.find((s) => s.id === stationId);
+
+    if (!station && stationId) {
+      stations = await fetchLiveStations().catch(() => stations);
+      station = stations.find((s) => s.id === stationId);
+    }
 
     if (!station) {
       res.status(404).json({ error: 'Station not found' });
@@ -424,6 +548,7 @@ async function createServer() {
       return;
     }
 
+    const isHead = req.method === 'HEAD';
     const controller = new AbortController();
     const connectTimer = setTimeout(() => controller.abort(), 12000);
 
@@ -433,7 +558,8 @@ async function createServer() {
     });
 
     try {
-      const upstream = await fetch(targetUrl, {
+      let upstream = await fetch(targetUrl, {
+        method: isHead ? 'HEAD' : 'GET',
         signal: controller.signal,
         redirect: 'follow',
         headers: {
@@ -443,25 +569,47 @@ async function createServer() {
         },
       });
 
+      // Some Icecast/radio servers reject HEAD with 405/501; fall back to header-only GET probe
+      if (isHead && (upstream.status === 405 || upstream.status === 501)) {
+        upstream = await fetch(targetUrl, {
+          method: 'GET',
+          signal: controller.signal,
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
+            Accept: '*/*',
+          },
+        });
+      }
+
       clearTimeout(connectTimer);
 
       if (upstream.url && !isSafePublicUrl(upstream.url)) {
+        controller.abort();
         res.status(403).json({ error: 'Blocked unsafe stream redirect target' });
         return;
       }
 
-      if (!upstream.ok || !upstream.body) {
+      if (!upstream.ok || (!isHead && !upstream.body)) {
+        controller.abort();
         res.status(502).json({ error: `Upstream returned ${upstream.status}` });
         return;
       }
 
       const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
-      res.socket?.setKeepAlive(true, 15000);
       res.setHeader('Content-Type', contentType);
       res.setHeader('Cache-Control', 'no-cache, no-store');
       res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('Access-Control-Allow-Origin', '*');
 
+      if (isHead) {
+        const contentLength = upstream.headers.get('content-length');
+        if (contentLength) res.setHeader('Content-Length', contentLength);
+        controller.abort();
+        res.status(200).end();
+        return;
+      }
+
+      res.socket?.setKeepAlive(true, 15000);
       const nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
       nodeStream.on('error', () => {
         if (!res.headersSent) res.status(502).end();
@@ -474,7 +622,10 @@ async function createServer() {
         res.status(504).json({ error: 'Stream connection timed out or unavailable' });
       }
     }
-  });
+  };
+
+  app.head('/api/stream', handleRadioStreamProxy);
+  app.get('/api/stream', handleRadioStreamProxy);
 
   const httpServer = http.createServer(app);
 
