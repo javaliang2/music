@@ -289,7 +289,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var wantsPlayback = false
     private var activeAttemptIndex = 0
     private var reconnectCount = 0
+    private var playbackAttemptToken = 0L
+    private var activePlayerAttemptToken = 0L
     private var reconnectJob: Job? = null
+    private var connectTimeoutJob: Job? = null
+    private var pausedRadioCleanupJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var coverSyncJob: Job? = null
     private var localScanJob: Job? = null
@@ -357,7 +361,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mediaController = null
                 controllerConnecting = false
                 wantsPlayback = false
+                activePlayerAttemptToken = 0L
                 reconnectJob?.cancel()
+                connectTimeoutJob?.cancel()
+                pausedRadioCleanupJob?.cancel()
                 _uiState.update {
                     it.copy(
                         status = if (it.status == PlaybackStatus.PLAYING || it.status == PlaybackStatus.CONNECTING) {
@@ -383,6 +390,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (ctrl == null || ctrl.mediaItemCount <= 1) {
                     playNextTrackInQueue()
                     return
+                }
+            }
+            syncPlaybackState()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) {
+                wantsPlayback = true
+                pausedAtMs = 0L
+                pausedRadioCleanupJob?.cancel()
+            } else {
+                wantsPlayback = false
+                activePlayerAttemptToken = 0L
+                if (pausedAtMs == 0L) {
+                    pausedAtMs = System.currentTimeMillis()
+                }
+                connectTimeoutJob?.cancel()
+                reconnectJob?.cancel()
+                if (!_uiState.value.sourceMode.isTrackMode) {
+                    schedulePausedRadioCleanup()
                 }
             }
             syncPlaybackState()
@@ -634,7 +661,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncOnControllerAttached(ctrl: MediaController) {
-        if (ctrl.isPlaying || ctrl.playbackState == Player.STATE_BUFFERING) {
+        val activelyPlayingOrConnecting = ctrl.isPlaying ||
+            (ctrl.playbackState == Player.STATE_BUFFERING && ctrl.playWhenReady)
+
+        if (activelyPlayingOrConnecting) {
+            pausedAtMs = 0L
+            pausedRadioCleanupJob?.cancel()
             val activeMediaId = ctrl.currentMediaItem?.mediaId
             val matchedStation = activeMediaId?.let { id ->
                 _uiState.value.stations.find { it.id == id }
@@ -662,13 +694,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-        } else if (!wantsPlayback && (ctrl.playbackState == Player.STATE_IDLE || ctrl.playbackState == Player.STATE_ENDED)) {
-            _uiState.update {
-                it.copy(
-                    status = PlaybackStatus.IDLE,
-                    isReconnecting = false,
-                    reconnectSecondsLeft = 0,
-                )
+        } else {
+            wantsPlayback = false
+            activePlayerAttemptToken = 0L
+            connectTimeoutJob?.cancel()
+            reconnectJob?.cancel()
+
+            val isStalePausedRadio = !_uiState.value.sourceMode.isTrackMode &&
+                ctrl.mediaItemCount > 0 &&
+                (ctrl.playbackState == Player.STATE_BUFFERING ||
+                    ctrl.playerError != null ||
+                    (pausedAtMs > 0L && (System.currentTimeMillis() - pausedAtMs) > RADIO_PAUSE_STALE_MS))
+            if (isStalePausedRadio) {
+                runCatching {
+                    ctrl.stop()
+                    ctrl.clearMediaItems()
+                }
+                _uiState.update {
+                    it.copy(
+                        status = PlaybackStatus.PAUSED,
+                        errorMessage = null,
+                        isReconnecting = false,
+                        reconnectSecondsLeft = 0,
+                    )
+                }
+                return
+            } else if (ctrl.playbackState == Player.STATE_IDLE || ctrl.playbackState == Player.STATE_ENDED) {
+                _uiState.update {
+                    it.copy(
+                        status = if (it.status == PlaybackStatus.PAUSED) PlaybackStatus.PAUSED else PlaybackStatus.IDLE,
+                        isReconnecting = false,
+                        reconnectSecondsLeft = 0,
+                    )
+                }
             }
         }
         syncPlaybackState()
@@ -725,6 +783,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun syncPlaybackState() {
         val ctrl = activeController()
         if (ctrl == null) {
+            if (pendingPlaybackAction == null) {
+                connectTimeoutJob?.cancel()
+            }
             _uiState.update {
                 it.copy(
                     status = if (pendingPlaybackAction != null) PlaybackStatus.CONNECTING else PlaybackStatus.IDLE,
@@ -732,19 +793,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+
+        val currentStatus = _uiState.value.status
+        val activeIntent = wantsPlayback || ctrl.playWhenReady || pendingPlaybackAction != null
         val newStatus = when {
-            ctrl.playerError != null -> PlaybackStatus.ERROR
-            ctrl.playbackState == Player.STATE_BUFFERING -> PlaybackStatus.CONNECTING
+            ctrl.playerError != null -> {
+                if (!activeIntent) {
+                    if (currentStatus == PlaybackStatus.PAUSED) PlaybackStatus.PAUSED else PlaybackStatus.IDLE
+                } else {
+                    PlaybackStatus.ERROR
+                }
+            }
             ctrl.isPlaying -> PlaybackStatus.PLAYING
+            ctrl.playbackState == Player.STATE_BUFFERING -> {
+                when {
+                    activeIntent -> PlaybackStatus.CONNECTING
+                    currentStatus == PlaybackStatus.PAUSED || ctrl.mediaItemCount > 0 -> PlaybackStatus.PAUSED
+                    else -> PlaybackStatus.IDLE
+                }
+            }
             ctrl.playbackState == Player.STATE_READY && !ctrl.playWhenReady -> PlaybackStatus.PAUSED
             ctrl.playbackState == Player.STATE_ENDED -> {
                 wantsPlayback = false
                 PlaybackStatus.IDLE
             }
-            ctrl.playbackState == Player.STATE_IDLE && wantsPlayback -> PlaybackStatus.CONNECTING
-            ctrl.playbackState == Player.STATE_IDLE -> PlaybackStatus.IDLE
+            ctrl.playbackState == Player.STATE_IDLE && activeIntent -> PlaybackStatus.CONNECTING
+            ctrl.playbackState == Player.STATE_IDLE -> when (currentStatus) {
+                PlaybackStatus.PAUSED -> PlaybackStatus.PAUSED
+                PlaybackStatus.ERROR -> PlaybackStatus.ERROR
+                else -> PlaybackStatus.IDLE
+            }
             else -> if (ctrl.playWhenReady) PlaybackStatus.CONNECTING else PlaybackStatus.PAUSED
         }
+
         val trackDur = if (_uiState.value.sourceMode.isTrackMode) {
             ctrl.duration.takeIf { it > 0 } ?: _uiState.value.trackDurationMs
         } else {
@@ -755,9 +836,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             _uiState.value.trackPositionMs
         }
+
         if (newStatus == PlaybackStatus.PLAYING) {
             reconnectCount = 0
             pausedAtMs = 0L
+            activePlayerAttemptToken = 0L
+            pausedRadioCleanupJob?.cancel()
+            connectTimeoutJob?.cancel()
             reconnectJob?.cancel()
             _uiState.update {
                 it.copy(
@@ -770,6 +855,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         } else {
+            if (newStatus != PlaybackStatus.CONNECTING || _uiState.value.isReconnecting) {
+                connectTimeoutJob?.cancel()
+            } else {
+                val stateSnapshot = _uiState.value
+                val station = stateSnapshot.currentStation
+                if (stateSnapshot.sourceMode == SourceMode.RADIO &&
+                    station != null &&
+                    wantsPlayback &&
+                    !stateSnapshot.isReconnecting &&
+                    connectTimeoutJob?.isActive != true
+                ) {
+                    val token = ++playbackAttemptToken
+                    activePlayerAttemptToken = token
+                    scheduleRadioConnectTimeout(station, activeAttemptIndex, token)
+                }
+            }
             _uiState.update {
                 it.copy(
                     status = newStatus,
@@ -782,29 +883,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handlePlaybackError(error: PlaybackException) {
         val state = _uiState.value
+        val ctrl = activeController()
+        // Ignore stale errors from a stream that was already paused, stopped, or timed out
+        if (!wantsPlayback && ctrl?.playWhenReady != true) {
+            activePlayerAttemptToken = 0L
+            connectTimeoutJob?.cancel()
+            if (state.sourceMode == SourceMode.RADIO && ctrl != null && ctrl.mediaItemCount > 0) {
+                runCatching {
+                    ctrl.stop()
+                    ctrl.clearMediaItems()
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    status = if (it.status == PlaybackStatus.PAUSED) PlaybackStatus.PAUSED else PlaybackStatus.IDLE,
+                    isReconnecting = false,
+                    reconnectSecondsLeft = 0,
+                    errorMessage = null,
+                )
+            }
+            return
+        }
+
         if (state.sourceMode == SourceMode.RADIO) {
             val station = state.currentStation ?: return
+            if (activePlayerAttemptToken == 0L && connectTimeoutJob?.isActive != true && state.isReconnecting) {
+                return
+            }
+            activePlayerAttemptToken = 0L
+            connectTimeoutJob?.cancel()
+
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && wantsPlayback) {
-                val ctrl = activeController()
                 if (ctrl != null) {
+                    val token = ++playbackAttemptToken
+                    activePlayerAttemptToken = token
                     ctrl.seekToDefaultPosition()
                     ctrl.prepare()
                     ctrl.play()
+                    scheduleRadioConnectTimeout(station, activeAttemptIndex, token)
                     return
                 }
             }
-            if (activeAttemptIndex == 0 && !station.fallbackUrl.isNullOrBlank()) {
-                activeAttemptIndex = 1
-                startStationPlayback(station, attempt = 1)
-                return
-            }
-            if (wantsPlayback && reconnectCount < 3) {
-                reconnectCount += 1
-                scheduleAutoReconnect(station)
-                return
-            }
+            handleStationConnectionFailure(
+                station = station,
+                attempt = activeAttemptIndex,
+                failureLabel = "流媒体连接中断 (${error.errorCodeName})",
+            )
+            return
         }
+
         wantsPlayback = false
+        activePlayerAttemptToken = 0L
+        connectTimeoutJob?.cancel()
         _uiState.update {
             it.copy(
                 status = PlaybackStatus.ERROR,
@@ -815,15 +945,107 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun handleStationConnectionFailure(
+        station: RadioStation,
+        attempt: Int,
+        failureLabel: String,
+    ) {
+        val state = _uiState.value
+        if (!wantsPlayback || state.sourceMode != SourceMode.RADIO || state.currentStation?.id != station.id) {
+            return
+        }
+        if (attempt == 0 && activeAttemptIndex == 0 && !station.fallbackUrl.isNullOrBlank()) {
+            activeAttemptIndex = 1
+            startStationPlayback(station, attempt = 1)
+            return
+        }
+        if (reconnectCount < MAX_RECONNECT_ATTEMPTS) {
+            reconnectCount += 1
+            scheduleAutoReconnect(station)
+            return
+        }
+        wantsPlayback = false
+        connectTimeoutJob?.cancel()
+        _uiState.update {
+            it.copy(
+                status = PlaybackStatus.ERROR,
+                isReconnecting = false,
+                reconnectSecondsLeft = 0,
+                errorMessage = "$failureLabel，请重试或换台",
+            )
+        }
+    }
+
+    private fun scheduleRadioConnectTimeout(station: RadioStation, attempt: Int, token: Long) {
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = viewModelScope.launch {
+            delay(RADIO_CONNECT_TIMEOUT_MS)
+            val state = _uiState.value
+            if (token != playbackAttemptToken ||
+                !wantsPlayback ||
+                state.sourceMode != SourceMode.RADIO ||
+                state.currentStation?.id != station.id ||
+                state.isReconnecting ||
+                state.status != PlaybackStatus.CONNECTING
+            ) {
+                return@launch
+            }
+            playbackAttemptToken++
+            activePlayerAttemptToken = 0L
+            activeController()?.let { ctrl ->
+                runCatching { ctrl.stop() }
+            }
+            handleStationConnectionFailure(
+                station = station,
+                attempt = attempt,
+                failureLabel = "电台连接超时",
+            )
+        }
+    }
+
+    private fun schedulePausedRadioCleanup() {
+        pausedRadioCleanupJob?.cancel()
+        pausedRadioCleanupJob = viewModelScope.launch {
+            delay(RADIO_PAUSE_STALE_MS)
+            val state = _uiState.value
+            val ctrl = activeController() ?: return@launch
+            if (!wantsPlayback &&
+                !state.sourceMode.isTrackMode &&
+                !ctrl.isPlaying &&
+                !ctrl.playWhenReady &&
+                ctrl.mediaItemCount > 0
+            ) {
+                activePlayerAttemptToken = 0L
+                connectTimeoutJob?.cancel()
+                runCatching {
+                    ctrl.stop()
+                    ctrl.clearMediaItems()
+                }
+                _uiState.update {
+                    it.copy(
+                        status = if (it.status == PlaybackStatus.PLAYING || it.status == PlaybackStatus.CONNECTING) {
+                            PlaybackStatus.PAUSED
+                        } else {
+                            it.status
+                        },
+                        isReconnecting = false,
+                        reconnectSecondsLeft = 0,
+                    )
+                }
+            }
+        }
+    }
+
     private fun scheduleAutoReconnect(station: RadioStation) {
         reconnectJob?.cancel()
+        connectTimeoutJob?.cancel()
         reconnectJob = viewModelScope.launch {
             for (sec in 3 downTo 1) {
                 _uiState.update {
                     it.copy(
                         isReconnecting = true,
                         reconnectSecondsLeft = sec,
-                        errorMessage = "信号波动，正在重连 (${reconnectCount}/3)",
+                        errorMessage = "信号波动，正在重连 (${reconnectCount}/$MAX_RECONNECT_ATTEMPTS)",
                     )
                 }
                 delay(1000)
@@ -847,6 +1069,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         reconnectJob?.cancel()
+        connectTimeoutJob?.cancel()
+        pausedRadioCleanupJob?.cancel()
         reconnectCount = 0
         activeAttemptIndex = 0
         pausedAtMs = 0L
@@ -887,6 +1111,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         pendingPlaybackAction = null
+        val token = ++playbackAttemptToken
+        activePlayerAttemptToken = token
         val useFallback = attempt == 1 && !station.fallbackUrl.isNullOrBlank()
         val url = if (useFallback) station.fallbackUrl!! else station.streamUrl
         val isHls = if (useFallback) (station.fallbackIsHls ?: url.contains(".m3u8", ignoreCase = true)) else (station.isHls || url.contains(".m3u8", ignoreCase = true))
@@ -917,6 +1143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctrl.prepare()
         ctrl.play()
         applyVolumeToController()
+        scheduleRadioConnectTimeout(station, attempt, token)
     }
 
     fun playTrack(
@@ -936,6 +1163,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         reconnectJob?.cancel()
+        connectTimeoutJob?.cancel()
+        pausedRadioCleanupJob?.cancel()
+        playbackAttemptToken++
+        activePlayerAttemptToken = 0L
         pausedAtMs = 0L
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = true
@@ -1327,8 +1558,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun pausePlayback() {
         wantsPlayback = false
         pendingPlaybackAction = null
+        playbackAttemptToken++
+        activePlayerAttemptToken = 0L
         pausedAtMs = System.currentTimeMillis()
         reconnectJob?.cancel()
+        connectTimeoutJob?.cancel()
         val pos = activeController()?.currentPosition?.coerceAtLeast(0L) ?: _uiState.value.trackPositionMs
         activeController()?.pause()
         _uiState.update {
@@ -1337,9 +1571,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 trackPositionMs = if (it.sourceMode.isTrackMode) pos else it.trackPositionMs,
                 isReconnecting = false,
                 reconnectSecondsLeft = 0,
+                errorMessage = null,
             )
         }
         saveCurrentResumeSnapshot(pos)
+        if (!_uiState.value.sourceMode.isTrackMode) {
+            schedulePausedRadioCleanup()
+        }
     }
 
     fun playNext() {
@@ -2059,6 +2297,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         PlaybackBridge.onPreviousRequested = null
         pendingPlaybackAction = null
         reconnectJob?.cancel()
+        connectTimeoutJob?.cancel()
+        pausedRadioCleanupJob?.cancel()
         sleepTimerJob?.cancel()
         coverSyncJob?.cancel()
         localScanJob?.cancel()
@@ -2069,5 +2309,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         super.onCleared()
+    }
+
+    private companion object {
+        const val RADIO_CONNECT_TIMEOUT_MS = 20_000L
+        const val RADIO_PAUSE_STALE_MS = 12_000L
+        const val MAX_RECONNECT_ATTEMPTS = 3
     }
 }

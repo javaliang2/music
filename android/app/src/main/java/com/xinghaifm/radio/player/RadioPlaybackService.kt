@@ -149,8 +149,8 @@ class RadioPlaybackService : MediaSessionService() {
             .connectionPool(ConnectionPool(4, 30, TimeUnit.SECONDS))
             .followRedirects(true)
             .followSslRedirects(true)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
                 val authHeader = WebDavAuthHolder.authHeaderForUrl(original.url.toString())
