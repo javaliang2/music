@@ -394,6 +394,7 @@ async function createServer() {
   app.post('/api/webdav/connect', handleWebDavConnect);
   app.post('/api/webdav/list', handleWebDavList);
   app.post('/api/webdav/disconnect', handleWebDavDisconnect);
+  app.head('/api/webdav/stream', handleWebDavStream);
   app.get('/api/webdav/stream', handleWebDavStream);
 
   app.get('/api/stations', async (_req, res) => {

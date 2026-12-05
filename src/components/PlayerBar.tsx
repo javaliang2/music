@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Airplay,
   AlertCircle,
   Compass,
   Disc3,
@@ -18,8 +19,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { AudioSourceMode } from '../hooks/useRadioPlayer.ts';
-import type { PlaybackStatus, RadioStation } from '../types/radio.ts';
+import type { AudioChannelMode, PlaybackStatus, RadioStation } from '../types/radio.ts';
 import type { WebDavTrack } from '../types/webdav.ts';
+import { isIosDevice } from '../utils/audioDsp.ts';
 import { StationArtwork } from './StationArtwork.tsx';
 import type { NavSection } from './TopBar.tsx';
 
@@ -39,6 +41,9 @@ interface PlayerBarProps {
   isFavorite: boolean;
   elapsedSeconds: number;
   sleepSecondsLeft: number | null;
+  channelMode?: AudioChannelMode;
+  airplayAvailable?: boolean;
+  airplayActive?: boolean;
   activeNav: NavSection;
   onSelectNav: (nav: NavSection) => void;
   onTogglePlayPause: () => void;
@@ -52,6 +57,7 @@ interface PlayerBarProps {
   onOpenDetail: () => void;
   onOpenLibrary: () => void;
   onOpenNowPlaying: () => void;
+  onOpenAirPlay?: () => void;
 }
 
 function formatDuration(sec: number): string {
@@ -77,6 +83,9 @@ export function PlayerBar({
   isFavorite,
   elapsedSeconds,
   sleepSecondsLeft,
+  channelMode = 'direct',
+  airplayAvailable = false,
+  airplayActive = false,
   activeNav,
   onSelectNav,
   onTogglePlayPause,
@@ -90,9 +99,11 @@ export function PlayerBar({
   onOpenDetail,
   onOpenLibrary,
   onOpenNowPlaying,
+  onOpenAirPlay,
 }: PlayerBarProps) {
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [customSleepMinutes, setCustomSleepMinutes] = useState('25');
+  const isIosHardwareVolumeOnly = isIosDevice() && channelMode === 'direct';
 
   const isWebDav = sourceMode === 'webdav' && track !== null;
   const hasMedia = isWebDav || station !== null;
@@ -409,6 +420,22 @@ export function PlayerBar({
               </button>
             )}
 
+            {airplayAvailable && onOpenAirPlay && (
+              <button
+                type="button"
+                onClick={onOpenAirPlay}
+                aria-label="隔空播放 (AirPlay)"
+                title="隔空播放 (AirPlay)"
+                className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:hover:bg-white/10 ${
+                  airplayActive
+                    ? 'text-[#E13B2B]'
+                    : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                }`}
+              >
+                <Airplay className="h-4 w-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenNowPlaying}
@@ -422,25 +449,36 @@ export function PlayerBar({
               <button
                 type="button"
                 onClick={onToggleMute}
-                aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5A606D] transition-colors hover:bg-black/5 hover:text-[#18191C] focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#9CA3AF] dark:hover:bg-white/10 dark:hover:text-[#F5F2EB]"
+                aria-label={isMuted || (!isIosHardwareVolumeOnly && volume === 0) ? '取消静音' : '静音'}
+                title={
+                  isIosHardwareVolumeOnly
+                    ? 'iOS 直出模式请使用侧边物理音量键调节（点击可一键静音）'
+                    : undefined
+                }
+                className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:hover:bg-white/10 ${
+                  isMuted
+                    ? 'text-[#E13B2B]'
+                    : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                }`}
               >
-                {isMuted || volume === 0 ? (
+                {isMuted || (!isIosHardwareVolumeOnly && volume === 0) ? (
                   <VolumeX className="h-4 w-4" />
                 ) : (
                   <Volume2 className="h-4 w-4" />
                 )}
               </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.02}
-                value={isMuted ? 0 : volume}
-                onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-                aria-label="调节播放音量"
-                className="studio-slider w-20"
-              />
+              {!isIosHardwareVolumeOnly && (
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={isMuted ? 0 : volume}
+                  onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                  aria-label="调节播放音量"
+                  className="studio-slider w-20"
+                />
+              )}
             </div>
           </div>
         </div>

@@ -50,6 +50,52 @@ function wantsDspProcessing(settings: AudioSettings): boolean {
   return settings.boostDb > 0 || settings.eqPreset !== 'flat';
 }
 
+function ensurePlaybackAudioSession(): void {
+  try {
+    const nav = navigator as unknown as { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== 'playback') {
+      nav.audioSession.type = 'playback';
+    }
+  } catch {
+    // Ignore if AudioSession API is unavailable
+  }
+}
+
+function toAbsoluteMediaUrl(raw?: string): string | undefined {
+  if (!raw || typeof window === 'undefined') return raw;
+  try {
+    return new URL(raw, window.location.origin).href;
+  } catch {
+    return raw;
+  }
+}
+
+function inferImageMimeType(url: string): string {
+  const clean = url.split('?')[0].toLowerCase();
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.svg')) return 'image/svg+xml';
+  return 'image/jpeg';
+}
+
+function isAudioStreamPlayable(audio: HTMLAudioElement, url: string, codec?: string): boolean {
+  const upperCodec = (codec || '').toUpperCase();
+  const lowerUrl = url.toLowerCase();
+  if (
+    upperCodec.includes('OGG') ||
+    upperCodec.includes('OPUS') ||
+    /\.(ogg|oga|opus|weba|webm)(\?|$)/i.test(lowerUrl)
+  ) {
+    const canOgg =
+      audio.canPlayType('audio/ogg; codecs="vorbis"') ||
+      audio.canPlayType('audio/ogg; codecs="opus"') ||
+      audio.canPlayType('audio/ogg');
+    const canWebm = audio.canPlayType('audio/webm; codecs="opus"') || audio.canPlayType('audio/webm');
+    return canOgg !== '' || canWebm !== '';
+  }
+  return true;
+}
+
 function createAudioElement(withCors: boolean): HTMLAudioElement {
   const audio = document.createElement('audio');
   audio.preload = 'none';
@@ -85,6 +131,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
   const lastProgressTimeRef = useRef<number>(0);
   const lastAudioPositionRef = useRef<number>(0);
   const lastWebDavSeekRef = useRef<number>(0);
+  const wasInterruptedRef = useRef<boolean>(false);
+  const externalPauseTimerRef = useRef<number | null>(null);
 
   const [sourceMode, setSourceMode] = useState<AudioSourceMode>('radio');
   const [currentStation, setCurrentStation] = useState<RadioStation | null>(null);
@@ -101,6 +149,8 @@ export function useRadioPlayer(stations: RadioStation[]) {
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [reconnectSecondsLeft, setReconnectSecondsLeft] = useState(0);
+  const [airplayAvailable, setAirplayAvailable] = useState(false);
+  const [airplayActive, setAirplayActive] = useState(false);
 
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     readStoredAudioSettings()
@@ -227,25 +277,54 @@ export function useRadioPlayer(stations: RadioStation[]) {
     const nativeAudio = createAudioElement(false);
     const dspAudio = createAudioElement(true);
     nativeAudio.volume = isMutedRef.current ? 0 : volumeRef.current;
+    nativeAudio.muted = isMutedRef.current;
     // dspAudio must remain at unity 1.0 because AudioDspEngine controls volume + boost via GainNode
     dspAudio.volume = 1;
+    dspAudio.muted = isMutedRef.current;
 
     nativeAudioRef.current = nativeAudio;
     dspAudioRef.current = dspAudio;
     dspEngineRef.current = new AudioDspEngine();
 
-    try {
-      const nav = navigator as unknown as { audioSession?: { type: string } };
-      if (nav.audioSession) {
-        nav.audioSession.type = 'playback';
+    ensurePlaybackAudioSession();
+
+    const handleTargetAvailability = (e: Event) => {
+      const avail = (e as Event & { availability?: string }).availability;
+      if (avail === 'available') {
+        setAirplayAvailable(true);
+      } else if (avail === 'not-available') {
+        const hasOtherPicker =
+          typeof (nativeAudio as unknown as { webkitShowPlaybackTargetPicker?: () => void })
+            .webkitShowPlaybackTargetPicker === 'function';
+        if (!hasOtherPicker) setAirplayAvailable(false);
       }
-    } catch {
-      // Ignore if AudioSession API is unavailable
-    }
+    };
+
+    const handleWirelessChange = () => {
+      const activeEl = activeChannelRef.current === 'enhanced' ? dspAudio : nativeAudio;
+      const isWireless = Boolean(
+        (activeEl as unknown as { webkitCurrentPlaybackTargetIsWireless?: boolean })
+          .webkitCurrentPlaybackTargetIsWireless
+      );
+      setAirplayActive(isWireless);
+    };
+
+    nativeAudio.addEventListener('webkitplaybacktargetavailabilitychanged', handleTargetAvailability);
+    dspAudio.addEventListener('webkitplaybacktargetavailabilitychanged', handleTargetAvailability);
+    nativeAudio.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', handleWirelessChange);
+    dspAudio.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', handleWirelessChange);
 
     return () => {
+      if (externalPauseTimerRef.current !== null) {
+        window.clearTimeout(externalPauseTimerRef.current);
+        externalPauseTimerRef.current = null;
+      }
       clearReconnectState();
       clearBgCheckTimer();
+      nativeAudio.removeEventListener('webkitplaybacktargetavailabilitychanged', handleTargetAvailability);
+      dspAudio.removeEventListener('webkitplaybacktargetavailabilitychanged', handleTargetAvailability);
+      nativeAudio.removeEventListener('webkitcurrentplaybacktargetiswirelesschanged', handleWirelessChange);
+      dspAudio.removeEventListener('webkitcurrentplaybacktargetiswirelesschanged', handleWirelessChange);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -265,9 +344,11 @@ export function useRadioPlayer(stations: RadioStation[]) {
   useEffect(() => {
     if (nativeAudioRef.current) {
       nativeAudioRef.current.volume = isMuted ? 0 : volume;
+      nativeAudioRef.current.muted = isMuted;
     }
     if (dspAudioRef.current) {
       dspAudioRef.current.volume = 1;
+      dspAudioRef.current.muted = isMuted;
     }
     dspEngineRef.current?.applyParameters(
       audioSettings.eqPreset,
@@ -322,10 +403,12 @@ export function useRadioPlayer(stations: RadioStation[]) {
       const engine = dspEngineRef.current;
       if (!nativeAudio || !dspAudio) return;
 
+      ensurePlaybackAudioSession();
       destroyHls();
       retryStepRef.current = attempt;
       hlsInPlaceRecoveryRef.current = 0;
       lastProgressTimeRef.current = Date.now();
+      wasInterruptedRef.current = false;
       setErrorMessage(null);
       setStatus('connecting');
 
@@ -336,11 +419,35 @@ export function useRadioPlayer(stations: RadioStation[]) {
           station.fallbackBitrate < station.bitrate
       );
 
-      // Select stream variant based on attempt & quality preference
+      const primaryPlayable = isAudioStreamPlayable(
+        nativeAudio,
+        station.streamUrl,
+        station.codec
+      );
+      const fallbackPlayable = Boolean(
+        station.fallbackUrl &&
+          isAudioStreamPlayable(nativeAudio, station.fallbackUrl, station.fallbackCodec)
+      );
+
+      if (!primaryPlayable && !fallbackPlayable) {
+        wantsPlaybackRef.current = false;
+        setStatus('error');
+        setErrorMessage('该电台音频编码暂不被当前 iOS / Safari 原生支持，请切换其他频道');
+        return;
+      }
+
+      // Select stream variant based on Apple codec compatibility, attempt & quality preference
       let useFallbackVariant = false;
-      if (attempt === 2 && station.fallbackUrl) {
+      if (!primaryPlayable && fallbackPlayable) {
         useFallbackVariant = true;
-      } else if (!settings.preferHighQuality && hasLowerBitrateFallback && attempt === 0) {
+      } else if (attempt === 2 && station.fallbackUrl && fallbackPlayable) {
+        useFallbackVariant = true;
+      } else if (
+        !settings.preferHighQuality &&
+        hasLowerBitrateFallback &&
+        fallbackPlayable &&
+        attempt === 0
+      ) {
         useFallbackVariant = true;
       }
 
@@ -417,6 +524,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
 
       if (resolvedChannel === 'enhanced') {
         dspAudio.volume = 1;
+        dspAudio.muted = isMutedRef.current;
         engine?.unlockSync(dspAudio);
         engine?.applyParameters(
           settings.eqPreset,
@@ -426,6 +534,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
         );
       } else {
         nativeAudio.volume = isMutedRef.current ? 0 : volumeRef.current;
+        nativeAudio.muted = isMutedRef.current;
       }
 
       const targetIsHls = selectedIsHls || rawTarget.includes('.m3u8');
@@ -547,9 +656,11 @@ export function useRadioPlayer(stations: RadioStation[]) {
       const engine = dspEngineRef.current;
       if (!nativeAudio || !dspAudio) return;
 
+      ensurePlaybackAudioSession();
       destroyHls();
       lastProgressTimeRef.current = Date.now();
       lastWebDavSeekRef.current = resumeAtSeconds > 1 ? resumeAtSeconds : 0;
+      wasInterruptedRef.current = false;
       setErrorMessage(null);
       setStatus('connecting');
       if (resumeAtSeconds <= 1) {
@@ -587,6 +698,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
 
       if (resolvedChannel === 'enhanced') {
         dspAudio.volume = 1;
+        dspAudio.muted = isMutedRef.current;
         engine?.unlockSync(dspAudio);
         engine?.applyParameters(
           settings.eqPreset,
@@ -596,6 +708,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
         );
       } else {
         nativeAudio.volume = isMutedRef.current ? 0 : volumeRef.current;
+        nativeAudio.muted = isMutedRef.current;
       }
 
       const streamUrl = `/api/webdav/stream?session=${encodeURIComponent(
@@ -727,6 +840,11 @@ export function useRadioPlayer(stations: RadioStation[]) {
     const attachListeners = (audio: HTMLAudioElement, channel: AudioChannelMode) => {
       const handlePlaying = () => {
         if (activeChannelRef.current !== channel) return;
+        if (externalPauseTimerRef.current !== null) {
+          window.clearTimeout(externalPauseTimerRef.current);
+          externalPauseTimerRef.current = null;
+        }
+        wasInterruptedRef.current = false;
         lastProgressTimeRef.current = Date.now();
         clearReconnectState();
         setStatus('playing');
@@ -754,7 +872,32 @@ export function useRadioPlayer(stations: RadioStation[]) {
         if (activeChannelRef.current !== channel) return;
         if (!wantsPlaybackRef.current) {
           setStatus((prev) => (prev === 'error' || prev === 'idle' ? prev : 'paused'));
+          return;
         }
+
+        // External pause while playback was expected (iOS phone call / Siri / WeChat voice / AirPods removal)
+        if (document.visibilityState === 'hidden') {
+          wasInterruptedRef.current = true;
+          return;
+        }
+
+        if (externalPauseTimerRef.current !== null) {
+          window.clearTimeout(externalPauseTimerRef.current);
+        }
+        externalPauseTimerRef.current = window.setTimeout(() => {
+          externalPauseTimerRef.current = null;
+          if (
+            activeChannelRef.current === channel &&
+            wantsPlaybackRef.current &&
+            audio.paused &&
+            reconnectTimerRef.current === null &&
+            document.visibilityState === 'visible' &&
+            !wasInterruptedRef.current
+          ) {
+            wantsPlaybackRef.current = false;
+            setStatus('paused');
+          }
+        }, 450);
       };
 
       const handleTimeUpdate = () => {
@@ -949,6 +1092,16 @@ export function useRadioPlayer(stations: RadioStation[]) {
     };
 
     engine?.setOnStateChange((ctxState) => {
+      if ((ctxState as string) === 'interrupted') {
+        wasInterruptedRef.current = true;
+      } else if (ctxState === 'running' && wasInterruptedRef.current && wantsPlaybackRef.current) {
+        wasInterruptedRef.current = false;
+        const audio = getActiveAudio();
+        if (audio?.paused) {
+          audio.play().catch(() => {});
+        }
+      }
+
       if (
         (ctxState === 'suspended' || (ctxState as string) === 'interrupted') &&
         document.visibilityState === 'hidden' &&
@@ -1002,18 +1155,15 @@ export function useRadioPlayer(stations: RadioStation[]) {
       }
     };
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        scheduleBackgroundCheck();
-        return;
-      }
-
+    const resumePlaybackOnForeground = () => {
       clearBgCheckTimer();
       if (!wantsPlaybackRef.current) return;
+      ensurePlaybackAudioSession();
 
       // Returned to foreground: restore DSP enhancement if it was stepped down for iOS background
       if (autoSwitchedForBgRef.current && wantsDspProcessing(audioSettingsRef.current)) {
         autoSwitchedForBgRef.current = false;
+        wasInterruptedRef.current = false;
         const dspAudio = dspAudioRef.current;
         if (dspAudio) {
           engine?.unlockSync(dspAudio);
@@ -1037,15 +1187,32 @@ export function useRadioPlayer(stations: RadioStation[]) {
       if (!audio) return;
 
       if (audio.error || audio.ended) {
-        scheduleReconnect('熄屏期间信号已断开，正在恢复播放');
-      } else if (audio.paused) {
+        wasInterruptedRef.current = false;
+        scheduleReconnect('熄屏或中断期间信号已断开，正在恢复播放');
+      } else if (audio.paused || wasInterruptedRef.current) {
+        wasInterruptedRef.current = false;
         audio.play().catch(() => {
           scheduleReconnect('唤醒后正在重新连接音频流');
         });
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        scheduleBackgroundCheck();
+        return;
+      }
+      resumePlaybackOnForeground();
+    };
+
+    const handlePageShow = () => {
+      if (document.visibilityState === 'visible') {
+        resumePlaybackOnForeground();
+      }
+    };
+
     window.addEventListener('online', handleOnline);
+    window.addEventListener('pageshow', handlePageShow);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
@@ -1053,6 +1220,7 @@ export function useRadioPlayer(stations: RadioStation[]) {
       clearBgCheckTimer();
       window.clearInterval(watchdogInterval);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pageshow', handlePageShow);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [clearBgCheckTimer, getActiveAudio, scheduleReconnect, startRadioPlayback, startWebDavPlayback]);
@@ -1470,10 +1638,26 @@ export function useRadioPlayer(stations: RadioStation[]) {
     setSleepSecondsLeft(minutes === null ? null : minutes * 60);
   }, []);
 
+  const openAirPlayPicker = useCallback(() => {
+    const audio = getActiveAudio() || nativeAudioRef.current;
+    if (!audio) return;
+    const picker = (audio as unknown as { webkitShowPlaybackTargetPicker?: () => void })
+      .webkitShowPlaybackTargetPicker;
+    if (typeof picker === 'function') {
+      try {
+        picker.call(audio);
+      } catch {
+        // Ignore picker errors
+      }
+    }
+  }, [getActiveAudio]);
+
   // Sync Media Session API metadata & playback state for lock-screen & Bluetooth controls
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
+    const icon192 = toAbsoluteMediaUrl('/pwa-192x192.png') || '/pwa-192x192.png';
+    const icon512 = toAbsoluteMediaUrl('/pwa-512x512.png') || '/pwa-512x512.png';
 
     if (sourceMode === 'webdav' && currentTrack) {
       ms.metadata = new MediaMetadata({
@@ -1481,20 +1665,20 @@ export function useRadioPlayer(stations: RadioStation[]) {
         artist: currentTrack.artist || '个人 WebDAV 曲库',
         album: `星海调频 · 个人曲库 (${currentTrack.extension})`,
         artwork: [
-          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: icon192, sizes: '192x192', type: 'image/png' },
+          { src: icon512, sizes: '512x512', type: 'image/png' },
         ],
       });
     } else if (currentStation) {
-      const stationCover = resolveStationArtworkUrl(currentStation);
+      const stationCover = toAbsoluteMediaUrl(resolveStationArtworkUrl(currentStation));
       const artworkList = stationCover
         ? [
-            { src: stationCover, sizes: '800x600', type: 'image/jpeg' },
-            { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+            { src: stationCover, sizes: '800x600', type: inferImageMimeType(stationCover) },
+            { src: icon512, sizes: '512x512', type: 'image/png' },
           ]
         : [
-            { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-            { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+            { src: icon192, sizes: '192x192', type: 'image/png' },
+            { src: icon512, sizes: '512x512', type: 'image/png' },
           ];
       ms.metadata = new MediaMetadata({
         title: currentStation.name,
@@ -1627,6 +1811,9 @@ export function useRadioPlayer(stations: RadioStation[]) {
     channelMode,
     directReason,
     activeStreamQuality,
+    airplayAvailable,
+    airplayActive,
+    openAirPlayPicker,
     setEqPreset,
     setBoostDb,
     setPreferHighQuality,

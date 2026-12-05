@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
     <title>星海调频 — 全球华语音乐电台</title>
     <meta name="description" content="覆盖中国大陆、港澳台、马来西亚、新加坡、北美、澳新及全球高清华语音乐电台的实时调频广播收听平台，支持FM频率调谐、WebDAV个人曲库与睡眠定时。" />
     <meta name="theme-color" content="#1C222E" />
@@ -30,10 +31,12 @@
           var isLight = saved === 'light';
           if (isLight) {
             document.documentElement.classList.remove('dark');
+            document.documentElement.style.backgroundColor = '#E4E9F2';
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', '#E4E9F2');
           } else {
             document.documentElement.classList.add('dark');
+            document.documentElement.style.backgroundColor = '#1C222E';
           }
         } catch (e) {}
       })();

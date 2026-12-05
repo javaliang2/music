@@ -8,14 +8,20 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AudioSettings, BoostDb, EqPreset } from '../types/radio.ts';
-import { BOOST_OPTIONS, EQ_PRESET_CONFIGS, EQ_PRESET_ORDER } from '../utils/audioDsp.ts';
+import type { AudioChannelMode, AudioSettings, BoostDb, EqPreset } from '../types/radio.ts';
+import {
+  BOOST_OPTIONS,
+  EQ_PRESET_CONFIGS,
+  EQ_PRESET_ORDER,
+  isIosDevice,
+} from '../utils/audioDsp.ts';
 
 interface PlaybackSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   volume: number;
   isMuted: boolean;
+  channelMode?: AudioChannelMode;
   onVolumeChange: (val: number) => void;
   onToggleMute: () => void;
   audioSettings: AudioSettings;
@@ -41,6 +47,7 @@ export function PlaybackSettingsModal({
   onClose,
   volume,
   isMuted,
+  channelMode = 'direct',
   onVolumeChange,
   onToggleMute,
   audioSettings,
@@ -67,6 +74,7 @@ export function PlaybackSettingsModal({
 
   if (!isOpen) return null;
 
+  const isIosHardwareVolumeOnly = isIosDevice() && channelMode === 'direct';
   const displayVol = isMuted ? 0 : volume;
   const activeMinutesGuess =
     sleepSecondsLeft !== null ? Math.ceil(sleepSecondsLeft / 60) : null;
@@ -128,35 +136,53 @@ export function PlaybackSettingsModal({
           <section className="ios-glass-card rounded-2xl p-4">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-                音量调节
+                {isIosHardwareVolumeOnly
+                  ? '静音与硬件音量'
+                  : isIosDevice()
+                    ? '软件增益微调'
+                    : '音量调节'}
               </span>
               <span className="font-mono-tuner text-xs font-semibold text-[#E13B2B]">
-                {isMuted || displayVol === 0 ? '已静音' : `${Math.round(displayVol * 100)}%`}
+                {isMuted
+                  ? '已静音'
+                  : isIosHardwareVolumeOnly
+                    ? '使用侧边音量键'
+                    : displayVol === 0
+                      ? '已静音'
+                      : `${Math.round(displayVol * 100)}%`}
               </span>
             </div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onToggleMute}
-                aria-label={isMuted || displayVol === 0 ? '取消静音' : '静音'}
-                className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#3F4554] transition-transform active:scale-90 dark:text-[#CBD5E1]"
+                aria-label={isMuted || (!isIosHardwareVolumeOnly && displayVol === 0) ? '取消静音' : '静音'}
+                className={`ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform active:scale-90 ${
+                  isMuted ? 'border-[#E13B2B]/50 text-[#E13B2B]' : 'text-[#3F4554] dark:text-[#CBD5E1]'
+                }`}
               >
-                {isMuted || displayVol === 0 ? (
+                {isMuted || (!isIosHardwareVolumeOnly && displayVol === 0) ? (
                   <VolumeX className="h-4 w-4" />
                 ) : (
                   <Volume2 className="h-4 w-4" />
                 )}
               </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.02}
-                value={displayVol}
-                onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-                aria-label="音量调节"
-                className="studio-slider flex-1"
-              />
+              {isIosHardwareVolumeOnly ? (
+                <div className="ios-glass-inset flex h-10 flex-1 items-center rounded-xl px-3 text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
+                  iOS 直出模式请使用机身侧边音量键调节，左侧可一键静音
+                </div>
+              ) : (
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={displayVol}
+                  onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                  aria-label="音量调节"
+                  className="studio-slider flex-1"
+                />
+              )}
             </div>
           </section>
 

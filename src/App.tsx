@@ -329,6 +329,20 @@ export default function App() {
   const isHeroPlaying = player.sourceMode === 'radio' && player.status === 'playing';
   const isHeroConnecting = player.sourceMode === 'radio' && player.status === 'connecting';
 
+  useEffect(() => {
+    if (player.status === 'playing' || player.status === 'connecting') {
+      if (player.sourceMode === 'webdav' && player.currentTrack) {
+        document.title = `▶ ${player.currentTrack.title} - 星海调频`;
+        return;
+      }
+      if (activeStation) {
+        document.title = `▶ ${activeStation.name} · ${activeStation.frequency} - 星海调频`;
+        return;
+      }
+    }
+    document.title = '星海调频 — 全球华语音乐电台';
+  }, [activeStation, player.currentTrack, player.sourceMode, player.status]);
+
   const regionCounts = useMemo(() => {
     const map: Record<string, number> = {
       all: stations.length,
@@ -1818,6 +1832,9 @@ export default function App() {
         isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
         elapsedSeconds={player.elapsedSeconds}
         sleepSecondsLeft={player.sleepSecondsLeft}
+        channelMode={player.channelMode}
+        airplayAvailable={player.airplayAvailable}
+        airplayActive={player.airplayActive}
         activeNav={activeNav}
         onSelectNav={handleSelectNav}
         onTogglePlayPause={player.togglePlayPause}
@@ -1831,6 +1848,7 @@ export default function App() {
         onOpenDetail={() => activeStation && setDetailStation(activeStation)}
         onOpenLibrary={() => handleSelectNav('library')}
         onOpenNowPlaying={() => setNowPlayingOpen(true)}
+        onOpenAirPlay={player.openAirPlayPicker}
       />
 
       <NowPlayingSheet
@@ -1855,6 +1873,8 @@ export default function App() {
         channelMode={player.channelMode}
         directReason={player.directReason}
         activeStreamQuality={player.activeStreamQuality}
+        airplayAvailable={player.airplayAvailable}
+        airplayActive={player.airplayActive}
         onEqPresetChange={player.setEqPreset}
         onBoostDbChange={player.setBoostDb}
         onPreferHighQualityChange={player.setPreferHighQuality}
@@ -1871,6 +1891,7 @@ export default function App() {
         onToggleFavorite={player.toggleFavorite}
         onSetSleepTimer={player.setSleepTimer}
         onOpenDetail={() => activeStation && setDetailStation(activeStation)}
+        onOpenAirPlay={player.openAirPlayPicker}
       />
 
       <StationDetailDrawer
@@ -1894,6 +1915,7 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         volume={player.volume}
         isMuted={player.isMuted}
+        channelMode={player.channelMode}
         onVolumeChange={player.setVolume}
         onToggleMute={player.toggleMute}
         audioSettings={player.audioSettings}

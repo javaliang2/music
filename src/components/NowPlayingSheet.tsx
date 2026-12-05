@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Airplay,
   AlertCircle,
   CalendarClock,
   Check,
@@ -36,6 +37,7 @@ import {
   BOOST_OPTIONS,
   EQ_PRESET_CONFIGS,
   EQ_PRESET_ORDER,
+  isIosDevice,
 } from '../utils/audioDsp.ts';
 import { FmDialScale } from './FmDialScale.tsx';
 import { SpectrumVisualizer } from './SpectrumVisualizer.tsx';
@@ -63,6 +65,8 @@ interface NowPlayingSheetProps {
   channelMode: AudioChannelMode;
   directReason: DirectChannelReason;
   activeStreamQuality: ActiveStreamQuality | null;
+  airplayAvailable?: boolean;
+  airplayActive?: boolean;
   onEqPresetChange: (preset: EqPreset) => void;
   onBoostDbChange: (db: BoostDb) => void;
   onPreferHighQualityChange: (enabled: boolean) => void;
@@ -79,6 +83,7 @@ interface NowPlayingSheetProps {
   onToggleFavorite: (id: string) => void;
   onSetSleepTimer: (minutes: number | null) => void;
   onOpenDetail: () => void;
+  onOpenAirPlay?: () => void;
 }
 
 function formatDuration(sec: number): string {
@@ -230,6 +235,8 @@ export function NowPlayingSheet({
   channelMode,
   directReason,
   activeStreamQuality,
+  airplayAvailable = false,
+  airplayActive = false,
   onEqPresetChange,
   onBoostDbChange,
   onPreferHighQualityChange,
@@ -246,6 +253,7 @@ export function NowPlayingSheet({
   onToggleFavorite,
   onSetSleepTimer,
   onOpenDetail,
+  onOpenAirPlay,
 }: NowPlayingSheetProps) {
   const [controlsDrawerOpen, setControlsDrawerOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
@@ -253,6 +261,8 @@ export function NowPlayingSheet({
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -298,11 +308,18 @@ export function NowPlayingSheet({
             ? '备用直连'
             : '原声直出';
 
+  const isIosHardwareVolumeOnly = isIosDevice() && channelMode === 'direct';
   const displayVolumePct = Math.round((isMuted ? 0 : volume) * 100);
   const sleepSummary =
     sleepSecondsLeft !== null ? `定时 ${Math.ceil(sleepSecondsLeft / 60)}m` : null;
   const drawerSummary = [
-    isMuted || displayVolumePct === 0 ? '静音' : `${displayVolumePct}%`,
+    isMuted
+      ? '静音'
+      : isIosHardwareVolumeOnly
+        ? '物理音量'
+        : displayVolumePct === 0
+          ? '静音'
+          : `${displayVolumePct}%`,
     EQ_PRESET_CONFIGS[audioSettings.eqPreset].label,
     sleepSummary,
   ]
@@ -326,6 +343,7 @@ export function NowPlayingSheet({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0].clientY;
+    touchStartXRef.current = e.touches[0].clientX;
     setIsDragging(true);
   };
 
@@ -334,6 +352,28 @@ export function NowPlayingSheet({
     const delta = e.touches[0].clientY - touchStartYRef.current;
     if (delta > 0) {
       setDragOffsetY(delta);
+    }
+  };
+
+  const handleHeroTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest('button, input, [role="slider"]') ||
+      (sheetScrollRef.current && sheetScrollRef.current.scrollTop > 4)
+    ) {
+      return;
+    }
+    touchStartYRef.current = e.touches[0].clientY;
+    touchStartXRef.current = e.touches[0].clientX;
+  };
+
+  const handleHeroTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || touchStartXRef.current === null) return;
+    const dy = e.touches[0].clientY - touchStartYRef.current;
+    const dx = Math.abs(e.touches[0].clientX - touchStartXRef.current);
+    if (dy > 14 && dy > dx * 1.4 && (!sheetScrollRef.current || sheetScrollRef.current.scrollTop <= 4)) {
+      setIsDragging(true);
+      setDragOffsetY(dy);
     }
   };
 
@@ -346,6 +386,7 @@ export function NowPlayingSheet({
       setDragOffsetY(0);
     }
     touchStartYRef.current = null;
+    touchStartXRef.current = null;
   };
 
   return (
@@ -357,6 +398,7 @@ export function NowPlayingSheet({
       onClick={onClose}
     >
       <div
+        ref={sheetScrollRef}
         style={{
           transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -427,8 +469,13 @@ export function NowPlayingSheet({
           </div>
         </div>
 
-        {/* Center Hero Stage */}
-        <div className="my-auto flex w-full flex-col justify-center py-4">
+        {/* Center Hero Stage (also supports pull-down to dismiss when unscrolled) */}
+        <div
+          onTouchStart={handleHeroTouchStart}
+          onTouchMove={handleHeroTouchMove}
+          onTouchEnd={handleTouchEnd}
+          className="my-auto flex w-full flex-col justify-center py-4"
+        >
           {/* Cover Artwork Stage */}
           <div className="mx-auto w-full max-w-[250px] sm:max-w-[300px]">
             {isWebDav ? (
@@ -586,7 +633,22 @@ export function NowPlayingSheet({
               <SkipForward className="h-5 w-5" />
             </button>
 
-            <div className="h-11 w-11" aria-hidden="true" />
+            {airplayAvailable && onOpenAirPlay ? (
+              <button
+                type="button"
+                onClick={onOpenAirPlay}
+                aria-label="隔空播放 (AirPlay)"
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${
+                  airplayActive
+                    ? 'text-[#E13B2B]'
+                    : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                }`}
+              >
+                <Airplay className="h-5 w-5" />
+              </button>
+            ) : (
+              <div className="h-11 w-11" aria-hidden="true" />
+            )}
           </div>
         </div>
 
@@ -624,35 +686,55 @@ export function NowPlayingSheet({
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-                    音量调节
+                    {isIosHardwareVolumeOnly
+                      ? '静音与硬件音量'
+                      : isIosDevice()
+                        ? '软件增益微调'
+                        : '音量调节'}
                   </span>
                   <span className="font-mono-tuner text-xs font-semibold tabular-nums text-[#E13B2B]">
-                    {isMuted || displayVolumePct === 0 ? '已静音' : `${displayVolumePct}%`}
+                    {isMuted
+                      ? '已静音'
+                      : isIosHardwareVolumeOnly
+                        ? '使用侧边音量键'
+                        : displayVolumePct === 0
+                          ? '已静音'
+                          : `${displayVolumePct}%`}
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={onToggleMute}
-                    aria-label={isMuted || volume === 0 ? '取消静音' : '静音'}
-                    className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#5A606D] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                    aria-label={isMuted || (!isIosHardwareVolumeOnly && volume === 0) ? '取消静音' : '静音'}
+                    className={`ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform active:scale-90 ${
+                      isMuted
+                        ? 'border-[#E13B2B]/50 text-[#E13B2B]'
+                        : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                    }`}
                   >
-                    {isMuted || volume === 0 ? (
+                    {isMuted || (!isIosHardwareVolumeOnly && volume === 0) ? (
                       <VolumeX className="h-4 w-4" />
                     ) : (
                       <Volume2 className="h-4 w-4" />
                     )}
                   </button>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={isMuted ? 0 : volume}
-                    onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-                    aria-label="音量调节"
-                    className="studio-slider flex-1"
-                  />
+                  {isIosHardwareVolumeOnly ? (
+                    <div className="ios-glass-inset flex h-10 flex-1 items-center rounded-xl px-3 text-[11px] text-[#5A606D] dark:text-[#CBD5E1]">
+                      iOS 直出模式请使用机身侧边音量键调节，左侧可一键静音
+                    </div>
+                  ) : (
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={isMuted ? 0 : volume}
+                      onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                      aria-label="音量调节"
+                      className="studio-slider flex-1"
+                    />
+                  )}
                 </div>
               </div>
 

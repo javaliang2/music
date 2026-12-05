@@ -174,7 +174,7 @@ export function PersonalLibrarySection({
               连接你的个人音乐库
             </h1>
             <p className="mt-4 text-[15px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
-              通过标准 WebDAV 协议直连私有云盘或 NAS 中的音乐文件夹，支持在线播放 FLAC、MP3、AAC、M4A、WAV 与 OGG 音频并随时与广播电台无缝切换。
+              通过标准 WebDAV 协议直连私有云盘或 NAS 中的音乐文件夹，支持在线播放 FLAC、ALAC/M4A、AIFF、AAC、MP3、WAV 与 OGG 音频并随时与广播电台无缝切换。
             </p>
 
             <div className="mt-6 border-t border-black/10 pt-5 dark:border-white/10 sm:mt-8 sm:pt-6">
@@ -202,7 +202,7 @@ export function PersonalLibrarySection({
               <div className="px-4">
                 <div className="text-[#5A606D] dark:text-[#9CA3AF]">支持音频格式</div>
                 <div className="font-mono-tuner mt-1 font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                  FLAC · MP3 · M4A · WAV
+                  FLAC · ALAC/M4A · AIFF · WAV
                 </div>
               </div>
               <div className="px-4">
@@ -533,7 +533,7 @@ export function PersonalLibrarySection({
               当前目录暂无文件夹或音频文件
             </h3>
             <p className="mt-1 max-w-sm text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              支持识别 MP3、FLAC、M4A、AAC、WAV、OGG、OPUS 格式文件，您可以进入子文件夹或刷新目录重试。
+              支持识别 MP3、FLAC、ALAC/M4A、AIFF、CAF、AAC、WAV、OGG、OPUS 格式文件，您可以进入子文件夹或刷新目录重试。
             </p>
           </div>
         ) : (

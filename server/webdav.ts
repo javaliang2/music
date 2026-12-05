@@ -26,7 +26,11 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
   flac: 'audio/flac',
   wav: 'audio/wav',
   m4a: 'audio/mp4',
+  alac: 'audio/mp4',
   aac: 'audio/aac',
+  aiff: 'audio/aiff',
+  aif: 'audio/aiff',
+  caf: 'audio/x-caf',
   ogg: 'audio/ogg',
   opus: 'audio/opus',
   weba: 'audio/webm',
@@ -498,6 +502,8 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     upstreamHeaders.Range = req.headers.range;
   }
 
+  const isHeadRequest = req.method === 'HEAD';
+
   try {
     let currentUrl = targetUrl;
     let currentHeaders: Record<string, string> = { ...upstreamHeaders };
@@ -506,7 +512,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     for (let hop = 0; hop < 4; hop++) {
       await validateSafeRemoteUrl(currentUrl);
       const attempt = await fetch(currentUrl, {
-        method: 'GET',
+        method: isHeadRequest ? 'HEAD' : 'GET',
         signal: controller.signal,
         redirect: 'manual',
         headers: currentHeaders,
@@ -542,11 +548,6 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
       return;
     }
 
-    if (!upstream.body) {
-      res.status(502).end();
-      return;
-    }
-
     res.status(upstream.status);
     res.setHeader(
       'Content-Type',
@@ -556,8 +557,22 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     if (contentLength) res.setHeader('Content-Length', contentLength);
     const contentRange = upstream.headers.get('content-range');
     if (contentRange) res.setHeader('Content-Range', contentRange);
+    const etag = upstream.headers.get('etag');
+    if (etag) res.setHeader('ETag', etag);
+    const lastModified = upstream.headers.get('last-modified');
+    if (lastModified) res.setHeader('Last-Modified', lastModified);
     res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
     res.setHeader('Cache-Control', 'private, no-store');
+
+    if (isHeadRequest) {
+      res.end();
+      return;
+    }
+
+    if (!upstream.body) {
+      res.status(502).end();
+      return;
+    }
 
     const nodeStream = Readable.fromWeb(
       upstream.body as unknown as import('stream/web').ReadableStream

@@ -21,6 +21,7 @@ export function useTheme() {
   useEffect(() => {
     const isDark = theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.backgroundColor = isDark ? '#1C222E' : '#E4E9F2';
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
