@@ -1667,8 +1667,14 @@ fun LibraryTabScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("连接远程 WebDAV 服务器", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                             }
+                            val cacheGb = state.mediaCacheMaxBytes / (1024.0 * 1024.0 * 1024.0)
+                            val cacheCapText = if (cacheGb < 1.0) {
+                                "${(state.mediaCacheMaxBytes / (1024L * 1024L))} MB"
+                            } else {
+                                String.format(java.util.Locale.US, "%.0f GB", cacheGb)
+                            }
                             Text(
-                                text = "直连 NAS / Alist / 网盘无损曲库 · 支持 Keystore 加密保存密码及 1GB 音频边听边存",
+                                text = "直连 NAS / Alist / 网盘无损曲库 · 支持 Keystore 加密保存密码及 $cacheCapText 音频边听边存",
                                 fontSize = 11.5.sp,
                                 color = glass.textSecondary,
                             )

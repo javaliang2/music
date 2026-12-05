@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 enum class AppTab(val label: String) {
@@ -152,9 +153,10 @@ data class RadioUiState(
     val autoFetchLyrics: Boolean = true,
     val lyricsCacheCount: Int = 0,
     val lyricsCacheBytes: Long = 0L,
-    // Media3 SimpleCache 1GB stats
+    // Media3 SimpleCache configurable stats
     val mediaCacheUsedBytes: Long = 0L,
-    val mediaCacheMaxBytes: Long = PlaybackCacheManager.MAX_CACHE_BYTES,
+    val mediaCacheMaxBytes: Long = PlaybackCacheManager.DEFAULT_MAX_CACHE_BYTES,
+    val mediaCacheActiveMaxBytes: Long = PlaybackCacheManager.DEFAULT_MAX_CACHE_BYTES,
     val mediaCacheEntryCount: Int = 0,
 ) {
     val filteredStations: List<RadioStation>
@@ -335,6 +337,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localManualFileCount = prefs.loadLocalFileUris().size,
             autoFetchTrackCovers = prefs.loadAutoTrackCovers(),
             autoFetchLyrics = prefs.loadAutoFetchLyrics(),
+            mediaCacheMaxBytes = prefs.loadMediaCacheMaxBytes(),
+            mediaCacheActiveMaxBytes = prefs.loadMediaCacheMaxBytes(),
             webdavProfiles = profiles,
             activeWebDavProfileId = activeProfileId,
             webdavPinnedFolders = pinned,
@@ -446,6 +450,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.value.currentTrack?.let { restored ->
             if (_uiState.value.sourceMode.isTrackMode) {
+                ensureWebDavAuthForTrack(restored)
                 loadTrackCoverAndEnhancements(restored)
             }
         }
@@ -480,10 +485,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     mediaCacheUsedBytes = stats.usedBytes,
                     mediaCacheMaxBytes = stats.maxBytes,
+                    mediaCacheActiveMaxBytes = stats.activeMaxBytes,
                     mediaCacheEntryCount = stats.cachedEntryCount,
                 )
             }
         }
+    }
+
+    fun setMediaCacheMaxBytes(maxBytes: Long) {
+        val normalized = PlaybackCacheManager.setConfiguredMaxBytes(getApplication(), maxBytes)
+        prefs.saveMediaCacheMaxBytes(normalized)
+        _uiState.update { it.copy(mediaCacheMaxBytes = normalized) }
+        refreshMediaCacheStats()
     }
 
     fun clearMediaAudioCache() {
@@ -493,6 +506,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     mediaCacheUsedBytes = stats.usedBytes,
                     mediaCacheMaxBytes = stats.maxBytes,
+                    mediaCacheActiveMaxBytes = stats.activeMaxBytes,
                     mediaCacheEntryCount = stats.cachedEntryCount,
                 )
             }
@@ -925,6 +939,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pausedAtMs = 0L
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = true
+        ensureWebDavAuthForTrack(track)
 
         val nextSourceMode = if (track.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV
         val normalizedQueue = queue.ifEmpty { listOf(track) }.let { q ->
@@ -954,6 +969,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onActiveTrackChangedInService(track: AudioTrack) {
+        ensureWebDavAuthForTrack(track)
         val nextSourceMode = if (track.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV
         val coverKey = trackCoverCacheKey(track)
         val preloadedArt = _uiState.value.trackCovers[coverKey]
@@ -973,11 +989,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshMediaCacheStats()
     }
 
+    private fun ensureWebDavAuthForTrack(track: AudioTrack) {
+        if (track.source != TrackSource.WEBDAV) return
+        if (WebDavAuthHolder.authHeaderForUrl(track.uri) != null) return
+        val profiles = _uiState.value.webdavProfiles
+        val activeId = _uiState.value.activeWebDavProfileId
+        val matched = profiles.firstOrNull { sameHttpOrigin(it.serverUrl, track.uri) }
+            ?: activeId?.let { id -> profiles.firstOrNull { it.id == id } }
+            ?: return
+        if (!matched.hasSavedPassword && matched.username.isBlank()) return
+        val password = secureCreds.getDecryptedPassword(matched.id)
+        if (password.isNotEmpty() || !matched.hasSavedPassword) {
+            WebDavAuthHolder.setCredentials(matched.serverUrl, matched.username, password)
+        }
+    }
+
+    private fun sameHttpOrigin(urlA: String, urlB: String): Boolean {
+        val a = runCatching { Uri.parse(urlA.trim()) }.getOrNull() ?: return false
+        val b = runCatching { Uri.parse(urlB.trim()) }.getOrNull() ?: return false
+        return a.scheme.equals(b.scheme, ignoreCase = true) &&
+            a.host.equals(b.host, ignoreCase = true) &&
+            a.port == b.port
+    }
+
     private fun loadTrackCoverAndEnhancements(track: AudioTrack) {
+        ensureWebDavAuthForTrack(track)
         val coverKey = trackCoverCacheKey(track)
         val preloadedArt = _uiState.value.trackCovers[coverKey]
         trackArtJob?.cancel()
-        if (preloadedArt == null) {
+        if (preloadedArt != null) {
+            syncCurrentTrackMetadataToController(track)
+        } else {
             trackArtJob = viewModelScope.launch {
                 val bmp = trackCoverManager.resolveCover(
                     track = track,
@@ -993,6 +1035,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             trackCoverCacheBytes = tcBytes,
                         )
                     }
+                    val latestTrack = _uiState.value.currentTrack?.takeIf { it.id == track.id } ?: track
+                    syncCurrentTrackMetadataToController(latestTrack)
                 }
             }
         }
@@ -1029,6 +1073,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             trackQueue = s.trackQueue.map { if (it.id == updatedTrack.id) updatedTrack else it },
                         )
                     }
+                    syncCurrentTrackMetadataToController(updatedTrack)
                 }
             }
 
@@ -1052,7 +1097,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun buildMediaItemForTrack(track: AudioTrack, includeArtworkBytes: Boolean): MediaItem {
+    private fun syncCurrentTrackMetadataToController(
+        track: AudioTrack,
+        artBytes: ByteArray? = null,
+    ) {
+        val ctrl = activeController() ?: return
+        if (!_uiState.value.sourceMode.isTrackMode) return
+        if (_uiState.value.currentTrack?.id != track.id) return
+        val idx = ctrl.currentMediaItemIndex
+        if (idx < 0 || idx >= ctrl.mediaItemCount) return
+        val existing = ctrl.getMediaItemAt(idx)
+        if (existing.mediaId != track.id) return
+        val resolvedArt = artBytes ?: trackCoverManager.getCachedCoverBytes(track)
+        val updated = buildMediaItemForTrack(
+            track = track,
+            includeArtworkBytes = true,
+            overrideArtworkBytes = resolvedArt,
+        )
+        if (existing.mediaMetadata != updated.mediaMetadata) {
+            ctrl.replaceMediaItem(idx, updated)
+        }
+    }
+
+    private fun buildMediaItemForTrack(
+        track: AudioTrack,
+        includeArtworkBytes: Boolean,
+        overrideArtworkBytes: ByteArray? = null,
+    ): MediaItem {
         val fallbackLabel = if (track.source == TrackSource.LOCAL) "本地音乐" else "远程 WebDAV 曲库"
         val metaBuilder = MediaMetadata.Builder()
             .setTitle(track.title)
@@ -1062,8 +1133,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .setSubtitle(track.artist.ifBlank { fallbackLabel })
 
         if (includeArtworkBytes) {
-            trackCoverManager.getCachedCoverBytes(track)?.let { bytes ->
-                if (bytes.size <= 120_000) {
+            (overrideArtworkBytes ?: trackCoverManager.getCachedCoverBytes(track))?.let { bytes ->
+                if (bytes.size <= 200_000) {
                     metaBuilder.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                 }
             }
@@ -1641,6 +1712,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             trackCoverCacheCount = tcCount,
                             trackCoverCacheBytes = tcBytes,
                         )
+                    }
+                    val activeTrack = _uiState.value.currentTrack
+                    if (activeTrack != null && trackCoverCacheKey(activeTrack) == key) {
+                        withContext(Dispatchers.Main) {
+                            syncCurrentTrackMetadataToController(activeTrack)
+                        }
                     }
                 }
             } finally {

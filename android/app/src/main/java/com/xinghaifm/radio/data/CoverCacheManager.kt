@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.R
 import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.RadioStation
@@ -552,7 +553,7 @@ class CoverCacheManager(context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "XinghaiFM-Android/1.1.5 (https://github.com)"
+        private val USER_AGENT = "XinghaiFM-Android/${BuildConfig.VERSION_NAME} (https://github.com)"
         private const val CACHE_TTL_MS = 14L * 24 * 3600 * 1000
         private const val MIN_VALID_BYTES = 4_096
         private const val MAX_COVER_DIMENSION_PX = 640

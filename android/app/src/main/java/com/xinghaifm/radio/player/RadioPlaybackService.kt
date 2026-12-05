@@ -29,6 +29,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.MainActivity
 import com.xinghaifm.radio.R
 import com.xinghaifm.radio.data.WebDavAuthHolder
@@ -165,7 +166,7 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("XinghaiFM/1.1.5 (Android; Media3 ExoPlayer)")
+            .setUserAgent("XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)")
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
 
         val simpleCache = PlaybackCacheManager.getCache(this)

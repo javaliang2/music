@@ -1,6 +1,7 @@
 package com.xinghaifm.radio.data
 
 import android.util.Xml
+import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.WebDavConnection
 import com.xinghaifm.radio.model.WebDavEntry
@@ -153,7 +154,7 @@ class WebDavClient {
                     .url(targetUrl)
                     .method("PROPFIND", propfindBody)
                     .header("Depth", "1")
-                    .header("User-Agent", "XinghaiFM-Android/1.1.5")
+                    .header("User-Agent", "XinghaiFM-Android/${BuildConfig.VERSION_NAME}")
 
                 if (connection.username.isNotBlank() || connection.password.isNotBlank()) {
                     reqBuilder.header(
@@ -420,7 +421,7 @@ class WebDavClient {
     }
 
     private fun decodePathSegments(path: String): String = try {
-        URLDecoder.decode(path, StandardCharsets.UTF_8.name())
+        URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8.name())
     } catch (_: Exception) {
         path
     }

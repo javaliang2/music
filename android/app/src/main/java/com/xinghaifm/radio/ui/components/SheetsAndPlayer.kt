@@ -4,10 +4,10 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.EqPreset
@@ -140,6 +141,7 @@ import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.model.TrackPlayMode
 import com.xinghaifm.radio.model.TrackSource
 import com.xinghaifm.radio.model.isTrackMode
+import com.xinghaifm.radio.player.PlaybackCacheManager
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.theme.AccentCrimson
 import com.xinghaifm.radio.ui.theme.LocalGlassPalette
@@ -305,6 +307,7 @@ fun NowPlayingModalSheet(
     onSetSleepTimer: (Int?) -> Unit,
     onEqPresetChange: (EqPreset) -> Unit,
     onBoostDbChange: (Int) -> Unit,
+    onReplayGainChange: (Boolean) -> Unit,
     onOpenDetail: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
@@ -313,7 +316,7 @@ fun NowPlayingModalSheet(
     val isTrack = activeTrack != null
     val isLocalTrack = activeTrack?.source == TrackSource.LOCAL
     val isFav = station != null && station.id in state.favorites
-    var controlsExpanded by rememberSaveable { mutableStateOf(false) }
+    var controlsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var queueSheetOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -743,163 +746,75 @@ fun NowPlayingModalSheet(
                         centerHeroStage()
                     }
 
-                    // Bottom Control Dock: Single Unified Button hiding Volume + Audio DSP + Sleep Timer
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            onClick = { controlsExpanded = !controlsExpanded },
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (controlsExpanded) AccentCrimson.copy(alpha = 0.12f) else glass.nestedControlFill,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (controlsExpanded) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
+                    // Bottom Control Dock: Single Unified Button opening Audio/Timer Popup Sheet
+                    Surface(
+                        onClick = { controlsSheetOpen = true },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (controlsSheetOpen) AccentCrimson.copy(alpha = 0.12f) else glass.nestedControlFill,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (controlsSheetOpen) AccentCrimson.copy(alpha = 0.55f) else glass.nestedControlBorder,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Tune,
-                                        contentDescription = null,
-                                        tint = AccentCrimson,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "音量 · 音效 · 定时",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = glass.textPrimary,
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(start = 8.dp),
-                                ) {
-                                    Text(
-                                        text = controlSummary,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        color = glass.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = if (controlsExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = if (controlsExpanded) "收起" else "展开",
-                                        tint = if (controlsExpanded) AccentCrimson else glass.textSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = AccentCrimson,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "音量 · 音效 · 定时",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.textPrimary,
+                                )
                             }
-                        }
-
-                        AnimatedVisibility(
-                            visible = controlsExpanded,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 8.dp),
                             ) {
-                                // Volume Control
-                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text("音量调节", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
-                                            Text(
-                                                text = if (state.isMuted || displayVolumePct == 0) "已静音" else "$displayVolumePct%",
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 12.sp,
-                                                color = AccentCrimson,
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(onClick = onToggleMute) {
-                                                Icon(
-                                                    imageVector = if (state.isMuted || state.volume == 0f)
-                                                        Icons.AutoMirrored.Rounded.VolumeOff
-                                                    else Icons.AutoMirrored.Rounded.VolumeUp,
-                                                    contentDescription = "静音切换",
-                                                    tint = glass.textSecondary,
-                                                )
-                                            }
-                                            Slider(
-                                                value = if (state.isMuted) 0f else state.volume,
-                                                onValueChange = onVolumeChange,
-                                                modifier = Modifier.weight(1f),
-                                                colors = SliderDefaults.colors(
-                                                    thumbColor = AccentCrimson,
-                                                    activeTrackColor = AccentCrimson,
-                                                    inactiveTrackColor = glass.nestedControlBorder,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Native Media3 Audio DSP Equalizer + Boost
-                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Media3 原生音效引擎", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            EqPreset.entries.forEach { preset ->
-                                                val selected = state.eqPreset == preset
-                                                FilterChip(
-                                                    selected = selected,
-                                                    onClick = { onEqPresetChange(preset) },
-                                                    label = { Text(preset.label, fontSize = 12.sp) },
-                                                    colors = glassFilterChipColors(),
-                                                    border = glassFilterChipBorder(selected),
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(0, 3, 6).forEach { db ->
-                                                val selected = state.boostDb == db
-                                                FilterChip(
-                                                    selected = selected,
-                                                    onClick = { onBoostDbChange(db) },
-                                                    label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
-                                                    colors = glassFilterChipColors(),
-                                                    border = glassFilterChipBorder(selected),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Sleep Timer with Custom Duration
-                                SleepTimerControlCard(
-                                    sleepSecondsLeft = state.sleepSecondsLeft,
-                                    activeSleepMinutes = state.activeSleepMinutes,
-                                    onSetSleepTimer = onSetSleepTimer,
+                                Text(
+                                    text = controlSummary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = glass.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = "打开调音面板",
+                                    tint = if (controlsSheetOpen) AccentCrimson else glass.textSecondary,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
                 }
             }
+
+            NowPlayingControlsOverlaySheet(
+                visible = controlsSheetOpen,
+                state = state,
+                onDismiss = { controlsSheetOpen = false },
+                onVolumeChange = onVolumeChange,
+                onToggleMute = onToggleMute,
+                onEqPresetChange = onEqPresetChange,
+                onBoostDbChange = onBoostDbChange,
+                onReplayGainChange = onReplayGainChange,
+                onSetSleepTimer = onSetSleepTimer,
+            )
 
             if (isTrack && queueSheetOpen) {
                 TrackQueueOverlaySheet(
@@ -911,6 +826,239 @@ fun NowPlayingModalSheet(
                     },
                     onCyclePlayMode = onCyclePlayMode,
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NowPlayingControlsOverlaySheet(
+    visible: Boolean,
+    state: RadioUiState,
+    onDismiss: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onToggleMute: () -> Unit,
+    onEqPresetChange: (EqPreset) -> Unit,
+    onBoostDbChange: (Int) -> Unit,
+    onReplayGainChange: (Boolean) -> Unit,
+    onSetSleepTimer: (Int?) -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    val displayVolumePct = if (state.isMuted) 0 else (state.volume * 100).roundToInt()
+
+    BackHandler(enabled = visible, onBack = onDismiss)
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.48f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    color = glass.sheetFill,
+                    border = BorderStroke(0.9.dp, glass.cardBorderTop),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 600.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(top = 10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(glass.nestedControlBorder),
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = AccentCrimson,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "音量 · 音效 · 定时",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = glass.textPrimary,
+                                )
+                            }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "关闭调音面板",
+                                    tint = glass.textSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = glass.divider)
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            // Volume Control
+                            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("音量调节", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                        Text(
+                                            text = if (state.isMuted || displayVolumePct == 0) "已静音" else "$displayVolumePct%",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            color = AccentCrimson,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = onToggleMute) {
+                                            Icon(
+                                                imageVector = if (state.isMuted || state.volume == 0f)
+                                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                                else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                contentDescription = "静音切换",
+                                                tint = glass.textSecondary,
+                                            )
+                                        }
+                                        Slider(
+                                            value = if (state.isMuted) 0f else state.volume,
+                                            onValueChange = onVolumeChange,
+                                            modifier = Modifier.weight(1f),
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = AccentCrimson,
+                                                activeTrackColor = AccentCrimson,
+                                                inactiveTrackColor = glass.nestedControlBorder,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Native Media3 Audio DSP Equalizer + Boost + ReplayGain
+                            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Media3 原生音效引擎", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        EqPreset.entries.forEach { preset ->
+                                            val selected = state.eqPreset == preset
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { onEqPresetChange(preset) },
+                                                label = { Text(preset.label, fontSize = 12.sp) },
+                                                colors = glassFilterChipColors(),
+                                                border = glassFilterChipBorder(selected),
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(0, 3, 6).forEach { db ->
+                                            val selected = state.boostDb == db
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { onBoostDbChange(db) },
+                                                label = { Text(if (db == 0) "标准响度" else "+${db}dB 增益", fontSize = 12.sp) },
+                                                colors = glassFilterChipColors(),
+                                                border = glassFilterChipBorder(selected),
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalDivider(color = glass.divider)
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("ReplayGain 响度均衡", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                            Text(
+                                                text = "自动平衡曲目间音量差异",
+                                                fontSize = 11.sp,
+                                                color = glass.textSecondary,
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Switch(
+                                            checked = state.replayGainEnabled,
+                                            onCheckedChange = onReplayGainChange,
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = AccentCrimson,
+                                                uncheckedThumbColor = glass.textSecondary,
+                                                uncheckedTrackColor = glass.nestedControlFill,
+                                                uncheckedBorderColor = glass.nestedControlBorder,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Sleep Timer with Custom Duration
+                            SleepTimerControlCard(
+                                sleepSecondsLeft = state.sleepSecondsLeft,
+                                activeSleepMinutes = state.activeSleepMinutes,
+                                onSetSleepTimer = onSetSleepTimer,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1881,6 +2029,7 @@ fun PlaybackSettingsModalSheet(
     onClearTrackCoverCache: () -> Unit,
     onAutoFetchLyricsChange: (Boolean) -> Unit,
     onClearLyricsCache: () -> Unit,
+    onMediaCacheMaxBytesChange: (Long) -> Unit,
     onClearMediaAudioCache: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
@@ -1912,7 +2061,7 @@ fun PlaybackSettingsModalSheet(
                     Text("播放与音效设置", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = glass.textPrimary)
                 }
                 Text(
-                    text = "v1.1.5",
+                    text = "v${BuildConfig.VERSION_NAME}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = glass.textSecondary,
@@ -2273,7 +2422,7 @@ fun PlaybackSettingsModalSheet(
                 }
             }
 
-            // Media3 SimpleCache (1 GB) & Local Library Filter
+            // Media3 SimpleCache (Configurable Cap) & Local Library Filter
             GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -2287,7 +2436,7 @@ fun PlaybackSettingsModalSheet(
                             Text("Media3 音频边听边存", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                         }
                         Text(
-                            text = "${formatBytesCompact(state.mediaCacheUsedBytes)} / 1.0 GB",
+                            text = "${formatBytesCompact(state.mediaCacheUsedBytes)} / ${formatCacheCapacityLabel(state.mediaCacheMaxBytes)}",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             color = AccentCrimson,
@@ -2295,11 +2444,32 @@ fun PlaybackSettingsModalSheet(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "远程 WebDAV 歌曲自动采用 LRU 磁盘缓存（上限 1 GB），重复收听与拖拽进度无需重复走流量。",
+                        text = "远程 WebDAV 歌曲自动采用 LRU 磁盘缓存（上限 ${formatCacheCapacityLabel(state.mediaCacheMaxBytes)}），重复收听与拖拽进度无需重复走流量。",
                         fontSize = 11.sp,
                         color = glass.textSecondary,
                         lineHeight = 16.sp,
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaybackCacheManager.CACHE_SIZE_OPTIONS.forEach { optionBytes ->
+                            val selected = state.mediaCacheMaxBytes == optionBytes
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onMediaCacheMaxBytesChange(optionBytes) },
+                                label = { Text(formatCacheCapacityLabel(optionBytes), fontSize = 12.sp) },
+                                colors = glassFilterChipColors(),
+                                border = glassFilterChipBorder(selected),
+                            )
+                        }
+                    }
+                    if (state.mediaCacheActiveMaxBytes != state.mediaCacheMaxBytes) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "已保存上限 ${formatCacheCapacityLabel(state.mediaCacheMaxBytes)}，重启应用后对缓存淘汰器生效",
+                            fontSize = 11.sp,
+                            color = AccentCrimson,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     val cacheFraction = if (state.mediaCacheMaxBytes > 0L) {
                         (state.mediaCacheUsedBytes.toFloat() / state.mediaCacheMaxBytes.toFloat()).coerceIn(0f, 1f)
@@ -2397,6 +2567,17 @@ private fun glassFilterChipBorder(selected: Boolean) = FilterChipDefaults.filter
     borderWidth = 1.dp,
     selectedBorderWidth = 1.dp,
 )
+
+private fun formatCacheCapacityLabel(bytes: Long): String {
+    val mb = bytes / (1024L * 1024L)
+    return if (mb >= 1024L) {
+        val gb = mb / 1024.0
+        if (gb % 1.0 == 0.0) String.format(Locale.US, "%.0f GB", gb)
+        else String.format(Locale.US, "%.1f GB", gb)
+    } else {
+        "$mb MB"
+    }
+}
 
 private fun formatBytesCompact(bytes: Long): String {
     if (bytes <= 0L) return "0 KB"
