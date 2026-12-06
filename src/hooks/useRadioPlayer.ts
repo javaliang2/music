@@ -133,6 +133,7 @@ export function useRadioPlayer(
   const retryStepRef = useRef<number>(0);
   const hlsInPlaceRecoveryRef = useRef<number>(0);
   const usedCnRelayRef = useRef<boolean>(false);
+  const proxyNodeModeRef = useRef<'auto' | 'primary'>('auto');
 
   // Playback intent & bounded reconnect tracking
   const wantsPlaybackRef = useRef<boolean>(false);
@@ -514,6 +515,8 @@ export function useRadioPlayer(
 
       // Route non-HLS radio through same-origin /api/stream (or the configured CN/APAC relay)
       // when DSP is active, origin uses http://, or cn-all routing is selected.
+      proxyNodeModeRef.current = proxyNodeOverride;
+
       const currentRouting = streamRoutingRef.current;
       const effectiveCnOrigin = resolveEffectiveCnProxyOrigin(
         currentRouting,
@@ -529,7 +532,7 @@ export function useRadioPlayer(
           attempt === 1 ||
           station.requiresProxy ||
           selectedUrl.startsWith('http://') ||
-          (currentRouting.mode === 'cn-all' && preferCnRelay));
+          preferCnRelay);
 
       let rawTarget: string;
       if (useProxy) {
@@ -650,7 +653,14 @@ export function useRadioPlayer(
           }
 
           if (attempt < 2 && station.fallbackUrl) {
-            startRadioPlayback(station, 2, true, forceDirect, directReasonOverride);
+            startRadioPlayback(
+              station,
+              2,
+              true,
+              forceDirect,
+              directReasonOverride,
+              proxyNodeModeRef.current
+            );
             return;
           }
 
@@ -1015,36 +1025,59 @@ export function useRadioPlayer(
         const station = currentStationRef.current;
         if (!station) return;
 
-        // If enhanced stream fails before reconnect loop, fall back to native direct channel
-        if (channel === 'enhanced' && reconnectAttemptRef.current === 0) {
-          startRadioPlayback(station, retryStepRef.current, true, true, 'fallback');
-          return;
-        }
-
         const step = retryStepRef.current;
         if (reconnectAttemptRef.current === 0 && usedCnRelayRef.current) {
-          // If the secondary CN/APAC relay failed on first attempt, transparently fail over to primary node
+          // If the secondary CN/APAC relay failed on first attempt, fail over to primary node
+          // while preserving the user's DSP enhancement preference.
           startRadioPlayback(
             station,
             step === 0 ? 1 : step,
             true,
-            channel === 'direct',
+            autoSwitchedForBgRef.current,
             null,
             'primary'
           );
           return;
         }
+
+        // If enhanced stream fails before reconnect loop, fall back to native direct channel
+        if (channel === 'enhanced' && reconnectAttemptRef.current === 0) {
+          startRadioPlayback(
+            station,
+            retryStepRef.current,
+            true,
+            true,
+            'fallback',
+            proxyNodeModeRef.current
+          );
+          return;
+        }
+
         if (
           reconnectAttemptRef.current === 0 &&
           step === 0 &&
           !station.isHls &&
           !station.streamUrl.includes('.m3u8')
         ) {
-          startRadioPlayback(station, 1, true, channel === 'direct');
+          startRadioPlayback(
+            station,
+            1,
+            true,
+            channel === 'direct',
+            null,
+            proxyNodeModeRef.current
+          );
           return;
         }
         if (reconnectAttemptRef.current === 0 && step < 2 && station.fallbackUrl) {
-          startRadioPlayback(station, 2, true, channel === 'direct');
+          startRadioPlayback(
+            station,
+            2,
+            true,
+            channel === 'direct',
+            null,
+            proxyNodeModeRef.current
+          );
           return;
         }
 
@@ -1790,6 +1823,15 @@ export function useRadioPlayer(
     }
   }, [sourceMode, trackCurrentTime, trackDuration]);
 
+  const togglePlayPauseRef = useRef(togglePlayPause);
+  togglePlayPauseRef.current = togglePlayPause;
+  const playNextRef = useRef(playNext);
+  playNextRef.current = playNext;
+  const playPrevRef = useRef(playPrev);
+  playPrevRef.current = playPrev;
+  const seekTrackRef = useRef(seekTrack);
+  seekTrackRef.current = seekTrack;
+
   // Register lock-screen / notification bar / Bluetooth control handlers
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -1807,12 +1849,12 @@ export function useRadioPlayer(
     };
 
     safeSetHandler('play', () => {
-      if (status !== 'playing') togglePlayPause();
+      if (statusRef.current !== 'playing') togglePlayPauseRef.current();
     });
     safeSetHandler('pause', () => {
       wantsPlaybackRef.current = false;
       clearReconnectState();
-      if (status === 'playing' || status === 'connecting') {
+      if (statusRef.current === 'playing' || statusRef.current === 'connecting') {
         getActiveAudio()?.pause();
         setStatus('paused');
       }
@@ -1823,20 +1865,20 @@ export function useRadioPlayer(
       getActiveAudio()?.pause();
       setStatus('paused');
     });
-    safeSetHandler('previoustrack', () => playPrev());
-    safeSetHandler('nexttrack', () => playNext());
+    safeSetHandler('previoustrack', () => playPrevRef.current());
+    safeSetHandler('nexttrack', () => playNextRef.current());
 
     if (sourceMode === 'webdav') {
       safeSetHandler('seekto', (details) => {
         if (typeof details.seekTime === 'number') {
-          seekTrack(details.seekTime);
+          seekTrackRef.current(details.seekTime);
         }
       });
       safeSetHandler('seekbackward', (details) => {
-        seekTrack(Math.max(0, trackCurrentTimeRef.current - (details.seekOffset || 10)));
+        seekTrackRef.current(Math.max(0, trackCurrentTimeRef.current - (details.seekOffset || 10)));
       });
       safeSetHandler('seekforward', (details) => {
-        seekTrack(trackCurrentTimeRef.current + (details.seekOffset || 10));
+        seekTrackRef.current(trackCurrentTimeRef.current + (details.seekOffset || 10));
       });
     } else {
       safeSetHandler('seekto', null);
@@ -1854,16 +1896,7 @@ export function useRadioPlayer(
       safeSetHandler('seekbackward', null);
       safeSetHandler('seekforward', null);
     };
-  }, [
-    clearReconnectState,
-    getActiveAudio,
-    playNext,
-    playPrev,
-    seekTrack,
-    sourceMode,
-    status,
-    togglePlayPause,
-  ]);
+  }, [clearReconnectState, getActiveAudio, sourceMode]);
 
   const effectiveCnProxyOrigin = resolveEffectiveCnProxyOrigin(
     streamRouting,

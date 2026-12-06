@@ -8,6 +8,7 @@ import {
   handleWebDavDisconnect,
   handleWebDavList,
   handleWebDavStream,
+  validateSafeRemoteUrl,
 } from './server/webdav.ts';
 import { CURATED_STATIONS } from './src/data/stationSeeds.ts';
 import type { GenreCategory, RadioStation, RegionCode } from './src/types/radio.ts';
@@ -81,6 +82,8 @@ let cache: StationCache = {
   stations: CURATED_STATIONS,
   fetchedAt: 0,
 };
+
+let inFlightStationsFetch: Promise<RadioStation[]> | null = null;
 
 const REGION_MAP: Record<string, { region: Exclude<RegionCode, 'all'>; label: string; defaultCity: string }> = {
   CN: { region: 'mainland', label: '中国大陆', defaultCity: '中国' },
@@ -205,6 +208,13 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
   if (now - cache.fetchedAt < CACHE_TTL_MS && cache.stations.length > CURATED_STATIONS.length) {
     return cache.stations;
   }
+
+  if (inFlightStationsFetch) {
+    return inFlightStationsFetch;
+  }
+
+  inFlightStationsFetch = (async () => {
+    const refreshStart = Date.now();
 
   const queries = [
     'countrycode=CN&limit=28&order=votes&reverse=true&hidebroken=true',
@@ -396,8 +406,10 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
     const syncController = new AbortController();
     const syncTimer = setTimeout(() => syncController.abort(), 6000);
     try {
+      await validateSafeRemoteUrl(PRIMARY_SERVER_ORIGIN, '主站同步源');
       const syncRes = await fetch(`${PRIMARY_SERVER_ORIGIN}/api/stations`, {
         signal: syncController.signal,
+        redirect: 'error',
         headers: { 'User-Agent': 'XinghaiFM-Relay/1.0' },
       });
       if (syncRes.ok) {
@@ -429,28 +441,41 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
     }
   }
 
-  const merged = [...CURATED_STATIONS, ...liveItems];
-  cache = {
-    stations: merged,
-    fetchedAt: now,
-  };
-  return merged;
+    const merged = [...CURATED_STATIONS, ...liveItems];
+    cache = {
+      stations: merged,
+      fetchedAt: refreshStart,
+    };
+    return merged;
+  })().finally(() => {
+    inFlightStationsFetch = null;
+  });
+
+  return inFlightStationsFetch;
 }
 
 function isSafePublicUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (
       host === 'localhost' ||
       host === '127.0.0.1' ||
+      host.startsWith('127.') ||
       host === '::1' ||
+      host === '::' ||
       host === '0.0.0.0' ||
       host.startsWith('10.') ||
       host.startsWith('192.168.') ||
       host.startsWith('169.254.') ||
       /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(host) ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('::ffff:') ||
+      host.endsWith('.localhost') ||
       host.endsWith('.local') ||
       host.endsWith('.internal')
     ) {
@@ -460,6 +485,39 @@ function isSafePublicUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+async function fetchStreamWithSafeRedirects(
+  initialUrl: string,
+  method: 'HEAD' | 'GET',
+  signal: AbortSignal,
+  headers: Record<string, string>
+): Promise<globalThis.Response> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop < 5; hop++) {
+    await validateSafeRemoteUrl(currentUrl, '广播流');
+    const attempt = await fetch(currentUrl, {
+      method,
+      signal,
+      redirect: 'manual',
+      headers,
+    });
+
+    if (attempt.status >= 300 && attempt.status < 400) {
+      await attempt.body?.cancel().catch(() => {});
+      const location = attempt.headers.get('location');
+      if (!location) {
+        throw new Error('Upstream redirect missing location');
+      }
+      const nextUrl = new URL(location, currentUrl);
+      await validateSafeRemoteUrl(nextUrl.toString(), '广播流');
+      currentUrl = nextUrl.toString();
+      continue;
+    }
+
+    return attempt;
+  }
+  throw new Error('Too many upstream redirects');
 }
 
 async function createServer() {
@@ -543,7 +601,9 @@ async function createServer() {
     }
 
     const targetUrl = useFallback && station.fallbackUrl ? station.fallbackUrl : station.streamUrl;
-    if (!isSafePublicUrl(targetUrl)) {
+    try {
+      await validateSafeRemoteUrl(targetUrl, '广播流');
+    } catch {
       res.status(400).json({ error: 'Invalid stream URL' });
       return;
     }
@@ -551,46 +611,43 @@ async function createServer() {
     const isHead = req.method === 'HEAD';
     const controller = new AbortController();
     const connectTimer = setTimeout(() => controller.abort(), 12000);
+    let nodeStream: Readable | null = null;
 
     req.on('close', () => {
       clearTimeout(connectTimer);
       controller.abort();
+      nodeStream?.destroy();
     });
 
     try {
-      let upstream = await fetch(targetUrl, {
-        method: isHead ? 'HEAD' : 'GET',
-        signal: controller.signal,
-        redirect: 'follow',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
-          Accept: '*/*',
-          Connection: 'keep-alive',
-        },
-      });
+      const upstreamHeaders = {
+        'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
+        Accept: '*/*',
+        Connection: 'keep-alive',
+      };
+
+      let upstream = await fetchStreamWithSafeRedirects(
+        targetUrl,
+        isHead ? 'HEAD' : 'GET',
+        controller.signal,
+        upstreamHeaders
+      );
 
       // Some Icecast/radio servers reject HEAD with 405/501; fall back to header-only GET probe
       if (isHead && (upstream.status === 405 || upstream.status === 501)) {
-        upstream = await fetch(targetUrl, {
-          method: 'GET',
-          signal: controller.signal,
-          redirect: 'follow',
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
-            Accept: '*/*',
-          },
-        });
+        await upstream.body?.cancel().catch(() => {});
+        upstream = await fetchStreamWithSafeRedirects(
+          targetUrl,
+          'GET',
+          controller.signal,
+          upstreamHeaders
+        );
       }
 
       clearTimeout(connectTimer);
 
-      if (upstream.url && !isSafePublicUrl(upstream.url)) {
-        controller.abort();
-        res.status(403).json({ error: 'Blocked unsafe stream redirect target' });
-        return;
-      }
-
       if (!upstream.ok || (!isHead && !upstream.body)) {
+        await upstream.body?.cancel().catch(() => {});
         controller.abort();
         res.status(502).json({ error: `Upstream returned ${upstream.status}` });
         return;
@@ -604,13 +661,14 @@ async function createServer() {
       if (isHead) {
         const contentLength = upstream.headers.get('content-length');
         if (contentLength) res.setHeader('Content-Length', contentLength);
+        await upstream.body?.cancel().catch(() => {});
         controller.abort();
         res.status(200).end();
         return;
       }
 
       res.socket?.setKeepAlive(true, 15000);
-      const nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
+      nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
       nodeStream.on('error', () => {
         if (!res.headersSent) res.status(502).end();
         else res.end();

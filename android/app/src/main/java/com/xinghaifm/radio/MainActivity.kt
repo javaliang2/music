@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -172,15 +174,27 @@ private fun XinghaiMainScaffold(
         state.localGroupBy != LocalGroupBy.ALL &&
         state.selectedLocalGroupKey != null
 
-    BackHandler(enabled = canGoBackWebDav || canGoBackLocalGroup) {
-        if (canGoBackWebDav) {
-            val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
-                if (it.isBlank()) "/" else "/$it/"
+    val navigateBackAction: (() -> Unit)? = when {
+        canGoBackWebDav -> {
+            {
+                val clean = state.webdavCurrentPath.trim('/').substringBeforeLast('/', "")
+                val parent = if (clean.isEmpty()) "/" else "/$clean/"
+                viewModel.navigateWebDav(parent)
             }
-            viewModel.navigateWebDav(parent)
-        } else if (canGoBackLocalGroup) {
-            viewModel.selectLocalGroupKey(null)
         }
+        canGoBackLocalGroup -> {
+            { viewModel.selectLocalGroupKey(null) }
+        }
+        else -> null
+    }
+    val topBackLabel: String? = when {
+        canGoBackWebDav -> "返回上级"
+        canGoBackLocalGroup -> "返回${state.localGroupBy.label}"
+        else -> null
+    }
+
+    BackHandler(enabled = navigateBackAction != null) {
+        navigateBackAction?.invoke()
     }
 
     CompositionLocalProvider(LocalCachedCovers provides state.cachedCovers) {
@@ -228,6 +242,8 @@ private fun XinghaiMainScaffold(
             topBar = {
                 TopGlassHeader(
                     isDark = glass.isDark,
+                    backLabel = topBackLabel,
+                    onBack = navigateBackAction,
                     onRandomTune = {
                         if (state.activeTab == AppTab.LIBRARY) {
                             viewModel.selectTab(AppTab.DISCOVER)
@@ -407,6 +423,8 @@ private fun XinghaiMainScaffold(
 @Composable
 private fun TopGlassHeader(
     isDark: Boolean,
+    backLabel: String?,
+    onBack: (() -> Unit)?,
     onRandomTune: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -427,23 +445,54 @@ private fun TopGlassHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(AccentCrimson),
-                        contentAlignment = Alignment.Center,
+                if (onBack != null && backLabel != null) {
+                    Surface(
+                        onClick = onBack,
+                        shape = RoundedCornerShape(999.dp),
+                        color = AccentCrimson.copy(alpha = 0.14f),
+                        border = BorderStroke(0.9.dp, AccentCrimson.copy(alpha = 0.45f)),
+                        modifier = Modifier.weight(1f, fill = false),
                     ) {
-                        Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = backLabel,
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = backLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AccentCrimson,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "星海FM",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = glass.textPrimary,
-                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(AccentCrimson),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "星海FM",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = glass.textPrimary,
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

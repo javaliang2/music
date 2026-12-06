@@ -72,12 +72,15 @@ function isPrivateIpAddress(ip: string): boolean {
       lower === '::' ||
       lower.startsWith('fe80:') ||
       lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('::ffff:127.') ||
-      lower.startsWith('::ffff:10.') ||
-      lower.startsWith('::ffff:192.168.') ||
-      lower.startsWith('::ffff:169.254.')
+      lower.startsWith('fd')
     ) {
+      return true;
+    }
+    if (lower.startsWith('::ffff:')) {
+      const mapped = lower.slice(7);
+      if (net.isIPv4(mapped)) {
+        return isPrivateIpAddress(mapped);
+      }
       return true;
     }
     return false;
@@ -85,19 +88,19 @@ function isPrivateIpAddress(ip: string): boolean {
   return true;
 }
 
-export async function validateSafeRemoteUrl(rawUrl: string): Promise<URL> {
+export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服务器'): Promise<URL> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
-    throw new Error('WebDAV 服务器地址格式无效');
+    throw new Error(`${label}地址格式无效`);
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('仅支持 http 或 https 协议的 WebDAV 地址');
+    throw new Error(`仅支持 http 或 https 协议的${label}地址`);
   }
 
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
@@ -117,7 +120,7 @@ export async function validateSafeRemoteUrl(rawUrl: string): Promise<URL> {
   try {
     const records = await dns.lookup(host, { all: true });
     if (!records || records.length === 0) {
-      throw new Error('无法解析 WebDAV 服务器域名');
+      throw new Error(`无法解析${label}域名`);
     }
     for (const rec of records) {
       if (isPrivateIpAddress(rec.address)) {
@@ -128,7 +131,7 @@ export async function validateSafeRemoteUrl(rawUrl: string): Promise<URL> {
     if (err instanceof Error && err.message.includes('受限')) {
       throw err;
     }
-    throw new Error('无法解析 WebDAV 服务器域名，请检查地址是否正确');
+    throw new Error(`无法解析${label}域名，请检查地址是否正确`);
   }
 
   return parsed;
@@ -519,6 +522,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
       });
 
       if (attempt.status >= 300 && attempt.status < 400) {
+        await attempt.body?.cancel().catch(() => {});
         const location = attempt.headers.get('location');
         if (!location) {
           res.status(502).json({ error: 'WebDAV 重定向缺少目标地址' });
@@ -544,6 +548,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     }
 
     if (!upstream.ok && upstream.status !== 206) {
+      await upstream.body?.cancel().catch(() => {});
       res.status(upstream.status === 401 ? 401 : 502).json({ error: '音频文件读取失败' });
       return;
     }
@@ -565,6 +570,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     res.setHeader('Cache-Control', 'private, no-store');
 
     if (isHeadRequest) {
+      await upstream.body?.cancel().catch(() => {});
       res.end();
       return;
     }
