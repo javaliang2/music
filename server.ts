@@ -601,22 +601,17 @@ async function createServer() {
     }
 
     const targetUrl = useFallback && station.fallbackUrl ? station.fallbackUrl : station.streamUrl;
-    try {
-      await validateSafeRemoteUrl(targetUrl, '广播流');
-    } catch {
-      res.status(400).json({ error: 'Invalid stream URL' });
-      return;
-    }
-
     const isHead = req.method === 'HEAD';
     const controller = new AbortController();
     const connectTimer = setTimeout(() => controller.abort(), 12000);
     let nodeStream: Readable | null = null;
 
-    req.on('close', () => {
-      clearTimeout(connectTimer);
-      controller.abort();
-      nodeStream?.destroy();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clearTimeout(connectTimer);
+        controller.abort();
+        nodeStream?.destroy();
+      }
     });
 
     try {
@@ -626,23 +621,14 @@ async function createServer() {
         Connection: 'keep-alive',
       };
 
-      let upstream = await fetchStreamWithSafeRedirects(
+      // Many Icecast/Shoutcast/Qingting streams reject or choke on HEAD (400/404/socket error),
+      // so probe headers via GET and abort the body immediately for HEAD requests.
+      const upstream = await fetchStreamWithSafeRedirects(
         targetUrl,
-        isHead ? 'HEAD' : 'GET',
+        'GET',
         controller.signal,
         upstreamHeaders
       );
-
-      // Some Icecast/radio servers reject HEAD with 405/501; fall back to header-only GET probe
-      if (isHead && (upstream.status === 405 || upstream.status === 501)) {
-        await upstream.body?.cancel().catch(() => {});
-        upstream = await fetchStreamWithSafeRedirects(
-          targetUrl,
-          'GET',
-          controller.signal,
-          upstreamHeaders
-        );
-      }
 
       clearTimeout(connectTimer);
 
@@ -655,12 +641,11 @@ async function createServer() {
 
       const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
       res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'none');
       res.setHeader('Cache-Control', 'no-cache, no-store');
       res.setHeader('X-Accel-Buffering', 'no');
 
       if (isHead) {
-        const contentLength = upstream.headers.get('content-length');
-        if (contentLength) res.setHeader('Content-Length', contentLength);
         await upstream.body?.cancel().catch(() => {});
         controller.abort();
         res.status(200).end();

@@ -31,7 +31,7 @@ const VOLUME_KEY = 'soundisle_volume_v1';
 
 const RECONNECT_WINDOW_MS = 90_000;
 const RECONNECT_DELAYS_MS = [1500, 3000, 5000, 8000, 12000, 15000];
-const STALL_TIMEOUT_MS = 14_000;
+const STALL_TIMEOUT_MS = 18_000;
 
 export type AudioSourceMode = 'radio' | 'webdav';
 export type DirectChannelReason = 'flat' | 'ios-hls' | 'ios-background' | 'fallback' | null;
@@ -227,10 +227,19 @@ export function useRadioPlayer(
     if (!el) return;
     try {
       el.pause();
-      el.removeAttribute('src');
-      el.load();
+      if (el.hasAttribute('src')) {
+        el.removeAttribute('src');
+        el.load();
+      }
     } catch {
       // Ignore cleanup errors
+    }
+  }, []);
+
+  const clearExternalPauseTimer = useCallback(() => {
+    if (externalPauseTimerRef.current !== null) {
+      window.clearTimeout(externalPauseTimerRef.current);
+      externalPauseTimerRef.current = null;
     }
   }, []);
 
@@ -242,6 +251,7 @@ export function useRadioPlayer(
   }, []);
 
   const clearReconnectState = useCallback(() => {
+    clearExternalPauseTimer();
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
@@ -425,6 +435,7 @@ export function useRadioPlayer(
       if (!nativeAudio || !dspAudio) return;
 
       ensurePlaybackAudioSession();
+      clearExternalPauseTimer();
       destroyHls();
       retryStepRef.current = attempt;
       hlsInPlaceRecoveryRef.current = 0;
@@ -486,7 +497,16 @@ export function useRadioPlayer(
 
       setActiveStreamQuality({ codec: selectedCodec, bitrate: selectedBitrate });
 
-      const hlsViaMse = selectedIsHls && Hls.isSupported();
+      const supportsNativeHls =
+        nativeAudio.canPlayType('application/vnd.apple.mpegurl') !== '' ||
+        nativeAudio.canPlayType('audio/mpegurl') !== '';
+      const preferNativeHls =
+        selectedIsHls &&
+        supportsNativeHls &&
+        (!Hls.isSupported() ||
+          (isIosDevice() && settings.smartIosRouting) ||
+          forceDirect);
+      const hlsViaMse = selectedIsHls && Hls.isSupported() && !preferNativeHls;
       const isNativeOnlyHls = selectedIsHls && !hlsViaMse;
       const iosNativeHlsBlocked =
         isNativeOnlyHls && (settings.smartIosRouting || isIosDevice());
@@ -575,7 +595,7 @@ export function useRadioPlayer(
 
       const targetIsHls = selectedIsHls || rawTarget.includes('.m3u8');
 
-      if (targetIsHls && Hls.isSupported()) {
+      if (targetIsHls && hlsViaMse) {
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
@@ -652,6 +672,23 @@ export function useRadioPlayer(
             return;
           }
 
+          if (
+            supportsNativeHls &&
+            !forceDirect &&
+            directReasonOverride !== 'ios-hls'
+          ) {
+            destroyHls();
+            startRadioPlayback(
+              station,
+              attempt,
+              true,
+              true,
+              'ios-hls',
+              proxyNodeModeRef.current
+            );
+            return;
+          }
+
           if (attempt < 2 && station.fallbackUrl) {
             startRadioPlayback(
               station,
@@ -678,12 +715,17 @@ export function useRadioPlayer(
       } else {
         targetAudio.src = rawTarget;
         targetAudio.load();
-        targetAudio.play().catch(() => {
-          // Handled by audio listeners or reconnect watchdog
+        targetAudio.play().catch((err) => {
+          if ((err as { name?: string })?.name === 'NotAllowedError') {
+            wantsPlaybackRef.current = false;
+            clearReconnectState();
+            setStatus('paused');
+            setErrorMessage('浏览器限制了自动播放，请再次轻点播放按钮');
+          }
         });
       }
     },
-    [destroyHls, stopAudioElement]
+    [clearExternalPauseTimer, clearReconnectState, destroyHls, stopAudioElement]
   );
 
   const startWebDavPlayback = useCallback(
@@ -700,6 +742,7 @@ export function useRadioPlayer(
       if (!nativeAudio || !dspAudio) return;
 
       ensurePlaybackAudioSession();
+      clearExternalPauseTimer();
       destroyHls();
       lastProgressTimeRef.current = Date.now();
       lastWebDavSeekRef.current = resumeAtSeconds > 1 ? resumeAtSeconds : 0;
@@ -761,11 +804,16 @@ export function useRadioPlayer(
       targetAudio.pause();
       targetAudio.src = streamUrl;
       targetAudio.load();
-      targetAudio.play().catch(() => {
-        // Handled by audio event listeners
+      targetAudio.play().catch((err) => {
+        if ((err as { name?: string })?.name === 'NotAllowedError') {
+          wantsPlaybackRef.current = false;
+          clearReconnectState();
+          setStatus('paused');
+          setErrorMessage('浏览器限制了自动播放，请再次轻点播放按钮');
+        }
       });
     },
-    [destroyHls, stopAudioElement]
+    [clearExternalPauseTimer, clearReconnectState, destroyHls, stopAudioElement]
   );
 
   // Bounded auto-reconnect scheduler (90s window with exponential backoff)
@@ -926,20 +974,24 @@ export function useRadioPlayer(
           return;
         }
 
+        // Ignore programmatic .pause() / .load() / HLS manifest waits while still connecting
+        if (statusRef.current !== 'playing') {
+          return;
+        }
+
         // External pause while playback was expected (iOS phone call / Siri / WeChat voice / AirPods removal)
         if (document.visibilityState === 'hidden') {
           wasInterruptedRef.current = true;
           return;
         }
 
-        if (externalPauseTimerRef.current !== null) {
-          window.clearTimeout(externalPauseTimerRef.current);
-        }
+        clearExternalPauseTimer();
         externalPauseTimerRef.current = window.setTimeout(() => {
           externalPauseTimerRef.current = null;
           if (
             activeChannelRef.current === channel &&
             wantsPlaybackRef.current &&
+            statusRef.current === 'playing' &&
             audio.paused &&
             reconnectTimerRef.current === null &&
             document.visibilityState === 'visible' &&
@@ -1118,6 +1170,7 @@ export function useRadioPlayer(
       detachDsp();
     };
   }, [
+    clearExternalPauseTimer,
     clearReconnectState,
     playNextTrackInQueue,
     scheduleReconnect,
@@ -1458,11 +1511,18 @@ export function useRadioPlayer(
           setErrorMessage(null);
           return;
         }
-        if (status === 'paused' && (activeAudio?.src || hlsRef.current)) {
+        if (
+          status === 'paused' &&
+          activeAudio &&
+          !activeAudio.error &&
+          !activeAudio.ended &&
+          activeAudio.readyState >= 2 &&
+          (activeAudio.currentSrc || hlsRef.current)
+        ) {
           wantsPlaybackRef.current = true;
           clearReconnectState();
           setStatus('connecting');
-          activeAudio?.play().catch(() => startRadioPlayback(station, 0, true));
+          activeAudio.play().catch(() => startRadioPlayback(station, 0, true));
           return;
         }
       }
@@ -1598,11 +1658,18 @@ export function useRadioPlayer(
       activeAudio?.pause();
       setStatus('paused');
       setErrorMessage(null);
-    } else if (status === 'paused' && (activeAudio?.src || hlsRef.current)) {
+    } else if (
+      status === 'paused' &&
+      activeAudio &&
+      !activeAudio.error &&
+      !activeAudio.ended &&
+      activeAudio.readyState >= 2 &&
+      (activeAudio.currentSrc || hlsRef.current)
+    ) {
       wantsPlaybackRef.current = true;
       clearReconnectState();
       setStatus('connecting');
-      activeAudio?.play().catch(() => startRadioPlayback(currentStation, 0, true));
+      activeAudio.play().catch(() => startRadioPlayback(currentStation, 0, true));
     } else {
       wantsPlaybackRef.current = true;
       clearReconnectState();
