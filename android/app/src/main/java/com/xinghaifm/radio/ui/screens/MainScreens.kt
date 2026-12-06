@@ -1370,27 +1370,53 @@ fun LibraryTabScreen(
                                 .clickable { onSelectLocalGroupKey(null) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = AccentCrimson, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${state.localGroupBy.label}：${state.selectedLocalGroupKey}",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = glass.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                Surface(
+                                    onClick = { onSelectLocalGroupKey(null) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = AccentCrimson.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.9.dp, AccentCrimson.copy(alpha = 0.45f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "返回",
+                                            tint = AccentCrimson,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "返回",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = AccentCrimson,
+                                        )
+                                    }
                                 }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "${state.localGroupBy.label}：${state.selectedLocalGroupKey}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "${filteredLocal.size} 首",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
-                                    color = AccentCrimson,
+                                    color = glass.textSecondary,
                                 )
                             }
                         }
@@ -1814,10 +1840,34 @@ fun LibraryTabScreen(
                                 }
                             }
 
+                            val webdavParentPath = if (state.webdavCurrentPath != "/") {
+                                val clean = state.webdavCurrentPath.trim('/').substringBeforeLast('/', "")
+                                if (clean.isEmpty()) "/" else "/$clean/"
+                            } else null
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                if (webdavParentPath != null) {
+                                    OutlinedButton(
+                                        onClick = { onNavigate(webdavParentPath) },
+                                        enabled = !state.webdavLoading,
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                                        modifier = Modifier.height(38.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "返回上级",
+                                            tint = AccentCrimson,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("返回上级", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = glass.textPrimary)
+                                    }
+                                }
                                 Button(
                                     onClick = onPlayWebDavRecursive,
                                     enabled = !state.webdavQueueBuilding && !state.webdavLoading,
@@ -1835,7 +1885,7 @@ fun LibraryTabScreen(
                                     } else {
                                         Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
-                                        Text("播放本目录及子目录全部", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("播放本目录及子目录全部", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -1879,9 +1929,8 @@ fun LibraryTabScreen(
 
                 if (state.webdavCurrentPath != "/") {
                     item(key = "webdav_up") {
-                        val parent = state.webdavCurrentPath.trimEnd('/').substringBeforeLast('/', "").let {
-                            if (it.isBlank()) "/" else "/$it/"
-                        }
+                        val clean = state.webdavCurrentPath.trim('/').substringBeforeLast('/', "")
+                        val parent = if (clean.isEmpty()) "/" else "/$clean/"
                         GlassCard(
                             cornerRadius = 16.dp,
                             modifier = Modifier

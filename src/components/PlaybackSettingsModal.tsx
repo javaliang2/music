@@ -191,9 +191,13 @@ export function PlaybackSettingsModal({
       }
       const regionSuffix =
         data.nodeRegion && data.nodeRegion !== 'primary' ? ` · 区域 ${data.nodeRegion}` : '';
+      const needsApplyHint =
+        Boolean(trimmed) && targetOrigin !== streamRouting.customCnProxyOrigin
+          ? '（点击「应用」即可启用）'
+          : '';
       setProxyFeedback({
         tone: 'ok',
-        text: `连通正常 · ${elapsedMs} ms${regionSuffix}`,
+        text: `连通正常 · ${elapsedMs} ms${regionSuffix}${needsApplyHint}`,
       });
     } catch {
       setProxyFeedback({
@@ -393,8 +397,13 @@ export function PlaybackSettingsModal({
                 <Globe className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
                 <span>双节点音频分流</span>
               </span>
-              <span className="text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
-                {effectiveCnProxyOrigin ? '已配置第二节点' : '当前仅用主站'}
+              <span
+                className="font-mono-tuner max-w-[58%] truncate text-[11px] text-[#3F4554] dark:text-[#CBD5E1]"
+                title={effectiveCnProxyOrigin || undefined}
+              >
+                {effectiveCnProxyOrigin
+                  ? `${streamRouting.customCnProxyOrigin ? '自定义' : '默认'}: ${effectiveCnProxyOrigin.replace(/^https?:\/\//, '')}`
+                  : '当前仅用主站'}
               </span>
             </div>
 
@@ -425,7 +434,7 @@ export function PlaybackSettingsModal({
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#3F4554] dark:text-[#CBD5E1]">
-              智能分流下，中国大陆电台需要中转时会自动走国内/香港/新加坡节点（异常时自动回切主站），海外电台仍走当前主站。
+              智能分流下，中国大陆电台将自动经国内/香港/新加坡节点中转（异常时自动回切主站），海外电台走当前主站；.m3u8 (HLS) 流由浏览器直连播放。
             </p>
 
             <div className="space-y-2">
