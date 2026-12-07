@@ -149,12 +149,11 @@ class RadioPlaybackService : MediaSessionService() {
 
         val okHttpClient = OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
-            .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
-            .pingInterval(25, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(4, 20, TimeUnit.SECONDS))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
                 val authHeader = WebDavAuthHolder.authHeaderForUrl(original.url.toString())
@@ -187,18 +186,18 @@ class RadioPlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                15_000,
-                45_000,
+                12_000,
+                40_000,
+                1_200,
                 1_500,
-                3_000,
             )
-            .setBackBuffer(10_000, false)
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setBackBuffer(0, false)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(routingDataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)

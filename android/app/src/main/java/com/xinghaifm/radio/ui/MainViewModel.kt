@@ -2408,7 +2408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val RADIO_PAUSE_STALE_MS = 12_000L
         const val RADIO_REBUFFER_WINDOW_MS = 120_000L
         const val RADIO_REBUFFER_REFRESH_COOLDOWN_MS = 45_000L
-        const val RADIO_SUSTAINED_REBUFFER_MS = 2_000L
+        const val RADIO_SUSTAINED_REBUFFER_MS = 3_000L
         const val RADIO_MAX_REBUFFERS_IN_WINDOW = 6
         const val MAX_RECONNECT_ATTEMPTS = 3
     }
