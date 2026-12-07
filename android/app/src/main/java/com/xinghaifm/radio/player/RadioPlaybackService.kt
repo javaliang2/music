@@ -142,6 +142,7 @@ class RadioPlaybackService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var fadeJob: Job? = null
+    private var shouldFadeInOnNextPlaying = false
 
     override fun onCreate() {
         super.onCreate()
@@ -186,12 +187,12 @@ class RadioPlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                30_000,
-                90_000,
-                2_500,
-                8_000,
+                15_000,
+                45_000,
+                1_500,
+                3_000,
             )
-            .setBackBuffer(15_000, false)
+            .setBackBuffer(10_000, false)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -217,15 +218,29 @@ class RadioPlaybackService : MediaSessionService() {
                 attachAudioEffects(audioSessionId)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady && !player.isPlaying) {
+                    shouldFadeInOnNextPlaying = true
+                }
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    fadeInToTargetVolume(player)
+                    if (shouldFadeInOnNextPlaying) {
+                        shouldFadeInOnNextPlaying = false
+                        fadeInToTargetVolume(player)
+                    } else {
+                        applyEffectiveVolume(player)
+                    }
                 }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    shouldFadeInOnNextPlaying = false
                     applyEffectiveVolume(player)
+                } else {
+                    shouldFadeInOnNextPlaying = true
                 }
             }
         })
