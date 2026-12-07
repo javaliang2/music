@@ -808,6 +808,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             ctrl.isPlaying -> PlaybackStatus.PLAYING
+            ctrl.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE -> PlaybackStatus.PAUSED
             ctrl.playbackState == Player.STATE_BUFFERING -> {
                 when {
                     activeIntent -> PlaybackStatus.CONNECTING
