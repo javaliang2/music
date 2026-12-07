@@ -20,10 +20,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -36,14 +34,6 @@ import com.xinghaifm.radio.MainActivity
 import com.xinghaifm.radio.R
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.model.EqPreset
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
@@ -87,30 +77,46 @@ private class SmartCacheRoutingDataSourceFactory(
 ) : DataSource.Factory {
     override fun createDataSource(): DataSource {
         return SmartCacheRoutingDataSource(
-            direct = directFactory.createDataSource(),
-            cached = cacheFactory.createDataSource(),
+            directFactory = directFactory,
+            cacheFactory = cacheFactory,
         )
     }
 }
 
 private class SmartCacheRoutingDataSource(
-    private val direct: DataSource,
-    private val cached: DataSource,
+    private val directFactory: DataSource.Factory,
+    private val cacheFactory: DataSource.Factory,
 ) : DataSource {
+    private var directSource: DataSource? = null
+    private var cachedSource: DataSource? = null
     private var activeSource: DataSource? = null
     private val transferListeners = mutableListOf<TransferListener>()
 
     override fun addTransferListener(transferListener: TransferListener) {
         transferListeners.add(transferListener)
-        direct.addTransferListener(transferListener)
-        cached.addTransferListener(transferListener)
+        directSource?.addTransferListener(transferListener)
+        cachedSource?.addTransferListener(transferListener)
+    }
+
+    private fun getOrCreateDirect(): DataSource {
+        return directSource ?: directFactory.createDataSource().also { ds ->
+            transferListeners.forEach { ds.addTransferListener(it) }
+            directSource = ds
+        }
+    }
+
+    private fun getOrCreateCached(): DataSource {
+        return cachedSource ?: cacheFactory.createDataSource().also { ds ->
+            transferListeners.forEach { ds.addTransferListener(it) }
+            cachedSource = ds
+        }
     }
 
     override fun open(dataSpec: DataSpec): Long {
         val useCache = dataSpec.key?.startsWith(PlaybackCacheManager.TRACK_CACHE_KEY_PREFIX) == true &&
             (dataSpec.uri.scheme.equals("http", ignoreCase = true) ||
                 dataSpec.uri.scheme.equals("https", ignoreCase = true))
-        val target = if (useCache) cached else direct
+        val target = if (useCache) getOrCreateCached() else getOrCreateDirect()
         activeSource = target
         return target.open(dataSpec)
     }
@@ -140,20 +146,15 @@ class RadioPlaybackService : MediaSessionService() {
     private var equalizer: Equalizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var fadeJob: Job? = null
-    private var shouldFadeInOnNextPlaying = false
-
     override fun onCreate() {
         super.onCreate()
 
         val okHttpClient = OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
-            .connectionPool(ConnectionPool(4, 20, TimeUnit.SECONDS))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
                 val authHeader = WebDavAuthHolder.authHeaderForUrl(original.url.toString())
@@ -184,20 +185,8 @@ class RadioPlaybackService : MediaSessionService() {
             cacheFactory = cacheDataSourceFactory,
         )
 
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                12_000,
-                40_000,
-                1_200,
-                1_500,
-            )
-            .setBackBuffer(0, false)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
-
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(routingDataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -206,7 +195,6 @@ class RadioPlaybackService : MediaSessionService() {
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -217,30 +205,8 @@ class RadioPlaybackService : MediaSessionService() {
                 attachAudioEffects(audioSessionId)
             }
 
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady && !player.isPlaying) {
-                    shouldFadeInOnNextPlaying = true
-                }
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) {
-                    if (shouldFadeInOnNextPlaying) {
-                        shouldFadeInOnNextPlaying = false
-                        fadeInToTargetVolume(player)
-                    } else {
-                        applyEffectiveVolume(player)
-                    }
-                }
-            }
-
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    shouldFadeInOnNextPlaying = false
-                    applyEffectiveVolume(player)
-                } else {
-                    shouldFadeInOnNextPlaying = true
-                }
+                applyEffectiveVolume(player)
             }
         })
 
@@ -374,27 +340,7 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     private fun applyEffectiveVolume(player: ExoPlayer) {
-        fadeJob?.cancel()
         player.volume = computeTargetVolume()
-    }
-
-    private fun fadeInToTargetVolume(player: ExoPlayer) {
-        fadeJob?.cancel()
-        val target = computeTargetVolume()
-        if (target <= 0.02f) {
-            player.volume = target
-            return
-        }
-        fadeJob = serviceScope.launch {
-            val steps = 6
-            val start = (target * 0.25f).coerceAtLeast(0.05f)
-            for (i in 1..steps) {
-                val frac = i.toFloat() / steps.toFloat()
-                player.volume = start + (target - start) * frac
-                delay(24L)
-            }
-            player.volume = computeTargetVolume()
-        }
     }
 
     private fun attachAudioEffects(audioSessionId: Int) {
@@ -492,8 +438,6 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        fadeJob?.cancel()
-        serviceScope.cancel()
         releaseAudioEffects()
         mediaSession?.run {
             exoPlayer?.release()
