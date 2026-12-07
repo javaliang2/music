@@ -17,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -149,6 +150,15 @@ class RadioPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        val userAgent = "XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)"
+
+        val radioHttpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+        val directDataSourceFactory = DefaultDataSource.Factory(this, radioHttpDataSourceFactory)
+
         val okHttpClient = OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
             .followRedirects(true)
@@ -169,14 +179,12 @@ class RadioPlaybackService : MediaSessionService() {
             }
             .build()
 
-        val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)")
-        val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
-
+        val webDavHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+            .setUserAgent(userAgent)
         val simpleCache = PlaybackCacheManager.getCache(this)
         val cacheDataSourceFactory = CacheDataSource.Factory()
             .setCache(simpleCache)
-            .setUpstreamDataSourceFactory(httpDataSourceFactory)
+            .setUpstreamDataSourceFactory(webDavHttpDataSourceFactory)
             .setCacheReadDataSourceFactory(directDataSourceFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
