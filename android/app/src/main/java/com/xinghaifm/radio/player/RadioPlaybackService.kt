@@ -174,14 +174,12 @@ class RadioPlaybackService : MediaSessionService() {
         super.onCreate()
 
         val userAgent = "XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)"
-        val radioUserAgent =
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
         val radioHttpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(radioUserAgent)
+            .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8_000)
-            .setReadTimeoutMs(12_000)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(15_000)
         val directDataSourceFactory = DefaultDataSource.Factory(this, radioHttpDataSourceFactory)
 
         val okHttpClient = OkHttpClient.Builder()
@@ -223,10 +221,10 @@ class RadioPlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 15_000,
-                /* maxBufferMs = */ 35_000,
-                /* bufferForPlaybackMs = */ 1_000,
-                /* bufferForPlaybackAfterRebufferMs = */ 2_000,
+                /* minBufferMs = */ 25_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 2_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 4_500,
             )
             .build()
 

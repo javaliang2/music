@@ -2367,8 +2367,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val RADIO_PRIMARY_FAILOVER_MS = 10_000L
-        const val RADIO_CONNECT_TIMEOUT_MS = 14_000L
+        const val RADIO_PRIMARY_FAILOVER_MS = 12_000L
+        const val RADIO_CONNECT_TIMEOUT_MS = 16_000L
         const val RADIO_PAUSE_STALE_MS = 12_000L
         const val MAX_RECONNECT_ATTEMPTS = 3
     }

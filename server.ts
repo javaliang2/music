@@ -204,14 +204,18 @@ function isChineseStationCandidate(raw: RadioBrowserRaw): boolean {
   if (raw.countrycode === 'SG') {
     return (
       hasCjk ||
-      /chinese|mandarin|cantonese|yes\s*933|love\s*972|ufm|963|883|958|hao|jia|mandopop|cantopop/.test(text)
+      /chinese|mandarin|cantonese|mandopop|cantopop|\b(yes\s*933|love\s*972|ufm\s*100\.?3?|96\.?3|88\.?3|95\.?8|hao\s*963|883\s*jia)\b/.test(
+        text
+      )
     );
   }
 
   if (raw.countrycode === 'MY') {
     return (
       hasCjk ||
-      /chinese|mandarin|cantonese|988|melody|my\s*fm|ai\s*fm|eight|goxuan|cityplus|afo.*chinese|red\s*fm|mandopop|cantopop/.test(text)
+      /chinese|mandarin|cantonese|mandopop|cantopop|eight无限|\b(988|melody|my\s*fm|ai\s*fm|eight\s*fm|goxuan|cityplus|afo.*chinese|red\s*fm)\b/.test(
+        text
+      )
     );
   }
 
@@ -289,15 +293,68 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
   ];
   const hosts = ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
 
+  const extractCanonicalKeys = (name: string, ...urls: (string | undefined)[]): string[] => {
+    const keys: string[] = [];
+    const n = name.trim().toLowerCase();
+    const compact = n.replace(/[\s·\-_.·()[\]]+/g, '');
+
+    if (/yes\s*933|yes\s*fm\s*933/.test(n) || compact.includes('yes933')) keys.push('brand:sg-yes933');
+    if (/love\s*972|love97\.?2/.test(n) || compact.includes('love972')) keys.push('brand:sg-love972');
+    if (/ufm\s*100\.?3|ufm1003/.test(n) || compact.includes('ufm1003')) keys.push('brand:sg-ufm1003');
+    if (/88\.?3\s*jia|883jia/.test(n)) {
+      if (/cantopop|粤语|粵語/.test(n)) keys.push('brand:sg-883jia-cantopop');
+      else keys.push('brand:sg-883jia');
+    }
+    if (/96\.?3\s*好|hao\s*963|sph\s*963/.test(n) || compact.includes('963好fm')) keys.push('brand:sg-hao963');
+    if (/capital\s*95\.?8|城市频道\s*958/.test(n) || compact.includes('capital958')) keys.push('brand:sg-capital958');
+    if (/\b988\b/.test(n) && (n.includes('fm') || n.includes('友声') || n.includes('马来'))) keys.push('brand:my-988');
+    if (/\bmy\s*fm\b/.test(n) || compact.includes('myfm')) keys.push('brand:my-myfm');
+    if (/\bmelody\b/.test(n) && !n.includes('brother bjorn')) keys.push('brand:my-melody');
+    if (/\bai\s*fm\b|爱\s*fm/.test(n) || compact.includes('aifm')) keys.push('brand:my-aifm');
+    if (/eight\s*无限|eight\s*fm/.test(n)) keys.push('brand:my-eightfm');
+    if (/goxuan/.test(compact)) keys.push('brand:my-goxuan');
+    if (/cityplus/.test(compact)) keys.push('brand:my-cityplus');
+    if (/aforadio.*chinese|aforadio.*中文/.test(compact)) keys.push('brand:my-afo');
+    if (/正声|正聲/.test(n) && /104/.test(n)) keys.push('brand:tw-chengsheng104');
+
+    for (const rawUrl of urls) {
+      if (!rawUrl) continue;
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        const path = parsed.pathname.toLowerCase();
+        if (host.includes('streamtheworld.com')) {
+          const callSign = path
+            .split('/')
+            .pop()
+            ?.replace(/\.(aac|mp3|m3u8)$/i, '')
+            .replace(/(_prem|_sc|aac|fm)$/gi, '')
+            .replace(/(_prem|_sc|aac|fm)$/gi, '');
+          if (callSign) keys.push(`stw:${callSign}`);
+        } else if (host.includes('rcs.revma.com')) {
+          const slug = path.split('/').filter(Boolean)[0];
+          if (slug) keys.push(`revma:${slug}`);
+        }
+      } catch {
+        // Ignore malformed URLs
+      }
+    }
+    return keys;
+  };
+
   const curatedUrls = new Set(
     CURATED_STATIONS.flatMap((s) =>
       [s.streamUrl, s.fallbackUrl].filter((u): u is string => Boolean(u)).map((u) => u.replace(/^https?:\/\//, '').toLowerCase())
     )
   );
   const curatedNames = new Set(CURATED_STATIONS.map((s) => s.name.trim().toLowerCase()));
+  const curatedCanonicalKeys = new Set(
+    CURATED_STATIONS.flatMap((s) => extractCanonicalKeys(s.name, s.streamUrl, s.fallbackUrl))
+  );
 
   const candidatesByName = new Map<string, RadioBrowserRaw[]>();
   const seenUrls = new Set<string>(curatedUrls);
+  const seenCanonicalKeys = new Set<string>(curatedCanonicalKeys);
 
   for (const host of hosts) {
     try {
@@ -331,15 +388,27 @@ async function fetchLiveStations(): Promise<RadioStation[]> {
           const normUrl = streamUrl.replace(/^https?:\/\//, '').toLowerCase();
           const cleanName = raw.name.trim().replace(/\s+/g, ' ');
           const nameKey = cleanName.toLowerCase();
-          if (!cleanName || curatedNames.has(nameKey) || seenUrls.has(normUrl)) continue;
+          const canonicalKeys = extractCanonicalKeys(cleanName, streamUrl);
+          if (
+            !cleanName ||
+            curatedNames.has(nameKey) ||
+            seenUrls.has(normUrl) ||
+            canonicalKeys.some((k) => curatedCanonicalKeys.has(k))
+          ) {
+            continue;
+          }
 
           seenUrls.add(normUrl);
+          const groupKey = canonicalKeys.find((k) => seenCanonicalKeys.has(k)) || canonicalKeys[0] || nameKey;
+          for (const k of canonicalKeys) {
+            seenCanonicalKeys.add(k);
+          }
           foundAny = true;
-          const group = candidatesByName.get(nameKey);
+          const group = candidatesByName.get(groupKey);
           if (group) {
             group.push(raw);
           } else {
-            candidatesByName.set(nameKey, [raw]);
+            candidatesByName.set(groupKey, [raw]);
           }
         }
       }
@@ -670,8 +739,7 @@ async function createServer() {
 
     try {
       const upstreamHeaders = {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'User-Agent': 'XinghaiFM/1.0',
         Accept: '*/*',
         'Accept-Encoding': 'identity',
         Connection: 'keep-alive',
