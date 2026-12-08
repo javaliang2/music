@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { RadioStation } from '../types/radio.ts';
 
 interface FmDialScaleProps {
@@ -15,6 +16,19 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
     : 97.4;
 
   const activePercent = ((activeFreq - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
+
+  const plottedStations = useMemo(() => {
+    const bucketCounts = new Map<number, number>();
+    return stations.map((station) => {
+      const clamped = Math.min(MAX_FREQ, Math.max(MIN_FREQ, station.frequencyNum));
+      const leftPct = ((clamped - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
+      const bucket = Math.round(clamped * 2); // 0.5 MHz buckets for subtle vertical stagger
+      const slot = bucketCounts.get(bucket) ?? 0;
+      bucketCounts.set(bucket, slot + 1);
+      const offsetPx = slot % 3 === 0 ? 0 : slot % 3 === 1 ? -4 : 4;
+      return { station, leftPct, offsetPx };
+    });
+  }, [stations]);
 
   const handleDialChange = (val: number) => {
     if (stations.length === 0) return;
@@ -37,7 +51,12 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
   return (
     <div className="border-t border-black/[0.08] pt-3.5 dark:border-white/10 md:pt-5">
       <div className="mb-2 flex items-center justify-between text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-        <span>模拟调频波段</span>
+        <span>
+          模拟调频波段
+          <span className="font-mono-tuner ml-1.5 text-[11px] opacity-80">
+            · {stations.length} 台
+          </span>
+        </span>
         <span className="font-mono-tuner font-medium text-[#18191C] dark:text-[#F5F2EB]">
           {activeFreq.toFixed(1)} MHz
         </span>
@@ -54,12 +73,10 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
           ))}
         </div>
 
-        {/* Station markers on dial */}
-        <div className="relative h-5 w-full">
+        {/* Station markers on dial (all stations, staggered cleanly when frequencies cluster) */}
+        <div className="relative h-6 w-full">
           <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-black/15 dark:bg-white/15" />
-          {stations.slice(0, 32).map((s) => {
-            const clamped = Math.min(MAX_FREQ, Math.max(MIN_FREQ, s.frequencyNum));
-            const leftPct = ((clamped - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * 100;
+          {plottedStations.map(({ station: s, leftPct, offsetPx }) => {
             const isCurrent = s.id === activeStation?.id;
             return (
               <button
@@ -68,7 +85,10 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
                 onClick={() => onSelectStation(s)}
                 title={`${s.frequency} · ${s.name}`}
                 aria-label={`调谐至 ${s.frequency} ${s.name}`}
-                style={{ left: `${leftPct}%` }}
+                style={{
+                  left: `${leftPct}%`,
+                  marginTop: isCurrent ? '0px' : `${offsetPx}px`,
+                }}
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] ${
                   isCurrent
                     ? 'z-20 h-3 w-3 bg-[#E13B2B] ring-2 ring-white dark:ring-[#F5F2EB]'

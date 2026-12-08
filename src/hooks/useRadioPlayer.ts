@@ -132,6 +132,7 @@ export function useRadioPlayer(
   const bgCheckTimerRef = useRef<number | null>(null);
   const retryStepRef = useRef<number>(0);
   const hlsInPlaceRecoveryRef = useRef<number>(0);
+  const hlsProxyUsedRef = useRef<boolean>(false);
   const usedCnRelayRef = useRef<boolean>(false);
   const proxyNodeModeRef = useRef<'auto' | 'primary'>('auto');
 
@@ -427,7 +428,8 @@ export function useRadioPlayer(
       cacheBust = false,
       forceDirect = false,
       directReasonOverride: DirectChannelReason = null,
-      proxyNodeOverride: 'auto' | 'primary' = 'auto'
+      proxyNodeOverride: 'auto' | 'primary' = 'auto',
+      forceHlsProxy = false
     ) => {
       const nativeAudio = nativeAudioRef.current;
       const dspAudio = dspAudioRef.current;
@@ -533,8 +535,8 @@ export function useRadioPlayer(
         }
       }
 
-      // Route non-HLS radio through same-origin /api/stream (or the configured CN/APAC relay)
-      // when DSP is active, origin uses http://, or cn-all routing is selected.
+      // Route non-HLS radio through /api/stream, and route HLS through /api/hls
+      // when mixed-content http://, CN relay is preferred, or direct HLS failed (e.g. CORS).
       proxyNodeModeRef.current = proxyNodeOverride;
 
       const currentRouting = streamRoutingRef.current;
@@ -546,7 +548,15 @@ export function useRadioPlayer(
         proxyNodeOverride !== 'primary' &&
         shouldUseCnRelayForStation(station, currentRouting, effectiveCnOrigin);
 
-      const useProxy =
+      const useHlsProxy =
+        selectedIsHls &&
+        (forceHlsProxy ||
+          attempt === 1 ||
+          station.requiresProxy ||
+          selectedUrl.startsWith('http://') ||
+          preferCnRelay);
+
+      const useStreamProxy =
         !selectedIsHls &&
         (resolvedChannel === 'enhanced' ||
           attempt === 1 ||
@@ -554,8 +564,17 @@ export function useRadioPlayer(
           selectedUrl.startsWith('http://') ||
           preferCnRelay);
 
+      hlsProxyUsedRef.current = useHlsProxy;
+
       let rawTarget: string;
-      if (useProxy) {
+      if (useHlsProxy) {
+        usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
+        const params = new URLSearchParams({ id: station.id });
+        if (useFallbackVariant) params.set('fallback', '1');
+        if (cacheBust) params.set('t', String(Date.now()));
+        const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
+        rawTarget = `${basePrefix}/api/hls?${params.toString()}`;
+      } else if (useStreamProxy) {
         usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
         const params = new URLSearchParams({ id: station.id });
         if (useFallbackVariant) params.set('fallback', '1');
@@ -666,10 +685,43 @@ export function useRadioPlayer(
             return;
           }
 
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsInPlaceRecoveryRef.current < 2) {
-            hlsInPlaceRecoveryRef.current += 1;
-            hls.startLoad();
-            return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            const responseCode = (data as { response?: { code?: number } }).response?.code;
+            const likelyCorsOrBlocked = responseCode === 0;
+
+            if (!likelyCorsOrBlocked && hlsInPlaceRecoveryRef.current < 2) {
+              hlsInPlaceRecoveryRef.current += 1;
+              hls.startLoad();
+              return;
+            }
+
+            if (!hlsProxyUsedRef.current) {
+              destroyHls();
+              startRadioPlayback(
+                station,
+                attempt === 2 ? 2 : 1,
+                true,
+                forceDirect,
+                directReasonOverride,
+                proxyNodeModeRef.current,
+                true
+              );
+              return;
+            }
+
+            if (usedCnRelayRef.current && proxyNodeModeRef.current !== 'primary') {
+              destroyHls();
+              startRadioPlayback(
+                station,
+                attempt,
+                true,
+                forceDirect,
+                directReasonOverride,
+                'primary',
+                true
+              );
+              return;
+            }
           }
 
           if (
@@ -684,7 +736,8 @@ export function useRadioPlayer(
               true,
               true,
               'ios-hls',
-              proxyNodeModeRef.current
+              proxyNodeModeRef.current,
+              hlsProxyUsedRef.current
             );
             return;
           }
@@ -696,7 +749,8 @@ export function useRadioPlayer(
               true,
               forceDirect,
               directReasonOverride,
-              proxyNodeModeRef.current
+              proxyNodeModeRef.current,
+              false
             );
             return;
           }
@@ -1105,19 +1159,15 @@ export function useRadioPlayer(
           return;
         }
 
-        if (
-          reconnectAttemptRef.current === 0 &&
-          step === 0 &&
-          !station.isHls &&
-          !station.streamUrl.includes('.m3u8')
-        ) {
+        if (reconnectAttemptRef.current === 0 && step === 0) {
           startRadioPlayback(
             station,
             1,
             true,
             channel === 'direct',
             null,
-            proxyNodeModeRef.current
+            proxyNodeModeRef.current,
+            Boolean(station.isHls || station.streamUrl.includes('.m3u8'))
           );
           return;
         }

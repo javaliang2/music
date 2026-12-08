@@ -3,6 +3,7 @@ import {
   Check,
   Globe,
   Loader2,
+  Monitor,
   Moon,
   SlidersHorizontal,
   Sun,
@@ -10,6 +11,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import type { ThemePreference } from '../hooks/useTheme.ts';
 import type {
   AudioChannelMode,
   AudioSettings,
@@ -45,8 +47,9 @@ interface PlaybackSettingsModalProps {
   onUpdateStreamRouting: (patch: Partial<StreamRoutingSettings>) => void;
   sleepSecondsLeft: number | null;
   onSetSleepTimer: (minutes: number | null) => void;
+  themePreference: ThemePreference;
   isDark: boolean;
-  onToggleTheme: () => void;
+  onSetTheme: (pref: ThemePreference) => void;
 }
 
 function formatRemainingTime(totalSeconds: number): string {
@@ -75,16 +78,22 @@ export function PlaybackSettingsModal({
   onUpdateStreamRouting,
   sleepSecondsLeft,
   onSetSleepTimer,
+  themePreference,
   isDark,
-  onToggleTheme,
+  onSetTheme,
 }: PlaybackSettingsModalProps) {
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [isOpen, onClose]);
 
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
@@ -210,23 +219,30 @@ export function PlaybackSettingsModal({
     }
   };
 
+  const themeStatusText =
+    themePreference === 'system'
+      ? `当前：跟随系统（已适配${isDark ? '深色' : '浅色'}）`
+      : isDark
+        ? '当前：柔雾暮色玻璃'
+        : '当前：日间清透玻璃';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="播放与音效设置"
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      className="animate-sheet-up fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#E4E9F2] text-[#18191C] dark:bg-[#1C222E] dark:text-[#F5F2EB]"
     >
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-slate-900/35 backdrop-blur-md transition-opacity dark:bg-slate-950/45"
-      />
+      {/* Subtle atmospheric orbs matching main studio canvas */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-36 -right-32 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
+        <div className="absolute bottom-[-18%] -left-36 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(148,163,184,0.14)_0%,rgba(148,163,184,0)_68%)]" />
+      </div>
 
-      <div className="ios-glass-sheet animate-sheet-up relative z-10 max-h-[88dvh] w-full overflow-y-auto rounded-t-[30px] border px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] sm:max-w-lg sm:rounded-[30px] sm:p-6">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-black/15 dark:bg-white/25 sm:hidden" />
-
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+      {/* Full-Width Sticky Header */}
+      <header className="ios-glass-bar shrink-0 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+          <div className="flex items-center gap-2.5">
             <span className="ios-glass-control flex h-9 w-9 items-center justify-center rounded-full text-[#E13B2B]">
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             </span>
@@ -235,7 +251,7 @@ export function PlaybackSettingsModal({
                 播放与音效设置
               </h2>
               <p className="text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
-                音量调节 · EQ 音效 · 睡眠定时 · 主题色调
+                音量调节 · EQ 音效 · 节点分流 · 睡眠定时 · 主题色调
               </p>
             </div>
           </div>
@@ -243,16 +259,20 @@ export function PlaybackSettingsModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭设置面板"
-            className="ios-glass-control flex h-9 w-9 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white"
+            aria-label="关闭设置页面"
+            className="ios-glass-control flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:bg-black/5 dark:text-[#F5F2EB] dark:hover:bg-white/10"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
+            <span>完成</span>
           </button>
         </div>
+      </header>
 
-        <div className="mt-5 space-y-4">
+      {/* Full-Screen Scrollable Content */}
+      <div className="flex-1 overflow-y-auto px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] sm:px-6 sm:py-8">
+        <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
           {/* Volume */}
-          <section className="ios-glass-card rounded-2xl p-4">
+          <section className="ios-glass-card rounded-2xl p-4 sm:p-5">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 {isIosHardwareVolumeOnly
@@ -305,8 +325,55 @@ export function PlaybackSettingsModal({
             </div>
           </section>
 
+          {/* Theme Switcher (Light / Dark / System) */}
+          <section className="ios-glass-card flex flex-col justify-between gap-3 rounded-2xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                  界面主题色调
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
+                  {themeStatusText}
+                </div>
+              </div>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="界面主题模式"
+              className="ios-glass-inset grid grid-cols-3 gap-1 rounded-2xl p-1"
+            >
+              {(
+                [
+                  { id: 'light', label: '日间浅色', Icon: Sun },
+                  { id: 'dark', label: '夜间深色', Icon: Moon },
+                  { id: 'system', label: '跟随系统', Icon: Monitor },
+                ] as { id: ThemePreference; label: string; Icon: typeof Sun }[]
+              ).map(({ id, label, Icon }) => {
+                const active = themePreference === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onSetTheme(id)}
+                    className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-medium whitespace-nowrap transition-all active:scale-95 ${
+                      active
+                        ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                        : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Audio EQ & DSP */}
-          <section className="ios-glass-card space-y-3 rounded-2xl p-4">
+          <section className="ios-glass-card space-y-3 rounded-2xl p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 音效与响度均衡
@@ -391,7 +458,7 @@ export function PlaybackSettingsModal({
           </section>
 
           {/* Dual-Node Stream Routing */}
-          <section className="ios-glass-card space-y-3 rounded-2xl p-4">
+          <section className="ios-glass-card space-y-3 rounded-2xl p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 <Globe className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
@@ -434,7 +501,7 @@ export function PlaybackSettingsModal({
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#3F4554] dark:text-[#CBD5E1]">
-              智能分流下，中国大陆电台将自动经国内/香港/新加坡节点中转（异常时自动回切主站），海外电台走当前主站；.m3u8 (HLS) 流由浏览器直连播放。
+              智能分流下，中国大陆电台将自动经国内/香港/新加坡节点中转（异常时自动回切主站），海外电台走当前主站；直连受限的 HLS 流也将自动切换服务端中继播放。
             </p>
 
             <div className="space-y-2">
@@ -505,7 +572,7 @@ export function PlaybackSettingsModal({
           </section>
 
           {/* Sleep Timer */}
-          <section className="ios-glass-card rounded-2xl p-4">
+          <section className="ios-glass-card rounded-2xl p-4 sm:p-5 md:col-span-2">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                 <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
@@ -579,35 +646,6 @@ export function PlaybackSettingsModal({
                 </button>
               </div>
             )}
-          </section>
-
-          {/* Theme Switcher */}
-          <section className="ios-glass-card flex items-center justify-between gap-3 rounded-2xl p-4">
-            <div>
-              <div className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-                界面主题色调
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#3F4554] dark:text-[#CBD5E1]">
-                {isDark ? '当前：柔雾暮色玻璃' : '当前：日间清透玻璃'}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] transition-transform active:scale-95 dark:text-[#F5F2EB]"
-            >
-              {isDark ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                  <span>切换浅色</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                  <span>切换柔雾深灰</span>
-                </>
-              )}
-            </button>
           </section>
         </div>
       </div>

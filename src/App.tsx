@@ -7,6 +7,7 @@ import {
   Heart,
   Loader2,
   Maximize2,
+  Monitor,
   Moon,
   Pause,
   Play,
@@ -75,7 +76,7 @@ const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc
 ];
 
 export default function App() {
-  const { isDark, toggleTheme } = useTheme();
+  const { themePreference, isDark, setTheme, toggleTheme } = useTheme();
   const [stations, setStations] = useState<RadioStation[]>(CURATED_STATIONS);
   const [isLoadingStations, setIsLoadingStations] = useState(true);
   const [activeNav, setActiveNav] = useState<NavSection>('discover');
@@ -340,6 +341,11 @@ export default function App() {
 
   const activeStation = player.currentStation || stations[0] || null;
   const heroImageUrl = activeStation ? resolveStationArtworkUrl(activeStation) : HERO_STUDIO_IMAGE;
+  const desktopDialStations = filteredStations.length > 0 ? filteredStations : stations;
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [heroImageUrl]);
 
   const isHeroPlaying = player.sourceMode === 'radio' && player.status === 'playing';
   const isHeroConnecting = player.sourceMode === 'radio' && player.status === 'connecting';
@@ -499,6 +505,7 @@ export default function App() {
 
       <TopBar
         activeNav={activeNav}
+        themePreference={themePreference}
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onSelectNav={handleSelectNav}
@@ -517,10 +524,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+                aria-label="切换日间、夜间或跟随系统主题"
                 className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
               >
-                {isDark ? (
+                {themePreference === 'system' ? (
+                  <>
+                    <Monitor className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                    <span>跟随系统</span>
+                  </>
+                ) : themePreference === 'light' ? (
                   <>
                     <Sun className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
                     <span>日间模式</span>
@@ -1179,10 +1191,15 @@ export default function App() {
                         <button
                           type="button"
                           onClick={toggleTheme}
-                          aria-label={isDark ? '切换为日间模式' : '切换为夜间模式'}
+                          aria-label="切换日间、夜间或跟随系统主题"
                           className="ios-glass-control flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
                         >
-                          {isDark ? (
+                          {themePreference === 'system' ? (
+                            <>
+                              <Monitor className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+                              <span>跟随系统</span>
+                            </>
+                          ) : themePreference === 'light' ? (
                             <>
                               <Sun className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
                               <span>日间模式</span>
@@ -1277,7 +1294,7 @@ export default function App() {
                       </div>
 
                       <FmDialScale
-                        stations={stations}
+                        stations={desktopDialStations}
                         activeStation={activeStation}
                         onSelectStation={player.playStation}
                       />
@@ -1289,6 +1306,7 @@ export default function App() {
                     <div className="relative h-96 overflow-hidden rounded-[28px] border border-white/75 bg-[#14161A] shadow-[0_24px_60px_-20px_rgba(15,23,42,0.28)] dark:border-white/15 dark:shadow-[0_26px_64px_-18px_rgba(0,0,0,0.85)] lg:h-full lg:min-h-[430px]">
                       {!heroImgFailed ? (
                         <img
+                          key={heroImageUrl}
                           src={heroImageUrl}
                           alt={
                             activeStation
@@ -1297,7 +1315,7 @@ export default function App() {
                           }
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImgFailed(true)}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition-opacity duration-300"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1B1D23] to-[#0D0F12]">
@@ -1944,8 +1962,9 @@ export default function App() {
         onUpdateStreamRouting={player.updateStreamRouting}
         sleepSecondsLeft={player.sleepSecondsLeft}
         onSetSleepTimer={player.setSleepTimer}
+        themePreference={themePreference}
         isDark={isDark}
-        onToggleTheme={toggleTheme}
+        onSetTheme={setTheme}
       />
     </div>
   );

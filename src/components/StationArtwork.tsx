@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Radio } from 'lucide-react';
 import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type { RadioStation } from '../types/radio.ts';
@@ -21,13 +21,18 @@ const REGION_PALETTE: Record<string, string> = {
 };
 
 export function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {
-  const [imgFailed, setImgFailed] = useState(false);
   const imgPath = resolveStationArtworkUrl(station);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [station.id, imgPath]);
 
   if (imgPath && !imgFailed) {
     return (
       <div className={`relative overflow-hidden bg-[#14161A] ${className}`}>
         <img
+          key={imgPath}
           src={imgPath}
           alt={`${station.name} 城市广播印象`}
           referrerPolicy="no-referrer"

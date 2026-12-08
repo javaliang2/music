@@ -674,22 +674,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (matchedStation != null) {
                 wantsPlayback = true
                 PlaybackBridge.isTrackQueueActive = false
+                PlaybackBridge.activeReplayGainTrackId = null
+                PlaybackBridge.activeReplayGainDb = 0f
                 _uiState.update {
                     it.copy(
                         sourceMode = SourceMode.RADIO,
                         currentStation = matchedStation,
+                        activeReplayGainDb = 0f,
                     )
                 }
             } else if (activeMediaId != null) {
                 val matchedTrack = _uiState.value.trackQueue.find { it.id == activeMediaId }
                     ?: _uiState.value.localTracks.find { it.id == activeMediaId }
                 if (matchedTrack != null) {
+                    val cachedRg = PlaybackBridge.trackReplayGainCache[matchedTrack.id] ?: 0f
                     wantsPlayback = true
                     PlaybackBridge.isTrackQueueActive = true
+                    PlaybackBridge.activeReplayGainTrackId = matchedTrack.id
+                    PlaybackBridge.activeReplayGainDb = cachedRg
                     _uiState.update {
                         it.copy(
                             sourceMode = if (matchedTrack.source == TrackSource.LOCAL) SourceMode.LOCAL else SourceMode.WEBDAV,
                             currentTrack = matchedTrack,
+                            activeReplayGainDb = cachedRg,
                         )
                     }
                 }
@@ -1080,6 +1087,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pausedAtMs = 0L
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = false
+        PlaybackBridge.activeReplayGainTrackId = null
         PlaybackBridge.activeReplayGainDb = 0f
 
         val updatedRecents = (listOf(station.id) + state.recentIds.filter { it != station.id }).take(12)
@@ -1293,37 +1301,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         trackEnhanceJob?.cancel()
         trackEnhanceJob = viewModelScope.launch {
-            _uiState.update { it.copy(lyricsLoading = true, lyricsSourceLabel = null, activeReplayGainDb = 0f) }
-            PlaybackBridge.activeReplayGainDb = 0f
-            applyVolumeToController()
+            val cachedRg = PlaybackBridge.trackReplayGainCache[track.id] ?: 0f
+            val rgChangedImmediately = PlaybackBridge.activeReplayGainTrackId != track.id ||
+                PlaybackBridge.activeReplayGainDb != cachedRg
+            PlaybackBridge.activeReplayGainTrackId = track.id
+            PlaybackBridge.activeReplayGainDb = cachedRg
+            _uiState.update { it.copy(lyricsLoading = true, lyricsSourceLabel = null, activeReplayGainDb = cachedRg) }
+            if (rgChangedImmediately) {
+                applyVolumeToController()
+            }
 
             var resolvedTrack = track
             val tags = tagHelper.readHeaderTags(track)
-            if (tags != null && _uiState.value.currentTrack?.id == track.id) {
+            if (tags != null) {
                 val rgDb = tags.replayGainTrackDb ?: 0f
-                PlaybackBridge.activeReplayGainDb = rgDb
-                _uiState.update { it.copy(activeReplayGainDb = rgDb) }
-                applyVolumeToController()
-
-                val enrichedTitle = if (!tags.title.isNullOrBlank() && track.artist.isBlank() && !tags.artist.isNullOrBlank()) {
-                    tags.title
-                } else {
-                    track.title
-                }
-                val updatedTrack = track.copy(
-                    title = enrichedTitle,
-                    artist = track.artist.ifBlank { tags.artist.orEmpty() },
-                    album = track.album.ifBlank { tags.album.orEmpty() },
-                )
-                resolvedTrack = updatedTrack
-                if (updatedTrack != track) {
-                    _uiState.update { s ->
-                        s.copy(
-                            currentTrack = if (s.currentTrack?.id == track.id) updatedTrack else s.currentTrack,
-                            trackQueue = s.trackQueue.map { if (it.id == updatedTrack.id) updatedTrack else it },
-                        )
+                PlaybackBridge.cacheTrackReplayGain(track.id, rgDb)
+                if (_uiState.value.currentTrack?.id == track.id) {
+                    if (PlaybackBridge.activeReplayGainTrackId != track.id ||
+                        PlaybackBridge.activeReplayGainDb != rgDb
+                    ) {
+                        PlaybackBridge.activeReplayGainTrackId = track.id
+                        PlaybackBridge.activeReplayGainDb = rgDb
+                        _uiState.update { it.copy(activeReplayGainDb = rgDb) }
+                        applyVolumeToController()
                     }
-                    syncCurrentTrackMetadataToController(updatedTrack)
+
+                    val enrichedTitle = if (!tags.title.isNullOrBlank() && track.artist.isBlank() && !tags.artist.isNullOrBlank()) {
+                        tags.title
+                    } else {
+                        track.title
+                    }
+                    val updatedTrack = track.copy(
+                        title = enrichedTitle,
+                        artist = track.artist.ifBlank { tags.artist.orEmpty() },
+                        album = track.album.ifBlank { tags.album.orEmpty() },
+                    )
+                    resolvedTrack = updatedTrack
+                    if (updatedTrack != track) {
+                        _uiState.update { s ->
+                            s.copy(
+                                currentTrack = if (s.currentTrack?.id == track.id) updatedTrack else s.currentTrack,
+                                trackQueue = s.trackQueue.map { if (it.id == updatedTrack.id) updatedTrack else it },
+                            )
+                        }
+                        syncCurrentTrackMetadataToController(updatedTrack)
+                    }
                 }
             }
 

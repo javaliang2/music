@@ -13,6 +13,8 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -33,9 +35,15 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.MainActivity
 import com.xinghaifm.radio.R
+import com.xinghaifm.radio.data.CoverCacheManager
+import com.xinghaifm.radio.data.PlaybackResumeSnapshot
+import com.xinghaifm.radio.data.PreferencesStore
+import com.xinghaifm.radio.data.StationCatalog
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.model.EqPreset
+import com.xinghaifm.radio.model.SourceMode
 import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
@@ -66,6 +74,18 @@ object PlaybackBridge {
 
     @Volatile
     var activeReplayGainDb: Float = 0f
+
+    @Volatile
+    var activeReplayGainTrackId: String? = null
+
+    val trackReplayGainCache: ConcurrentHashMap<String, Float> = ConcurrentHashMap()
+
+    fun cacheTrackReplayGain(trackId: String, db: Float) {
+        if (trackReplayGainCache.size >= 1024 && !trackReplayGainCache.containsKey(trackId)) {
+            trackReplayGainCache.clear()
+        }
+        trackReplayGainCache[trackId] = db
+    }
 }
 
 /**
@@ -146,6 +166,8 @@ class RadioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private val prefsStore by lazy { PreferencesStore(applicationContext) }
+    private val coverCacheManager by lazy { CoverCacheManager(applicationContext) }
 
     override fun onCreate() {
         super.onCreate()
@@ -214,6 +236,16 @@ class RadioPlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (PlaybackBridge.isTrackQueueActive && mediaItem != null) {
+                    val trackId = mediaItem.mediaId
+                    if (trackId != PlaybackBridge.activeReplayGainTrackId) {
+                        PlaybackBridge.activeReplayGainTrackId = trackId
+                        PlaybackBridge.activeReplayGainDb = PlaybackBridge.trackReplayGainCache[trackId] ?: 0f
+                    }
+                } else {
+                    PlaybackBridge.activeReplayGainTrackId = null
+                    PlaybackBridge.activeReplayGainDb = 0f
+                }
                 applyEffectiveVolume(player)
             }
         })
@@ -241,28 +273,42 @@ class RadioPlaybackService : MediaSessionService() {
             }
 
             override fun seekToNext() {
-                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 1) {
-                    if (player.hasNextMediaItem()) {
-                        super.seekToNextMediaItem()
+                if (PlaybackBridge.isTrackQueueActive) {
+                    if (player.mediaItemCount > 1) {
+                        if (player.hasNextMediaItem()) {
+                            super.seekToNextMediaItem()
+                        } else {
+                            super.seekTo(0, 0L)
+                        }
                     } else {
-                        super.seekTo(0, 0L)
+                        PlaybackBridge.onNextRequested?.invoke() ?: run {
+                            super.seekTo(0L)
+                            super.play()
+                        }
                     }
                 } else {
-                    PlaybackBridge.onNextRequested?.invoke() ?: super.seekToNext()
+                    PlaybackBridge.onNextRequested?.invoke() ?: skipRadioStationInService(player, delta = 1)
                 }
             }
 
             override fun seekToPrevious() {
-                if (PlaybackBridge.isTrackQueueActive && player.mediaItemCount > 1) {
-                    if (player.currentPosition > 3_500L) {
-                        super.seekTo(0L)
-                    } else if (player.hasPreviousMediaItem()) {
-                        super.seekToPreviousMediaItem()
+                if (PlaybackBridge.isTrackQueueActive) {
+                    if (player.mediaItemCount > 1) {
+                        if (player.currentPosition > 3_500L) {
+                            super.seekTo(0L)
+                        } else if (player.hasPreviousMediaItem()) {
+                            super.seekToPreviousMediaItem()
+                        } else {
+                            super.seekTo(player.mediaItemCount - 1, 0L)
+                        }
                     } else {
-                        super.seekTo(player.mediaItemCount - 1, 0L)
+                        PlaybackBridge.onPreviousRequested?.invoke() ?: run {
+                            super.seekTo(0L)
+                            super.play()
+                        }
                     }
                 } else {
-                    PlaybackBridge.onPreviousRequested?.invoke() ?: super.seekToPrevious()
+                    PlaybackBridge.onPreviousRequested?.invoke() ?: skipRadioStationInService(player, delta = -1)
                 }
             }
 
@@ -351,19 +397,76 @@ class RadioPlaybackService : MediaSessionService() {
         player.volume = computeTargetVolume()
     }
 
+    private fun skipRadioStationInService(player: ExoPlayer, delta: Int) {
+        val stations = StationCatalog.curatedStations
+        if (stations.isEmpty()) return
+
+        val currentId = player.currentMediaItem?.mediaId ?: prefsStore.loadLastStationId()
+        val currentIndex = currentId?.let { id -> stations.indexOfFirst { it.id == id } } ?: -1
+        val targetIndex = if (currentIndex >= 0) {
+            (currentIndex + delta + stations.size) % stations.size
+        } else if (delta >= 0) {
+            0
+        } else {
+            stations.lastIndex
+        }
+        val station = stations[targetIndex]
+
+        PlaybackBridge.isTrackQueueActive = false
+        PlaybackBridge.activeReplayGainTrackId = null
+        PlaybackBridge.activeReplayGainDb = 0f
+
+        prefsStore.saveLastStationId(station.id)
+        val updatedRecents = (listOf(station.id) + prefsStore.loadRecentIds().filter { it != station.id }).take(12)
+        prefsStore.saveRecentIds(updatedRecents)
+        prefsStore.saveResumeSnapshot(
+            PlaybackResumeSnapshot(
+                sourceMode = SourceMode.RADIO,
+                stationId = station.id,
+                positionMs = 0L,
+            )
+        )
+
+        val artBytes = coverCacheManager.getCachedCoverBytes(station)
+        val metaBuilder = MediaMetadata.Builder()
+            .setTitle(station.name)
+            .setArtist("${station.frequency} · ${station.city}")
+            .setAlbumTitle(station.currentProgram)
+            .setDisplayTitle(station.name)
+            .setSubtitle("${station.frequency} · ${station.city}")
+        if (artBytes != null) {
+            metaBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        }
+
+        val itemBuilder = MediaItem.Builder()
+            .setMediaId(station.id)
+            .setUri(Uri.parse(station.streamUrl))
+            .setMediaMetadata(metaBuilder.build())
+        if (station.isHls || station.streamUrl.contains(".m3u8", ignoreCase = true)) {
+            itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        player.shuffleModeEnabled = false
+        player.setMediaItem(itemBuilder.build())
+        player.prepare()
+        player.play()
+        applyEffectiveVolume(player)
+    }
+
     private fun attachAudioEffects(audioSessionId: Int) {
         if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
         releaseAudioEffects()
         try {
             equalizer = Equalizer(0, audioSessionId).apply {
-                enabled = true
+                enabled = PlaybackBridge.currentEqPreset != EqPreset.FLAT
             }
         } catch (_: Throwable) {
             equalizer = null
         }
         try {
             loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
-                enabled = true
+                enabled = PlaybackBridge.currentBoostDb > 0
             }
         } catch (_: Throwable) {
             loudnessEnhancer = null
@@ -376,6 +479,7 @@ class RadioPlaybackService : MediaSessionService() {
         val boostDb = PlaybackBridge.currentBoostDb
         try {
             equalizer?.let { eq ->
+                val isFlat = preset == EqPreset.FLAT
                 val bands = eq.numberOfBands.toInt()
                 val range = eq.bandLevelRange
                 val minLevel = range[0].toInt()
@@ -404,6 +508,7 @@ class RadioPlaybackService : MediaSessionService() {
                     val target = deltaMb.coerceIn(minLevel, maxLevel).toShort()
                     eq.setBandLevel(band.toShort(), target)
                 }
+                eq.enabled = !isFlat
             }
         } catch (_: Throwable) {
             // Some OEM audio HALs reject dynamic equalizer tweaks

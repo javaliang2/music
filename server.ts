@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -42,6 +43,59 @@ const RELAY_ALLOWED_ORIGINS = new Set(
     .map((item) => normalizeHttpOrigin(item))
     .filter((item): item is string => Boolean(item))
 );
+const HLS_SIGNING_KEY = crypto.randomBytes(32);
+
+function signHlsTarget(stationId: string, targetUrl: string): string {
+  return crypto
+    .createHmac('sha256', HLS_SIGNING_KEY)
+    .update(`${stationId}\n${targetUrl}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+function verifyHlsSignature(stationId: string, targetUrl: string, sig: string): boolean {
+  if (!sig || sig.length !== 32) return false;
+  const expected = signHlsTarget(stationId, targetUrl);
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(sig, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function buildProxiedHlsPath(stationId: string, rawRef: string, baseUrl: string): string | null {
+  const trimmedRef = rawRef.trim();
+  if (!trimmedRef) return null;
+  try {
+    const resolved = new URL(trimmedRef, baseUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      return null;
+    }
+    const targetUrl = resolved.toString();
+    if (!isSafePublicUrl(targetUrl)) {
+      return null;
+    }
+    const sig = signHlsTarget(stationId, targetUrl);
+    return `/api/hls?id=${encodeURIComponent(stationId)}&u=${encodeURIComponent(targetUrl)}&sig=${sig}`;
+  } catch {
+    return null;
+  }
+}
+
+function rewriteHlsPlaylist(manifestText: string, stationId: string, baseUrl: string): string {
+  return manifestText
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/gi, (fullMatch, ref: string) => {
+          const proxied = buildProxiedHlsPath(stationId, ref, baseUrl);
+          return proxied ? `URI="${proxied}"` : fullMatch;
+        });
+      }
+      return buildProxiedHlsPath(stationId, trimmed, baseUrl) || line;
+    })
+    .join('\n');
+}
 
 function applyPublicRelayCors(req: express.Request, res: express.Response): void {
   const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
@@ -492,7 +546,7 @@ async function fetchStreamWithSafeRedirects(
   method: 'HEAD' | 'GET',
   signal: AbortSignal,
   headers: Record<string, string>
-): Promise<globalThis.Response> {
+): Promise<{ response: globalThis.Response; finalUrl: string }> {
   let currentUrl = initialUrl;
   for (let hop = 0; hop < 5; hop++) {
     await validateSafeRemoteUrl(currentUrl, '广播流');
@@ -515,7 +569,7 @@ async function fetchStreamWithSafeRedirects(
       continue;
     }
 
-    return attempt;
+    return { response: attempt, finalUrl: currentUrl };
   }
   throw new Error('Too many upstream redirects');
 }
@@ -623,7 +677,7 @@ async function createServer() {
 
       // Many Icecast/Shoutcast/Qingting streams reject or choke on HEAD (400/404/socket error),
       // so probe headers via GET and abort the body immediately for HEAD requests.
-      const upstream = await fetchStreamWithSafeRedirects(
+      const { response: upstream } = await fetchStreamWithSafeRedirects(
         targetUrl,
         'GET',
         controller.signal,
@@ -669,6 +723,145 @@ async function createServer() {
 
   app.head('/api/stream', handleRadioStreamProxy);
   app.get('/api/stream', handleRadioStreamProxy);
+
+  app.options('/api/hls', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  const handleHlsProxy = async (req: express.Request, res: express.Response) => {
+    applyPublicRelayCors(req, res);
+    const stationId = typeof req.query.id === 'string' ? req.query.id : '';
+    const useFallback = req.query.fallback === '1';
+    const subUrl = typeof req.query.u === 'string' ? req.query.u : '';
+    const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
+
+    let stations = cache.stations.length > 0 ? cache.stations : CURATED_STATIONS;
+    let station = stations.find((s) => s.id === stationId);
+
+    if (!station && stationId) {
+      stations = await fetchLiveStations().catch(() => stations);
+      station = stations.find((s) => s.id === stationId);
+    }
+
+    if (!station) {
+      res.status(404).json({ error: 'Station not found' });
+      return;
+    }
+
+    let targetUrl: string;
+    if (subUrl) {
+      if (!verifyHlsSignature(station.id, subUrl, sig)) {
+        res.status(403).json({ error: 'Invalid HLS proxy signature' });
+        return;
+      }
+      targetUrl = subUrl;
+    } else {
+      targetUrl = useFallback && station.fallbackUrl ? station.fallbackUrl : station.streamUrl;
+    }
+
+    const isHead = req.method === 'HEAD';
+    const controller = new AbortController();
+    const connectTimer = setTimeout(() => controller.abort(), 12000);
+    let nodeStream: Readable | null = null;
+
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clearTimeout(connectTimer);
+        controller.abort();
+        nodeStream?.destroy();
+      }
+    });
+
+    try {
+      const { response: upstream, finalUrl } = await fetchStreamWithSafeRedirects(
+        targetUrl,
+        'GET',
+        controller.signal,
+        {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+          Accept: '*/*',
+          Connection: 'keep-alive',
+        }
+      );
+
+      clearTimeout(connectTimer);
+
+      if (!upstream.ok || (!isHead && !upstream.body)) {
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        res.status(502).json({ error: `Upstream returned ${upstream.status}` });
+        return;
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+      const lowerCt = contentType.toLowerCase();
+      let pathname = '';
+      try {
+        pathname = new URL(finalUrl).pathname.toLowerCase();
+      } catch {
+        pathname = '';
+      }
+      const isPlaylist =
+        lowerCt.includes('mpegurl') ||
+        lowerCt.includes('m3u') ||
+        lowerCt.includes('text/plain') ||
+        pathname.endsWith('.m3u8') ||
+        pathname.endsWith('.m3u') ||
+        (!subUrl && Boolean(station.isHls || targetUrl.toLowerCase().includes('.m3u8')));
+
+      if (isHead) {
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        res.setHeader(
+          'Content-Type',
+          isPlaylist ? 'application/vnd.apple.mpegurl; charset=utf-8' : contentType
+        );
+        res.setHeader('Cache-Control', 'no-cache, no-store');
+        res.status(200).end();
+        return;
+      }
+
+      if (isPlaylist) {
+        const text = await upstream.text();
+        if (text.length > 2 * 1024 * 1024) {
+          res.status(502).json({ error: 'Playlist too large' });
+          return;
+        }
+        const rewritten = rewriteHlsPlaylist(text, station.id, finalUrl);
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.status(200).send(rewritten);
+        return;
+      }
+
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) {
+        res.setHeader('Content-Length', contentLength);
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'none');
+      res.setHeader('Cache-Control', 'no-cache, no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      clearTimeout(connectTimer);
+      if (!res.headersSent) {
+        res.status(504).json({ error: 'HLS stream connection timed out or unavailable' });
+      }
+    }
+  };
+
+  app.head('/api/hls', handleHlsProxy);
+  app.get('/api/hls', handleHlsProxy);
 
   const httpServer = http.createServer(app);
 

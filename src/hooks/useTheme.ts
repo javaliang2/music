@@ -1,25 +1,53 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type AppTheme = 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'xinghai_theme';
 
-function getInitialTheme(): AppTheme {
-  if (typeof window === 'undefined') return 'dark';
+function getInitialPreference(): ThemePreference {
+  if (typeof window === 'undefined') return 'system';
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'dark' || saved === 'system') {
+      return saved;
+    }
   } catch {
     // Ignore storage errors
   }
-  return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  return 'system';
+}
+
+function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 export function useTheme() {
-  const [theme, setThemeState] = useState<AppTheme>(getInitialTheme);
+  const [themePreference, setThemePreferenceState] =
+    useState<ThemePreference>(getInitialPreference);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(getSystemPrefersDark);
 
   useEffect(() => {
-    const isDark = theme === 'dark';
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      setSystemPrefersDark(e.matches);
+    };
+    setSystemPrefersDark(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
+
+  const resolvedTheme: AppTheme =
+    themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+  const isDark = resolvedTheme === 'dark';
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.backgroundColor = isDark ? '#1C222E' : '#E4E9F2';
 
@@ -29,23 +57,26 @@ export function useTheme() {
     }
 
     try {
-      localStorage.setItem(STORAGE_KEY, theme);
+      localStorage.setItem(STORAGE_KEY, themePreference);
     } catch {
       // Ignore storage errors
     }
-  }, [theme]);
+  }, [isDark, themePreference]);
 
-  const setTheme = useCallback((next: AppTheme) => {
-    setThemeState(next);
+  const setTheme = useCallback((next: ThemePreference) => {
+    setThemePreferenceState(next);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setThemePreferenceState((prev) =>
+      prev === 'system' ? 'light' : prev === 'light' ? 'dark' : 'system'
+    );
   }, []);
 
   return {
-    theme,
-    isDark: theme === 'dark',
+    theme: resolvedTheme,
+    themePreference,
+    isDark,
     setTheme,
     toggleTheme,
   };

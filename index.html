@@ -28,15 +28,20 @@
       (function () {
         try {
           var saved = localStorage.getItem('xinghai_theme');
-          var isLight = saved === 'light';
-          if (isLight) {
-            document.documentElement.classList.remove('dark');
-            document.documentElement.style.backgroundColor = '#E4E9F2';
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute('content', '#E4E9F2');
-          } else {
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark =
+            saved === 'dark' ? true : saved === 'light' ? false : Boolean(prefersDark);
+          if (isDark) {
             document.documentElement.classList.add('dark');
             document.documentElement.style.backgroundColor = '#1C222E';
+            var metaDark = document.querySelector('meta[name="theme-color"]');
+            if (metaDark) metaDark.setAttribute('content', '#1C222E');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.backgroundColor = '#E4E9F2';
+            var metaLight = document.querySelector('meta[name="theme-color"]');
+            if (metaLight) metaLight.setAttribute('content', '#E4E9F2');
           }
         } catch (e) {}
       })();
