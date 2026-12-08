@@ -657,7 +657,7 @@ async function createServer() {
     const targetUrl = useFallback && station.fallbackUrl ? station.fallbackUrl : station.streamUrl;
     const isHead = req.method === 'HEAD';
     const controller = new AbortController();
-    const connectTimer = setTimeout(() => controller.abort(), 12000);
+    const connectTimer = setTimeout(() => controller.abort(), 18000);
     let nodeStream: Readable | null = null;
 
     res.on('close', () => {
@@ -670,8 +670,10 @@ async function createServer() {
 
     try {
       const upstreamHeaders = {
-        'User-Agent': 'Mozilla/5.0 (compatible; XinghaiFM/1.0)',
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         Accept: '*/*',
+        'Accept-Encoding': 'identity',
         Connection: 'keep-alive',
       };
 
@@ -762,7 +764,7 @@ async function createServer() {
 
     const isHead = req.method === 'HEAD';
     const controller = new AbortController();
-    const connectTimer = setTimeout(() => controller.abort(), 12000);
+    const connectTimer = setTimeout(() => controller.abort(), 15000);
     let nodeStream: Readable | null = null;
 
     res.on('close', () => {

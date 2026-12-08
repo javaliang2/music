@@ -548,11 +548,15 @@ export function useRadioPlayer(
         proxyNodeOverride !== 'primary' &&
         shouldUseCnRelayForStation(station, currentRouting, effectiveCnOrigin);
 
+      const requiresMseCorsProxy =
+        hlsViaMse && /ngcdn\d*\.cnr\.cn/i.test(selectedUrl);
+
       const useHlsProxy =
         selectedIsHls &&
         (forceHlsProxy ||
           attempt === 1 ||
           station.requiresProxy ||
+          requiresMseCorsProxy ||
           selectedUrl.startsWith('http://') ||
           preferCnRelay);
 
@@ -621,13 +625,13 @@ export function useRadioPlayer(
           maxBufferLength: 30,
           maxMaxBufferLength: 60,
           backBufferLength: 24,
-          manifestLoadingTimeOut: 12000,
+          manifestLoadingTimeOut: 15000,
           manifestLoadingMaxRetry: 4,
           manifestLoadingRetryDelay: 1200,
-          fragLoadingTimeOut: 12000,
+          fragLoadingTimeOut: 15000,
           fragLoadingMaxRetry: 5,
           fragLoadingRetryDelay: 1200,
-          levelLoadingTimeOut: 12000,
+          levelLoadingTimeOut: 15000,
           levelLoadingMaxRetry: 3,
           levelLoadingRetryDelay: 1200,
         });
@@ -947,12 +951,13 @@ export function useRadioPlayer(
           return;
         }
 
-        const rotatedStep =
-          station.fallbackUrl && nextAttempt % 3 === 0
+        const rotatedStep = station.fallbackUrl
+          ? nextAttempt % 2 === 1
             ? 2
-            : nextAttempt % 2 === 1
-              ? 1
-              : 0;
+            : 1
+          : nextAttempt % 2 === 1
+            ? 1
+            : 0;
         const rotatedNode: 'auto' | 'primary' = nextAttempt % 2 === 0 ? 'primary' : 'auto';
         startRadioPlayback(
           station,
@@ -1309,6 +1314,26 @@ export function useRadioPlayer(
 
       const now = Date.now();
       const stalledDuration = now - lastProgressTimeRef.current;
+
+      const station = currentStationRef.current;
+      const canFastFailover =
+        statusRef.current === 'connecting' &&
+        sourceModeRef.current === 'radio' &&
+        Boolean(station?.fallbackUrl) &&
+        reconnectAttemptRef.current === 0 &&
+        retryStepRef.current < 2;
+
+      if (canFastFailover && station && stalledDuration > 12_000) {
+        startRadioPlayback(
+          station,
+          2,
+          true,
+          autoSwitchedForBgRef.current,
+          null,
+          proxyNodeModeRef.current
+        );
+        return;
+      }
 
       if (statusRef.current === 'connecting' && stalledDuration > STALL_TIMEOUT_MS) {
         scheduleReconnect('连接缓冲超时，正在自动重连');

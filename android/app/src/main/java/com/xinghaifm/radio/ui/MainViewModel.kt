@@ -989,8 +989,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun scheduleRadioConnectTimeout(station: RadioStation, attempt: Int, token: Long) {
         connectTimeoutJob?.cancel()
+        val hasUntriedFallback = attempt == 0 && !station.fallbackUrl.isNullOrBlank()
+        val timeoutMs = if (hasUntriedFallback) RADIO_PRIMARY_FAILOVER_MS else RADIO_CONNECT_TIMEOUT_MS
         connectTimeoutJob = viewModelScope.launch {
-            delay(RADIO_CONNECT_TIMEOUT_MS)
+            delay(timeoutMs)
             val state = _uiState.value
             if (token != playbackAttemptToken ||
                 !wantsPlayback ||
@@ -1051,7 +1053,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
         reconnectJob = viewModelScope.launch {
-            for (sec in 3 downTo 1) {
+            for (sec in 2 downTo 1) {
                 _uiState.update {
                     it.copy(
                         isReconnecting = true,
@@ -2353,7 +2355,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val RADIO_CONNECT_TIMEOUT_MS = 20_000L
+        const val RADIO_PRIMARY_FAILOVER_MS = 10_000L
+        const val RADIO_CONNECT_TIMEOUT_MS = 14_000L
         const val RADIO_PAUSE_STALE_MS = 12_000L
         const val MAX_RECONNECT_ATTEMPTS = 3
     }
