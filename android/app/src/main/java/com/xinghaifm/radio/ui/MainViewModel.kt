@@ -382,14 +382,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED &&
-                _uiState.value.sourceMode.isTrackMode &&
-                wantsPlayback
-            ) {
-                val ctrl = activeController()
-                if (ctrl == null || ctrl.mediaItemCount <= 1) {
-                    playNextTrackInQueue()
-                    return
+            val state = _uiState.value
+            if (playbackState == Player.STATE_ENDED && wantsPlayback) {
+                if (state.sourceMode.isTrackMode) {
+                    val ctrl = activeController()
+                    if (ctrl == null || ctrl.mediaItemCount <= 1) {
+                        playNextTrackInQueue()
+                        return
+                    }
+                } else {
+                    val station = state.currentStation
+                    if (station != null && !state.isReconnecting) {
+                        activePlayerAttemptToken = 0L
+                        connectTimeoutJob?.cancel()
+                        handleStationConnectionFailure(
+                            station = station,
+                            attempt = activeAttemptIndex,
+                            failureLabel = "广播信号意外断开",
+                        )
+                        return
+                    }
                 }
             }
             syncPlaybackState()

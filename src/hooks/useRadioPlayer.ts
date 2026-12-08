@@ -560,13 +560,24 @@ export function useRadioPlayer(
           selectedUrl.startsWith('http://') ||
           preferCnRelay);
 
+      let streamHost = '';
+      try {
+        streamHost = new URL(selectedUrl).hostname;
+      } catch {
+        streamHost = '';
+      }
+      const isCorsFriendlyHttpsStream =
+        selectedUrl.startsWith('https://') &&
+        !station.requiresProxy &&
+        /(\.|^)streamtheworld\.com$/i.test(streamHost);
+
       const useStreamProxy =
         !selectedIsHls &&
-        (resolvedChannel === 'enhanced' ||
-          attempt === 1 ||
+        (attempt === 1 ||
           station.requiresProxy ||
           selectedUrl.startsWith('http://') ||
-          preferCnRelay);
+          preferCnRelay ||
+          (resolvedChannel === 'enhanced' && !isCorsFriendlyHttpsStream));
 
       hlsProxyUsedRef.current = useHlsProxy;
 
