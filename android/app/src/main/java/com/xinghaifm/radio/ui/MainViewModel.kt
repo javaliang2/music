@@ -291,12 +291,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var reconnectCount = 0
     private var playbackAttemptToken = 0L
     private var activePlayerAttemptToken = 0L
-    private var wasRadioPlayingInCurrentAttempt = false
-    private var lastRebufferRefreshAtMs = 0L
-    private val radioRebufferTimestamps = ArrayDeque<Long>()
     private var reconnectJob: Job? = null
     private var connectTimeoutJob: Job? = null
-    private var rebufferSampleJob: Job? = null
     private var pausedRadioCleanupJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var coverSyncJob: Job? = null
@@ -366,9 +362,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controllerConnecting = false
                 wantsPlayback = false
                 activePlayerAttemptToken = 0L
-                wasRadioPlayingInCurrentAttempt = false
-                radioRebufferTimestamps.clear()
-                rebufferSampleJob?.cancel()
                 reconnectJob?.cancel()
                 connectTimeoutJob?.cancel()
                 pausedRadioCleanupJob?.cancel()
@@ -410,8 +403,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 wantsPlayback = false
                 activePlayerAttemptToken = 0L
-                wasRadioPlayingInCurrentAttempt = false
-                rebufferSampleJob?.cancel()
                 if (pausedAtMs == 0L) {
                     pausedAtMs = System.currentTimeMillis()
                 }
@@ -709,7 +700,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             wantsPlayback = false
             activePlayerAttemptToken = 0L
-            rebufferSampleJob?.cancel()
             connectTimeoutJob?.cancel()
             reconnectJob?.cancel()
 
@@ -818,6 +808,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             ctrl.isPlaying -> PlaybackStatus.PLAYING
+            ctrl.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE -> PlaybackStatus.PAUSED
             ctrl.playbackState == Player.STATE_BUFFERING -> {
                 when {
                     activeIntent -> PlaybackStatus.CONNECTING
@@ -854,11 +845,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             reconnectCount = 0
             pausedAtMs = 0L
             activePlayerAttemptToken = 0L
-            if (_uiState.value.sourceMode == SourceMode.RADIO) {
-                wasRadioPlayingInCurrentAttempt = true
-            }
             pausedRadioCleanupJob?.cancel()
-            rebufferSampleJob?.cancel()
             connectTimeoutJob?.cancel()
             reconnectJob?.cancel()
             _uiState.update {
@@ -873,7 +860,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         } else {
             if (newStatus != PlaybackStatus.CONNECTING || _uiState.value.isReconnecting) {
-                rebufferSampleJob?.cancel()
                 connectTimeoutJob?.cancel()
             } else {
                 val stateSnapshot = _uiState.value
@@ -881,59 +867,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (stateSnapshot.sourceMode == SourceMode.RADIO &&
                     station != null &&
                     wantsPlayback &&
-                    !stateSnapshot.isReconnecting
+                    !stateSnapshot.isReconnecting &&
+                    connectTimeoutJob?.isActive != true
                 ) {
-                    if (connectTimeoutJob?.isActive != true) {
-                        val token = ++playbackAttemptToken
-                        activePlayerAttemptToken = token
-                        scheduleRadioConnectTimeout(station, activeAttemptIndex, token)
-                    }
-
-                    if (ctrl.playbackState == Player.STATE_BUFFERING &&
-                        wasRadioPlayingInCurrentAttempt &&
-                        currentStatus == PlaybackStatus.PLAYING &&
-                        rebufferSampleJob?.isActive != true
-                    ) {
-                        val expectedStationId = station.id
-                        val expectedToken = playbackAttemptToken
-                        rebufferSampleJob = viewModelScope.launch {
-                            delay(RADIO_SUSTAINED_REBUFFER_MS)
-                            val latestState = _uiState.value
-                            val latestCtrl = activeController()
-                            if (expectedToken != playbackAttemptToken ||
-                                !wantsPlayback ||
-                                latestState.sourceMode != SourceMode.RADIO ||
-                                latestState.currentStation?.id != expectedStationId ||
-                                latestState.isReconnecting ||
-                                latestState.status != PlaybackStatus.CONNECTING ||
-                                latestCtrl?.playbackState != Player.STATE_BUFFERING
-                            ) {
-                                return@launch
-                            }
-                            val now = System.currentTimeMillis()
-                            while (radioRebufferTimestamps.isNotEmpty() &&
-                                now - radioRebufferTimestamps.first() > RADIO_REBUFFER_WINDOW_MS
-                            ) {
-                                radioRebufferTimestamps.removeFirst()
-                            }
-                            radioRebufferTimestamps.addLast(now)
-                            if (radioRebufferTimestamps.size >= RADIO_MAX_REBUFFERS_IN_WINDOW &&
-                                now - lastRebufferRefreshAtMs >= RADIO_REBUFFER_REFRESH_COOLDOWN_MS
-                            ) {
-                                radioRebufferTimestamps.clear()
-                                lastRebufferRefreshAtMs = now
-                                wasRadioPlayingInCurrentAttempt = false
-                                connectTimeoutJob?.cancel()
-                                val nextAttempt = if (activeAttemptIndex == 0 && !station.fallbackUrl.isNullOrBlank()) {
-                                    1
-                                } else {
-                                    activeAttemptIndex
-                                }
-                                activeAttemptIndex = nextAttempt
-                                startStationPlayback(station, attempt = nextAttempt)
-                            }
-                        }
-                    }
+                    val token = ++playbackAttemptToken
+                    activePlayerAttemptToken = token
+                    scheduleRadioConnectTimeout(station, activeAttemptIndex, token)
                 }
             }
             _uiState.update {
@@ -1102,8 +1041,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun scheduleAutoReconnect(station: RadioStation) {
-        wasRadioPlayingInCurrentAttempt = false
-        rebufferSampleJob?.cancel()
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
         reconnectJob = viewModelScope.launch {
@@ -1137,14 +1074,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
-        rebufferSampleJob?.cancel()
         pausedRadioCleanupJob?.cancel()
         reconnectCount = 0
         activeAttemptIndex = 0
         pausedAtMs = 0L
-        wasRadioPlayingInCurrentAttempt = false
-        lastRebufferRefreshAtMs = 0L
-        radioRebufferTimestamps.clear()
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = false
         PlaybackBridge.activeReplayGainDb = 0f
@@ -1189,7 +1122,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         pendingPlaybackAction = null
-        wasRadioPlayingInCurrentAttempt = false
         val token = ++playbackAttemptToken
         activePlayerAttemptToken = token
         _uiState.update {
@@ -1251,12 +1183,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
-        rebufferSampleJob?.cancel()
         pausedRadioCleanupJob?.cancel()
         playbackAttemptToken++
         activePlayerAttemptToken = 0L
-        wasRadioPlayingInCurrentAttempt = false
-        radioRebufferTimestamps.clear()
         pausedAtMs = 0L
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = true
@@ -1651,7 +1580,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackAttemptToken++
         activePlayerAttemptToken = 0L
         pausedAtMs = System.currentTimeMillis()
-        rebufferSampleJob?.cancel()
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
         val pos = activeController()?.currentPosition?.coerceAtLeast(0L) ?: _uiState.value.trackPositionMs
@@ -2389,7 +2317,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pendingPlaybackAction = null
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
-        rebufferSampleJob?.cancel()
         pausedRadioCleanupJob?.cancel()
         sleepTimerJob?.cancel()
         coverSyncJob?.cancel()
@@ -2406,10 +2333,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val RADIO_CONNECT_TIMEOUT_MS = 20_000L
         const val RADIO_PAUSE_STALE_MS = 12_000L
-        const val RADIO_REBUFFER_WINDOW_MS = 120_000L
-        const val RADIO_REBUFFER_REFRESH_COOLDOWN_MS = 45_000L
-        const val RADIO_SUSTAINED_REBUFFER_MS = 2_000L
-        const val RADIO_MAX_REBUFFERS_IN_WINDOW = 6
         const val MAX_RECONNECT_ATTEMPTS = 3
     }
 }
