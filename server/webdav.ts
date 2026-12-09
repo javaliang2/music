@@ -492,8 +492,19 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     return;
   }
 
+  req.setTimeout(0);
+  res.setTimeout(0);
   const controller = new AbortController();
-  req.on('close', () => controller.abort());
+  const connectTimer = setTimeout(() => controller.abort(), 15000);
+  let nodeStream: Readable | null = null;
+
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clearTimeout(connectTimer);
+      controller.abort();
+      nodeStream?.destroy();
+    }
+  });
 
   const upstreamHeaders: Record<string, string> = {
     'User-Agent': 'SoundIsleFM-WebDAV/1.0',
@@ -525,6 +536,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
         await attempt.body?.cancel().catch(() => {});
         const location = attempt.headers.get('location');
         if (!location) {
+          clearTimeout(connectTimer);
           res.status(502).json({ error: 'WebDAV 重定向缺少目标地址' });
           return;
         }
@@ -541,6 +553,8 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
       upstream = attempt;
       break;
     }
+
+    clearTimeout(connectTimer);
 
     if (!upstream) {
       res.status(502).json({ error: 'WebDAV 重定向次数过多' });
@@ -580,7 +594,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
       return;
     }
 
-    const nodeStream = Readable.fromWeb(
+    nodeStream = Readable.fromWeb(
       upstream.body as unknown as import('stream/web').ReadableStream
     );
     nodeStream.on('error', () => {
@@ -589,6 +603,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     });
     nodeStream.pipe(res);
   } catch {
+    clearTimeout(connectTimer);
     if (!res.headersSent) {
       res.status(504).json({ error: 'WebDAV 音频流连接超时' });
     }

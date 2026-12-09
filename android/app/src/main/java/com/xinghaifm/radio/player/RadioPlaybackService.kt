@@ -7,14 +7,23 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -42,11 +51,34 @@ import com.xinghaifm.radio.data.PreferencesStore
 import com.xinghaifm.radio.data.StationCatalog
 import com.xinghaifm.radio.data.WebDavAuthHolder
 import com.xinghaifm.radio.model.EqPreset
+import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.SourceMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
+
+data class ServiceRadioRecoveryState(
+    val stationId: String? = null,
+    val isReconnecting: Boolean = false,
+    val reconnectSecondsLeft: Int = 0,
+    val waitingForNetwork: Boolean = false,
+    val errorMessage: String? = null,
+    val terminalFailed: Boolean = false,
+)
+
+data class ServiceSleepTimerState(
+    val sleepSecondsLeft: Int? = null,
+    val activeSleepMinutes: Int? = null,
+)
 
 object PlaybackBridge {
     @Volatile
@@ -57,6 +89,9 @@ object PlaybackBridge {
 
     @Volatile
     var isTrackQueueActive: Boolean = false
+
+    @Volatile
+    var serviceWantsRadioPlayback: Boolean = false
 
     @Volatile
     var currentEqPreset: EqPreset = EqPreset.BALANCED
@@ -81,11 +116,18 @@ object PlaybackBridge {
 
     val trackReplayGainCache: ConcurrentHashMap<String, Float> = ConcurrentHashMap()
 
+    val radioRecoveryState = MutableStateFlow(ServiceRadioRecoveryState())
+    val sleepTimerState = MutableStateFlow(ServiceSleepTimerState())
+
     fun cacheTrackReplayGain(trackId: String, db: Float) {
         if (trackReplayGainCache.size >= 1024 && !trackReplayGainCache.containsKey(trackId)) {
             trackReplayGainCache.clear()
         }
         trackReplayGainCache[trackId] = db
+    }
+
+    fun clearRadioRecoveryState() {
+        radioRecoveryState.value = ServiceRadioRecoveryState()
     }
 }
 
@@ -170,8 +212,33 @@ class RadioPlaybackService : MediaSessionService() {
     private val prefsStore by lazy { PreferencesStore(applicationContext) }
     private val coverCacheManager by lazy { CoverCacheManager(applicationContext) }
 
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
+
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private var serviceWantsPlayback = false
+    private var internalPlayerTransition = false
+    private var activeAttemptIndex = 0
+    private var reconnectCount = 0
+    private var behindLiveWindowRetries = 0
+    private var radioAttemptToken = 0L
+    private var networkLostDuringPlayback = false
+    private var waitingForNetworkRestore = false
+
+    private var radioConnectTimeoutJob: Job? = null
+    private var radioReconnectJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepTargetElapsedMs: Long = 0L
+
     override fun onCreate() {
         super.onCreate()
+
+        initPowerAndWifiLocks()
+        registerConnectivityWatcher()
 
         val userAgent = "XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)"
 
@@ -253,11 +320,178 @@ class RadioPlaybackService : MediaSessionService() {
                         PlaybackBridge.activeReplayGainTrackId = trackId
                         PlaybackBridge.activeReplayGainDb = PlaybackBridge.trackReplayGainCache[trackId] ?: 0f
                     }
+                    if (!internalPlayerTransition) {
+                        PlaybackBridge.serviceWantsRadioPlayback = false
+                        cancelRadioRecovery(clearState = true)
+                    }
                 } else {
                     PlaybackBridge.activeReplayGainTrackId = null
                     PlaybackBridge.activeReplayGainDb = 0f
+                    if (!internalPlayerTransition && mediaItem != null) {
+                        cancelRadioRecovery(clearState = true)
+                        reconnectCount = 0
+                        behindLiveWindowRetries = 0
+                        activeAttemptIndex = resolveAttemptIndex(mediaItem)
+                        if (player.playWhenReady) {
+                            serviceWantsPlayback = true
+                            PlaybackBridge.serviceWantsRadioPlayback = true
+                            scheduleServiceRadioTimeout(player, mediaItem.mediaId, activeAttemptIndex)
+                        }
+                    }
                 }
                 applyEffectiveVolume(player)
+                syncLocksForPlayer(player)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (internalPlayerTransition) return
+                if (playWhenReady) {
+                    serviceWantsPlayback = true
+                    PlaybackBridge.serviceWantsRadioPlayback = !PlaybackBridge.isTrackQueueActive
+                    if (!PlaybackBridge.isTrackQueueActive) {
+                        if (PlaybackBridge.radioRecoveryState.value.terminalFailed) {
+                            reconnectCount = 0
+                            behindLiveWindowRetries = 0
+                            PlaybackBridge.clearRadioRecoveryState()
+                        }
+                        val stationId = player.currentMediaItem?.mediaId
+                        if (stationId != null &&
+                            !player.isPlaying &&
+                            radioReconnectJob?.isActive != true &&
+                            !waitingForNetworkRestore
+                        ) {
+                            activeAttemptIndex = resolveAttemptIndex(player.currentMediaItem)
+                            if (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE) {
+                                scheduleServiceRadioTimeout(player, stationId, activeAttemptIndex)
+                            }
+                        }
+                    }
+                } else {
+                    serviceWantsPlayback = false
+                    PlaybackBridge.serviceWantsRadioPlayback = false
+                    cancelRadioRecovery(clearState = true)
+                }
+                syncLocksForPlayer(player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    reconnectCount = 0
+                    behindLiveWindowRetries = 0
+                    waitingForNetworkRestore = false
+                    networkLostDuringPlayback = false
+                    radioAttemptToken++
+                    radioConnectTimeoutJob?.cancel()
+                    radioReconnectJob?.cancel()
+                    if (!PlaybackBridge.isTrackQueueActive) {
+                        PlaybackBridge.clearRadioRecoveryState()
+                    }
+                }
+                syncLocksForPlayer(player)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (internalPlayerTransition) return
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        if (player.playWhenReady) {
+                            radioConnectTimeoutJob?.cancel()
+                        }
+                    }
+                    Player.STATE_BUFFERING -> {
+                        if (!PlaybackBridge.isTrackQueueActive &&
+                            serviceWantsPlayback &&
+                            player.playWhenReady &&
+                            radioConnectTimeoutJob?.isActive != true &&
+                            radioReconnectJob?.isActive != true &&
+                            !waitingForNetworkRestore
+                        ) {
+                            player.currentMediaItem?.mediaId?.let { stationId ->
+                                scheduleServiceRadioTimeout(player, stationId, activeAttemptIndex)
+                            }
+                        }
+                    }
+                    Player.STATE_ENDED -> {
+                        if (!PlaybackBridge.isTrackQueueActive &&
+                            serviceWantsPlayback &&
+                            radioReconnectJob?.isActive != true &&
+                            !waitingForNetworkRestore
+                        ) {
+                            val stationId = player.currentMediaItem?.mediaId
+                            if (stationId != null) {
+                                radioAttemptToken++
+                                radioConnectTimeoutJob?.cancel()
+                                handleServiceRadioFailure(
+                                    player = player,
+                                    stationId = stationId,
+                                    failureLabel = "广播信号意外断开",
+                                )
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+                syncLocksForPlayer(player)
+            }
+
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    !PlaybackBridge.isTrackQueueActive &&
+                    serviceWantsPlayback &&
+                    !player.isPlaying &&
+                    radioReconnectJob?.isActive != true &&
+                    !waitingForNetworkRestore
+                ) {
+                    val needsRestart = player.playbackState == Player.STATE_IDLE ||
+                        player.playbackState == Player.STATE_ENDED ||
+                        player.playerError != null
+                    if (needsRestart) {
+                        retryCurrentStationFromService(resetAttempts = false)
+                    }
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (internalPlayerTransition) return
+                if (!serviceWantsPlayback && !player.playWhenReady) {
+                    updatePlaybackLocks(keepCpu = false, keepWifi = false)
+                    return
+                }
+                if (PlaybackBridge.isTrackQueueActive) {
+                    serviceWantsPlayback = false
+                    PlaybackBridge.serviceWantsRadioPlayback = false
+                    updatePlaybackLocks(keepCpu = false, keepWifi = false)
+                    return
+                }
+                val stationId = player.currentMediaItem?.mediaId ?: return
+                if (radioReconnectJob?.isActive == true || waitingForNetworkRestore) {
+                    return
+                }
+                radioAttemptToken++
+                radioConnectTimeoutJob?.cancel()
+
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
+                    behindLiveWindowRetries < MAX_BEHIND_LIVE_WINDOW_RETRIES
+                ) {
+                    behindLiveWindowRetries += 1
+                    internalPlayerTransition = true
+                    try {
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    } finally {
+                        internalPlayerTransition = false
+                    }
+                    scheduleServiceRadioTimeout(player, stationId, activeAttemptIndex)
+                    syncLocksForPlayer(player)
+                    return
+                }
+
+                handleServiceRadioFailure(
+                    player = player,
+                    stationId = stationId,
+                    failureLabel = "流媒体连接中断 (${error.errorCodeName})",
+                )
             }
         })
 
@@ -351,6 +585,8 @@ class RadioPlaybackService : MediaSessionService() {
                     .buildUpon()
                     .add(SessionCommand(CMD_UPDATE_DSP, Bundle.EMPTY))
                     .add(SessionCommand(CMD_UPDATE_VOLUME, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CANCEL_RADIO_RECOVERY, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -372,6 +608,18 @@ class RadioPlaybackService : MediaSessionService() {
                         exoPlayer?.let { applyEffectiveVolume(it) }
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
+                    CMD_CANCEL_RADIO_RECOVERY -> {
+                        serviceWantsPlayback = false
+                        PlaybackBridge.serviceWantsRadioPlayback = false
+                        cancelRadioRecovery(clearState = true)
+                        updatePlaybackLocks(keepCpu = false, keepWifi = false)
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    CMD_SET_SLEEP_TIMER -> {
+                        val minutes = args.getInt(EXTRA_SLEEP_MINUTES, 0)
+                        setSleepTimerInService(if (minutes > 0) minutes else null)
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
                 }
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
@@ -390,6 +638,374 @@ class RadioPlaybackService : MediaSessionService() {
 
         applyEffectiveVolume(player)
         exoPlayer = player
+    }
+
+    private fun initPowerAndWifiLocks() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        cpuWakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "XinghaiFM::PlaybackWakeLock")?.apply {
+            setReferenceCounted(false)
+        }
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiLock = wm?.createWifiLock(wifiMode, "XinghaiFM::PlaybackWifiLock")?.apply {
+            setReferenceCounted(false)
+        }
+    }
+
+    private fun updatePlaybackLocks(keepCpu: Boolean, keepWifi: Boolean) {
+        if (keepCpu) {
+            runCatching {
+                if (cpuWakeLock?.isHeld == false) cpuWakeLock?.acquire()
+            }
+        } else {
+            runCatching {
+                if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release()
+            }
+        }
+        if (keepWifi) {
+            runCatching {
+                if (wifiLock?.isHeld == false) wifiLock?.acquire()
+            }
+        } else {
+            runCatching {
+                if (wifiLock?.isHeld == true) wifiLock?.release()
+            }
+        }
+    }
+
+    private fun syncLocksForPlayer(player: ExoPlayer) {
+        if (waitingForNetworkRestore) {
+            // Parked on NetworkCallback while offline: zero CPU/Wi-Fi drain until signal returns
+            updatePlaybackLocks(keepCpu = false, keepWifi = false)
+            return
+        }
+        val activeRadioRecovery = !PlaybackBridge.isTrackQueueActive &&
+            serviceWantsPlayback &&
+            (radioReconnectJob?.isActive == true || radioConnectTimeoutJob?.isActive == true)
+        val keepCpu = player.isPlaying ||
+            (player.playWhenReady && serviceWantsPlayback) ||
+            activeRadioRecovery
+        val keepWifi = keepCpu && (
+            !PlaybackBridge.isTrackQueueActive ||
+                isRemoteMediaItem(player.currentMediaItem)
+            )
+        updatePlaybackLocks(keepCpu = keepCpu, keepWifi = keepWifi)
+    }
+
+    private fun isRemoteMediaItem(mediaItem: MediaItem?): Boolean {
+        val scheme = mediaItem?.localConfiguration?.uri?.scheme ?: return false
+        return scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)
+    }
+
+    private fun registerConnectivityWatcher() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        connectivityManager = cm
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                serviceScope.launch {
+                    val player = exoPlayer ?: return@launch
+                    if (PlaybackBridge.isTrackQueueActive || !serviceWantsPlayback) return@launch
+                    val shouldRecover = waitingForNetworkRestore ||
+                        networkLostDuringPlayback ||
+                        radioReconnectJob?.isActive == true
+                    if (!shouldRecover) return@launch
+                    delay(450L)
+                    if (PlaybackBridge.isTrackQueueActive || !serviceWantsPlayback || player.isPlaying) {
+                        return@launch
+                    }
+                    networkLostDuringPlayback = false
+                    waitingForNetworkRestore = false
+                    retryCurrentStationFromService(resetAttempts = true)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                serviceScope.launch {
+                    delay(250L)
+                    if (!hasUsableInternet() && !PlaybackBridge.isTrackQueueActive && serviceWantsPlayback) {
+                        networkLostDuringPlayback = true
+                    }
+                }
+            }
+        }
+        networkCallback = callback
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching {
+            cm.registerNetworkCallback(request, callback)
+        }
+    }
+
+    private fun unregisterConnectivityWatcher() {
+        val cm = connectivityManager ?: return
+        val cb = networkCallback ?: return
+        runCatching { cm.unregisterNetworkCallback(cb) }
+        networkCallback = null
+    }
+
+    private fun hasUsableInternet(): Boolean {
+        val cm = connectivityManager ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun resolveAttemptIndex(mediaItem: MediaItem?): Int {
+        val id = mediaItem?.mediaId ?: return 0
+        val uri = mediaItem.localConfiguration?.uri?.toString() ?: return 0
+        val station = StationCatalog.curatedStations.find { it.id == id } ?: return 0
+        return if (!station.fallbackUrl.isNullOrBlank() && uri == station.fallbackUrl) 1 else 0
+    }
+
+    private fun cancelRadioRecovery(clearState: Boolean) {
+        radioAttemptToken++
+        radioConnectTimeoutJob?.cancel()
+        radioConnectTimeoutJob = null
+        radioReconnectJob?.cancel()
+        radioReconnectJob = null
+        waitingForNetworkRestore = false
+        networkLostDuringPlayback = false
+        if (clearState) {
+            PlaybackBridge.clearRadioRecoveryState()
+        }
+    }
+
+    private fun scheduleServiceRadioTimeout(player: ExoPlayer, stationId: String, attempt: Int) {
+        radioConnectTimeoutJob?.cancel()
+        val token = ++radioAttemptToken
+        val station = StationCatalog.curatedStations.find { it.id == stationId }
+        val hasUntriedFallback = attempt == 0 && !station?.fallbackUrl.isNullOrBlank()
+        val timeoutMs = if (hasUntriedFallback) RADIO_PRIMARY_FAILOVER_MS else RADIO_CONNECT_TIMEOUT_MS
+        radioConnectTimeoutJob = serviceScope.launch {
+            delay(timeoutMs)
+            if (token != radioAttemptToken ||
+                !serviceWantsPlayback ||
+                PlaybackBridge.isTrackQueueActive ||
+                player.currentMediaItem?.mediaId != stationId ||
+                player.isPlaying ||
+                radioReconnectJob?.isActive == true ||
+                waitingForNetworkRestore
+            ) {
+                return@launch
+            }
+            radioAttemptToken++
+            internalPlayerTransition = true
+            try {
+                player.stop()
+            } finally {
+                internalPlayerTransition = false
+            }
+            handleServiceRadioFailure(
+                player = player,
+                stationId = stationId,
+                failureLabel = "电台连接超时",
+            )
+        }
+    }
+
+    private fun handleServiceRadioFailure(
+        player: ExoPlayer,
+        stationId: String,
+        failureLabel: String,
+    ) {
+        if (!serviceWantsPlayback || PlaybackBridge.isTrackQueueActive) return
+        val station = StationCatalog.curatedStations.find { it.id == stationId } ?: run {
+            serviceWantsPlayback = false
+            PlaybackBridge.serviceWantsRadioPlayback = false
+            PlaybackBridge.radioRecoveryState.value = ServiceRadioRecoveryState(
+                stationId = stationId,
+                errorMessage = "$failureLabel，请重试或换台",
+                terminalFailed = true,
+            )
+            updatePlaybackLocks(keepCpu = false, keepWifi = false)
+            return
+        }
+
+        if (activeAttemptIndex == 0 && !station.fallbackUrl.isNullOrBlank()) {
+            activeAttemptIndex = 1
+            playStationAttemptInService(player, station, attempt = 1)
+            return
+        }
+
+        if (!hasUsableInternet()) {
+            parkWaitingForNetwork(station.id)
+            return
+        }
+
+        if (reconnectCount < MAX_SERVICE_RECONNECT_ATTEMPTS) {
+            val attemptNum = reconnectCount + 1
+            reconnectCount = attemptNum
+            val waitSeconds = RECONNECT_BACKOFF_SECONDS.getOrElse(attemptNum - 1) { 15 }
+            radioReconnectJob?.cancel()
+            radioConnectTimeoutJob?.cancel()
+            radioReconnectJob = serviceScope.launch {
+                for (sec in waitSeconds downTo 1) {
+                    if (!serviceWantsPlayback || PlaybackBridge.isTrackQueueActive) {
+                        return@launch
+                    }
+                    PlaybackBridge.radioRecoveryState.value = ServiceRadioRecoveryState(
+                        stationId = station.id,
+                        isReconnecting = true,
+                        reconnectSecondsLeft = sec,
+                        waitingForNetwork = false,
+                        errorMessage = "信号波动，正在重连 ($attemptNum/$MAX_SERVICE_RECONNECT_ATTEMPTS)",
+                    )
+                    syncLocksForPlayer(player)
+                    delay(1000L)
+                }
+                if (!serviceWantsPlayback || PlaybackBridge.isTrackQueueActive) {
+                    return@launch
+                }
+                if (!hasUsableInternet()) {
+                    parkWaitingForNetwork(station.id)
+                    return@launch
+                }
+                activeAttemptIndex = 0
+                playStationAttemptInService(player, station, attempt = 0)
+            }
+            syncLocksForPlayer(player)
+            return
+        }
+
+        serviceWantsPlayback = false
+        PlaybackBridge.serviceWantsRadioPlayback = false
+        waitingForNetworkRestore = false
+        PlaybackBridge.radioRecoveryState.value = ServiceRadioRecoveryState(
+            stationId = station.id,
+            isReconnecting = false,
+            reconnectSecondsLeft = 0,
+            errorMessage = "$failureLabel，请重试或换台",
+            terminalFailed = true,
+        )
+        updatePlaybackLocks(keepCpu = false, keepWifi = false)
+    }
+
+    private fun parkWaitingForNetwork(stationId: String) {
+        radioConnectTimeoutJob?.cancel()
+        radioReconnectJob?.cancel()
+        waitingForNetworkRestore = true
+        networkLostDuringPlayback = true
+        PlaybackBridge.radioRecoveryState.value = ServiceRadioRecoveryState(
+            stationId = stationId,
+            isReconnecting = true,
+            reconnectSecondsLeft = 0,
+            waitingForNetwork = true,
+            errorMessage = "网络已断开，等待恢复后自动续播",
+        )
+        updatePlaybackLocks(keepCpu = false, keepWifi = false)
+    }
+
+    private fun retryCurrentStationFromService(resetAttempts: Boolean) {
+        val player = exoPlayer ?: return
+        if (PlaybackBridge.isTrackQueueActive || !serviceWantsPlayback) return
+        val stationId = player.currentMediaItem?.mediaId ?: prefsStore.loadLastStationId() ?: return
+        val station = StationCatalog.curatedStations.find { it.id == stationId } ?: return
+        if (resetAttempts) {
+            reconnectCount = 0
+            behindLiveWindowRetries = 0
+        }
+        activeAttemptIndex = 0
+        waitingForNetworkRestore = false
+        radioReconnectJob?.cancel()
+        playStationAttemptInService(player, station, attempt = 0)
+    }
+
+    private fun playStationAttemptInService(player: ExoPlayer, station: RadioStation, attempt: Int) {
+        val useFallback = attempt == 1 && !station.fallbackUrl.isNullOrBlank()
+        val url = if (useFallback) station.fallbackUrl!! else station.streamUrl
+        val isHls = if (useFallback) {
+            station.fallbackIsHls ?: url.contains(".m3u8", ignoreCase = true)
+        } else {
+            station.isHls || url.contains(".m3u8", ignoreCase = true)
+        }
+
+        val item = buildStationMediaItem(station, url, isHls)
+        PlaybackBridge.isTrackQueueActive = false
+        PlaybackBridge.activeReplayGainTrackId = null
+        PlaybackBridge.activeReplayGainDb = 0f
+        PlaybackBridge.serviceWantsRadioPlayback = true
+        PlaybackBridge.clearRadioRecoveryState()
+
+        internalPlayerTransition = true
+        try {
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            player.shuffleModeEnabled = false
+            player.setMediaItem(item)
+            player.prepare()
+            player.play()
+        } finally {
+            internalPlayerTransition = false
+        }
+        applyEffectiveVolume(player)
+        scheduleServiceRadioTimeout(player, station.id, attempt)
+        syncLocksForPlayer(player)
+    }
+
+    private fun buildStationMediaItem(
+        station: RadioStation,
+        url: String,
+        isHls: Boolean,
+    ): MediaItem {
+        val artBytes = coverCacheManager.getCachedCoverBytes(station)
+        val metaBuilder = MediaMetadata.Builder()
+            .setTitle(station.name)
+            .setArtist("${station.frequency} · ${station.city}")
+            .setAlbumTitle(station.currentProgram)
+            .setDisplayTitle(station.name)
+            .setSubtitle("${station.frequency} · ${station.city}")
+        if (artBytes != null) {
+            metaBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        }
+
+        val itemBuilder = MediaItem.Builder()
+            .setMediaId(station.id)
+            .setUri(Uri.parse(url))
+            .setMediaMetadata(metaBuilder.build())
+        if (isHls) {
+            itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        return itemBuilder.build()
+    }
+
+    private fun setSleepTimerInService(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (minutes == null || minutes <= 0) {
+            sleepTargetElapsedMs = 0L
+            PlaybackBridge.sleepTimerState.value = ServiceSleepTimerState()
+            return
+        }
+        val clampedMins = minutes.coerceIn(1, 240)
+        sleepTargetElapsedMs = SystemClock.elapsedRealtime() + clampedMins * 60_000L
+        PlaybackBridge.sleepTimerState.value = ServiceSleepTimerState(
+            sleepSecondsLeft = clampedMins * 60,
+            activeSleepMinutes = clampedMins,
+        )
+        sleepTimerJob = serviceScope.launch {
+            while (true) {
+                val remainingMs = sleepTargetElapsedMs - SystemClock.elapsedRealtime()
+                if (remainingMs <= 0L) break
+                val remainingSec = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                PlaybackBridge.sleepTimerState.value = ServiceSleepTimerState(
+                    sleepSecondsLeft = remainingSec,
+                    activeSleepMinutes = clampedMins,
+                )
+                delay(minOf(1000L, remainingMs))
+            }
+            sleepTargetElapsedMs = 0L
+            PlaybackBridge.sleepTimerState.value = ServiceSleepTimerState()
+            serviceWantsPlayback = false
+            PlaybackBridge.serviceWantsRadioPlayback = false
+            cancelRadioRecovery(clearState = true)
+            exoPlayer?.pause()
+            updatePlaybackLocks(keepCpu = false, keepWifi = false)
+        }
     }
 
     private fun computeTargetVolume(): Float {
@@ -423,7 +1039,13 @@ class RadioPlaybackService : MediaSessionService() {
         }
         val station = stations[targetIndex]
 
+        cancelRadioRecovery(clearState = true)
+        reconnectCount = 0
+        behindLiveWindowRetries = 0
+        activeAttemptIndex = 0
+        serviceWantsPlayback = true
         PlaybackBridge.isTrackQueueActive = false
+        PlaybackBridge.serviceWantsRadioPlayback = true
         PlaybackBridge.activeReplayGainTrackId = null
         PlaybackBridge.activeReplayGainDb = 0f
 
@@ -438,31 +1060,7 @@ class RadioPlaybackService : MediaSessionService() {
             )
         )
 
-        val artBytes = coverCacheManager.getCachedCoverBytes(station)
-        val metaBuilder = MediaMetadata.Builder()
-            .setTitle(station.name)
-            .setArtist("${station.frequency} · ${station.city}")
-            .setAlbumTitle(station.currentProgram)
-            .setDisplayTitle(station.name)
-            .setSubtitle("${station.frequency} · ${station.city}")
-        if (artBytes != null) {
-            metaBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        }
-
-        val itemBuilder = MediaItem.Builder()
-            .setMediaId(station.id)
-            .setUri(Uri.parse(station.streamUrl))
-            .setMediaMetadata(metaBuilder.build())
-        if (station.isHls || station.streamUrl.contains(".m3u8", ignoreCase = true)) {
-            itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-        }
-
-        player.repeatMode = Player.REPEAT_MODE_OFF
-        player.shuffleModeEnabled = false
-        player.setMediaItem(itemBuilder.build())
-        player.prepare()
-        player.play()
-        applyEffectiveVolume(player)
+        playStationAttemptInService(player, station, attempt = 0)
     }
 
     private fun attachAudioEffects(audioSessionId: Int) {
@@ -556,12 +1154,24 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = exoPlayer
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+        val keepAliveForRecovery = !PlaybackBridge.isTrackQueueActive &&
+            serviceWantsPlayback &&
+            (radioReconnectJob?.isActive == true || waitingForNetworkRestore)
+        if (player == null || ((!player.playWhenReady || player.mediaItemCount == 0) && !keepAliveForRecovery)) {
             stopSelf()
         }
     }
 
     override fun onDestroy() {
+        unregisterConnectivityWatcher()
+        cancelRadioRecovery(clearState = false)
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        PlaybackBridge.serviceWantsRadioPlayback = false
+        PlaybackBridge.clearRadioRecoveryState()
+        PlaybackBridge.sleepTimerState.value = ServiceSleepTimerState()
+        updatePlaybackLocks(keepCpu = false, keepWifi = false)
+        serviceScope.cancel()
         releaseAudioEffects()
         mediaSession?.run {
             exoPlayer?.release()
@@ -575,5 +1185,14 @@ class RadioPlaybackService : MediaSessionService() {
     companion object {
         const val CMD_UPDATE_DSP = "com.xinghaifm.radio.UPDATE_DSP"
         const val CMD_UPDATE_VOLUME = "com.xinghaifm.radio.UPDATE_VOLUME"
+        const val CMD_CANCEL_RADIO_RECOVERY = "com.xinghaifm.radio.CANCEL_RADIO_RECOVERY"
+        const val CMD_SET_SLEEP_TIMER = "com.xinghaifm.radio.SET_SLEEP_TIMER"
+        const val EXTRA_SLEEP_MINUTES = "sleep_minutes"
+
+        private const val RADIO_PRIMARY_FAILOVER_MS = 12_000L
+        private const val RADIO_CONNECT_TIMEOUT_MS = 16_000L
+        private const val MAX_SERVICE_RECONNECT_ATTEMPTS = 5
+        private const val MAX_BEHIND_LIVE_WINDOW_RETRIES = 5
+        private val RECONNECT_BACKOFF_SECONDS = listOf(2, 4, 6, 10, 15)
     }
 }

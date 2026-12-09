@@ -37,6 +37,7 @@ export function resolveStationArtworkUrl(station: RadioStation): string {
   }
   if (
     city.includes('广州') ||
+    city.includes('广东') ||
     city.includes('深圳') ||
     city.includes('kwangtung') ||
     city.includes('成都')

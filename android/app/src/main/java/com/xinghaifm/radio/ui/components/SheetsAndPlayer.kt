@@ -1,5 +1,10 @@
 package com.xinghaifm.radio.ui.components
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
@@ -115,6 +121,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -130,6 +137,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
@@ -229,7 +239,15 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (state.status == PlaybackStatus.CONNECTING) "正在缓冲连接…" else subtitle,
+                        text = when {
+                            state.isReconnecting -> if (state.reconnectSecondsLeft > 0) {
+                                "${state.errorMessage ?: "正在重连"} (${state.reconnectSecondsLeft}s)"
+                            } else {
+                                state.errorMessage ?: "等待网络恢复…"
+                            }
+                            state.status == PlaybackStatus.CONNECTING -> "正在缓冲连接…"
+                            else -> subtitle
+                        },
                         fontSize = 11.sp,
                         color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textSecondary,
                         maxLines = 1,
@@ -593,7 +611,11 @@ fun NowPlayingModalSheet(
                                 LiveSpectrumBars(status = state.status, barCount = 10)
                                 Text(
                                     text = when {
-                                        state.isReconnecting -> "${state.errorMessage} (${state.reconnectSecondsLeft}s)"
+                                        state.isReconnecting -> if (state.reconnectSecondsLeft > 0) {
+                                            "${state.errorMessage ?: "信号重连中"} (${state.reconnectSecondsLeft}s)"
+                                        } else {
+                                            state.errorMessage ?: "等待网络恢复…"
+                                        }
                                         state.status == PlaybackStatus.PLAYING && isLocalTrack ->
                                             "本地曲库播放中 · ${activeTrack?.folderLabel?.ifBlank { "本机音频" } ?: "本机音频"}"
                                         state.status == PlaybackStatus.PLAYING && isTrack ->
@@ -2184,6 +2206,9 @@ fun PlaybackSettingsModalSheet(
                 onSetSleepTimer = onSetSleepTimer,
             )
 
+            // Background & Screen-off Playback Protection
+            BackgroundPlaybackProtectionCard()
+
             // Theme Mode & Layered Glass Transparency Control
             GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -2544,6 +2569,116 @@ fun PlaybackSettingsModalSheet(
                             ),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundPlaybackProtectionCard() {
+    val glass = LocalGlassPalette.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun checkIgnoringBattery(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    var ignoringBatteryOpt by remember { mutableStateOf(checkIgnoringBattery()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoringBatteryOpt = checkIgnoringBattery()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    fun requestBatteryExemption() {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+    }
+
+    fun openAppBatteryDetails() {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+    }
+
+    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = AccentCrimson,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("后台与熄屏播放保护", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                }
+                Text(
+                    text = if (ignoringBatteryOpt) "已加入白名单" else "建议开启",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (ignoringBatteryOpt) Color(0xFF16A34A) else AccentCrimson,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (ignoringBatteryOpt) {
+                    "已忽略系统电池优化，并启用后台 Wi-Fi/CPU 保活与断网自动续播。如仍偶发熄屏中断，可在系统应用详情中设为「允许后台运行 / 自启动」。"
+                } else {
+                    "部分手机熄屏后会限制后台联网或挂起电台重连。建议开启「忽略电池优化 / 无限制耗电」以确保熄屏连续收听稳定不中断。"
+                },
+                fontSize = 11.sp,
+                color = glass.textSecondary,
+                lineHeight = 16.sp,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!ignoringBatteryOpt) {
+                    Button(
+                        onClick = { requestBatteryExemption() },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("忽略电池优化", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { openAppBatteryDetails() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = if (ignoringBatteryOpt) Modifier.fillMaxWidth() else Modifier,
+                ) {
+                    Text(if (ignoringBatteryOpt) "前往系统应用详情" else "应用详情", fontSize = 12.sp)
                 }
             }
         }

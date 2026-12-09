@@ -1643,7 +1643,7 @@ export default function App() {
 
                 {/* Station Directory List */}
                 <div className="ios-glass-card mt-6 overflow-hidden rounded-3xl">
-                  {isLoadingStations && stations.length <= CURATED_STATIONS.length ? (
+                  {isLoadingStations && stations.length === 0 ? (
                     <div className="divide-y divide-black/[0.11] dark:divide-white/[0.13]">
                       {Array.from({ length: 6 }).map((_, idx) => (
                         <div key={idx} className="flex items-center justify-between px-5 py-4">

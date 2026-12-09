@@ -138,6 +138,8 @@ export function useRadioPlayer(
 
   // Playback intent & bounded reconnect tracking
   const wantsPlaybackRef = useRef<boolean>(false);
+  const interruptedByOfflineRef = useRef<boolean>(false);
+  const streamStalledEventRef = useRef<boolean>(false);
   const reconnectWindowStartRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -147,6 +149,9 @@ export function useRadioPlayer(
   const lastWebDavSeekRef = useRef<number>(0);
   const wasInterruptedRef = useRef<boolean>(false);
   const externalPauseTimerRef = useRef<number | null>(null);
+  const sleepTargetAtRef = useRef<number | null>(null);
+  const listeningBaseMsRef = useRef<number>(0);
+  const listeningStartedAtRef = useRef<number | null>(null);
 
   const [sourceMode, setSourceMode] = useState<AudioSourceMode>('radio');
   const [currentStation, setCurrentStation] = useState<RadioStation | null>(null);
@@ -191,6 +196,7 @@ export function useRadioPlayer(
   const [recentIds, setRecentIds] = useState<string[]>(() => readStoredIds(RECENT_KEY));
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [sleepSecondsLeft, setSleepSecondsLeft] = useState<number | null>(null);
+  const [sleepTimerActive, setSleepTimerActive] = useState(false);
 
   // Refs synced to latest values for async timers & event handlers
   const statusRef = useRef(status);
@@ -394,32 +400,65 @@ export function useRadioPlayer(
     }
   }, [audioSettings.boostDb, audioSettings.eqPreset, isMuted, volume]);
 
-  // Real listening timer (for radio mode)
-  useEffect(() => {
-    if (status !== 'playing' || sourceMode !== 'radio') return;
-    const interval = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [status, sourceMode]);
+  const resetListeningTimer = useCallback((isCurrentlyPlaying = false) => {
+    listeningBaseMsRef.current = 0;
+    listeningStartedAtRef.current = isCurrentlyPlaying ? Date.now() : null;
+    setElapsedSeconds(0);
+  }, []);
 
-  // Sleep timer countdown
-  useEffect(() => {
-    if (sleepSecondsLeft === null) return;
-    if (sleepSecondsLeft <= 0) {
+  const syncListeningElapsed = useCallback(() => {
+    const activeMs =
+      listeningStartedAtRef.current !== null
+        ? Date.now() - listeningStartedAtRef.current
+        : 0;
+    setElapsedSeconds(Math.floor((listeningBaseMsRef.current + activeMs) / 1000));
+  }, []);
+
+  const syncSleepTimer = useCallback(() => {
+    const targetAt = sleepTargetAtRef.current;
+    if (targetAt === null) return false;
+    const remainingSec = Math.ceil((targetAt - Date.now()) / 1000);
+    if (remainingSec <= 0) {
+      sleepTargetAtRef.current = null;
       wantsPlaybackRef.current = false;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       nativeAudioRef.current?.pause();
       dspAudioRef.current?.pause();
       setStatus('paused');
+      setSleepTimerActive(false);
       setSleepSecondsLeft(null);
-      return;
+      return true;
     }
+    setSleepSecondsLeft(remainingSec);
+    return false;
+  }, [clearReconnectState]);
+
+  // Real wall-clock listening timer (for radio mode; drift-free across tab throttling)
+  useEffect(() => {
+    if (status !== 'playing' || sourceMode !== 'radio') return;
+    const startedAt = Date.now();
+    listeningStartedAtRef.current = startedAt;
+    syncListeningElapsed();
+    const interval = window.setInterval(syncListeningElapsed, 1000);
+    return () => {
+      window.clearInterval(interval);
+      if (listeningStartedAtRef.current !== null) {
+        listeningBaseMsRef.current += Math.max(0, Date.now() - listeningStartedAtRef.current);
+        listeningStartedAtRef.current = null;
+      }
+    };
+  }, [sourceMode, status, syncListeningElapsed]);
+
+  // Wall-clock sleep timer countdown (single stable interval, immune to JS timer throttling)
+  useEffect(() => {
+    if (!sleepTimerActive) return;
+    if (syncSleepTimer()) return;
     const timer = window.setInterval(() => {
-      setSleepSecondsLeft((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
+      syncSleepTimer();
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [clearReconnectState, sleepSecondsLeft]);
+  }, [sleepTimerActive, syncSleepTimer]);
 
   const startRadioPlayback = useCallback(
     (
@@ -898,12 +937,16 @@ export function useRadioPlayer(
 
       const elapsed = now - reconnectWindowStartRef.current;
       if (elapsed >= RECONNECT_WINDOW_MS) {
+        const wasOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
         clearReconnectState();
         wantsPlaybackRef.current = false;
+        interruptedByOfflineRef.current = wasOffline;
         setStatus('error');
         setErrorMessage(
-          reason ||
-            '网络中断超过 90 秒，自动重连已暂停；网络恢复后可点击播放继续收听'
+          wasOffline
+            ? '网络已离线超过 90 秒，恢复联网后将自动尝试继续收听'
+            : reason ||
+                '网络中断超过 90 秒，自动重连已暂停；网络恢复后可点击播放继续收听'
         );
         return;
       }
@@ -1014,6 +1057,8 @@ export function useRadioPlayer(
           externalPauseTimerRef.current = null;
         }
         wasInterruptedRef.current = false;
+        interruptedByOfflineRef.current = false;
+        streamStalledEventRef.current = false;
         lastProgressTimeRef.current = Date.now();
         clearReconnectState();
         setStatus('playing');
@@ -1023,6 +1068,9 @@ export function useRadioPlayer(
       const handleWaiting = () => {
         if (activeChannelRef.current !== channel) return;
         if (wantsPlaybackRef.current) {
+          if (statusRef.current === 'playing') {
+            streamStalledEventRef.current = true;
+          }
           setStatus((prev) => (prev === 'playing' || prev === 'connecting' ? 'connecting' : prev));
         }
       };
@@ -1030,6 +1078,7 @@ export function useRadioPlayer(
       const handleStalled = () => {
         if (activeChannelRef.current !== channel) return;
         if (wantsPlaybackRef.current && statusRef.current === 'playing') {
+          streamStalledEventRef.current = true;
           lastProgressTimeRef.current = Math.min(
             lastProgressTimeRef.current,
             Date.now() - STALL_TIMEOUT_MS / 2
@@ -1078,6 +1127,7 @@ export function useRadioPlayer(
         if (Math.abs(audio.currentTime - lastAudioPositionRef.current) > 0.05) {
           lastAudioPositionRef.current = audio.currentTime;
           lastProgressTimeRef.current = Date.now();
+          streamStalledEventRef.current = false;
         }
         if (sourceModeRef.current === 'webdav') {
           setTrackCurrentTime(audio.currentTime || 0);
@@ -1351,7 +1401,17 @@ export function useRadioPlayer(
         return;
       }
 
-      if (statusRef.current === 'playing' && !audio.paused && stalledDuration > STALL_TIMEOUT_MS) {
+      // When backgrounded/screen-off, browsers often throttle JS `timeupdate` callbacks while
+      // hardware audio keeps streaming cleanly (readyState >= 3). Only trigger a stall reconnect
+      // if foregrounded, buffer actually ran dry (readyState < 3), or <audio> fired stalled/waiting.
+      if (
+        statusRef.current === 'playing' &&
+        !audio.paused &&
+        stalledDuration > STALL_TIMEOUT_MS &&
+        (document.visibilityState === 'visible' ||
+          audio.readyState < 3 ||
+          streamStalledEventRef.current)
+      ) {
         scheduleReconnect('检测到播放卡顿或断流，正在自动重连');
       }
     };
@@ -1359,9 +1419,17 @@ export function useRadioPlayer(
     const watchdogInterval = window.setInterval(checkPlaybackHealth, 4000);
 
     const handleOnline = () => {
-      if (!wantsPlaybackRef.current) return;
+      if (!wantsPlaybackRef.current && !interruptedByOfflineRef.current) return;
+      if (interruptedByOfflineRef.current) {
+        interruptedByOfflineRef.current = false;
+        wantsPlaybackRef.current = true;
+      }
       const activeAudio = getActiveAudio();
-      if (reconnectTimerRef.current !== null || statusRef.current === 'error' || activeAudio?.paused) {
+      if (
+        reconnectTimerRef.current !== null ||
+        statusRef.current === 'error' ||
+        activeAudio?.paused
+      ) {
         if (reconnectTimerRef.current !== null) {
           window.clearTimeout(reconnectTimerRef.current);
           reconnectTimerRef.current = null;
@@ -1382,6 +1450,11 @@ export function useRadioPlayer(
 
     const resumePlaybackOnForeground = () => {
       clearBgCheckTimer();
+      // Enforce expired sleep timer immediately on wake before touching audio
+      if (syncSleepTimer()) return;
+      if (statusRef.current === 'playing' && sourceModeRef.current === 'radio') {
+        syncListeningElapsed();
+      }
       if (!wantsPlaybackRef.current) return;
       ensurePlaybackAudioSession();
 
@@ -1419,6 +1492,12 @@ export function useRadioPlayer(
         audio.play().catch(() => {
           scheduleReconnect('唤醒后正在重新连接音频流');
         });
+      } else if (audio.readyState >= 3) {
+        // Healthy audio was streaming while JS timeupdate was throttled in background;
+        // refresh progress timestamp so watchdog doesn't misfire right on screen wake.
+        lastProgressTimeRef.current = Date.now();
+        lastAudioPositionRef.current = audio.currentTime;
+        streamStalledEventRef.current = false;
       }
     };
 
@@ -1448,7 +1527,15 @@ export function useRadioPlayer(
       window.removeEventListener('pageshow', handlePageShow);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [clearBgCheckTimer, getActiveAudio, scheduleReconnect, startRadioPlayback, startWebDavPlayback]);
+  }, [
+    clearBgCheckTimer,
+    getActiveAudio,
+    scheduleReconnect,
+    startRadioPlayback,
+    startWebDavPlayback,
+    syncListeningElapsed,
+    syncSleepTimer,
+  ]);
 
   // Select default station on first load without auto-playing audio
   useEffect(() => {
@@ -1591,6 +1678,7 @@ export function useRadioPlayer(
       if (sourceMode === 'radio' && currentStation?.id === station.id) {
         if (status === 'playing' || status === 'connecting') {
           wantsPlaybackRef.current = false;
+          interruptedByOfflineRef.current = false;
           clearReconnectState();
           activeAudio?.pause();
           setStatus('paused');
@@ -1606,6 +1694,7 @@ export function useRadioPlayer(
           (activeAudio.currentSrc || hlsRef.current)
         ) {
           wantsPlaybackRef.current = true;
+          interruptedByOfflineRef.current = false;
           clearReconnectState();
           setStatus('connecting');
           activeAudio.play().catch(() => startRadioPlayback(station, 0, true));
@@ -1614,10 +1703,11 @@ export function useRadioPlayer(
       }
 
       wantsPlaybackRef.current = true;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       setSourceMode('radio');
       setCurrentStation(station);
-      setElapsedSeconds(0);
+      resetListeningTimer(false);
       recordRecent(station.id);
       startRadioPlayback(station, 0);
     },
@@ -1626,6 +1716,7 @@ export function useRadioPlayer(
       currentStation,
       getActiveAudio,
       recordRecent,
+      resetListeningTimer,
       sourceMode,
       startRadioPlayback,
       status,
@@ -1646,6 +1737,7 @@ export function useRadioPlayer(
       ) {
         if (status === 'playing' || status === 'connecting') {
           wantsPlaybackRef.current = false;
+          interruptedByOfflineRef.current = false;
           clearReconnectState();
           activeAudio?.pause();
           setStatus('paused');
@@ -1654,6 +1746,7 @@ export function useRadioPlayer(
         }
         if (status === 'paused' && activeAudio?.src) {
           wantsPlaybackRef.current = true;
+          interruptedByOfflineRef.current = false;
           clearReconnectState();
           setStatus('connecting');
           activeAudio
@@ -1664,6 +1757,7 @@ export function useRadioPlayer(
       }
 
       wantsPlaybackRef.current = true;
+      interruptedByOfflineRef.current = false;
       lastWebDavSeekRef.current = 0;
       clearReconnectState();
       sourceModeRef.current = 'webdav';
@@ -1690,6 +1784,7 @@ export function useRadioPlayer(
 
   const clearWebDavPlayback = useCallback(() => {
     wantsPlaybackRef.current = false;
+    interruptedByOfflineRef.current = false;
     autoSwitchedForBgRef.current = false;
     clearReconnectState();
     if (sourceMode === 'webdav') {
@@ -1718,12 +1813,14 @@ export function useRadioPlayer(
       if (!currentTrack || !webdavSessionId) return;
       if (status === 'playing' || status === 'connecting') {
         wantsPlaybackRef.current = false;
+        interruptedByOfflineRef.current = false;
         clearReconnectState();
         activeAudio?.pause();
         setStatus('paused');
         setErrorMessage(null);
       } else if (status === 'paused' && activeAudio?.src) {
         wantsPlaybackRef.current = true;
+        interruptedByOfflineRef.current = false;
         clearReconnectState();
         setStatus('connecting');
         activeAudio
@@ -1731,6 +1828,7 @@ export function useRadioPlayer(
           .catch(() => startWebDavPlayback(currentTrack, webdavSessionId, lastWebDavSeekRef.current));
       } else {
         wantsPlaybackRef.current = true;
+        interruptedByOfflineRef.current = false;
         clearReconnectState();
         startWebDavPlayback(currentTrack, webdavSessionId, lastWebDavSeekRef.current);
       }
@@ -1740,6 +1838,7 @@ export function useRadioPlayer(
     if (!currentStation) return;
     if (status === 'playing' || status === 'connecting') {
       wantsPlaybackRef.current = false;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       activeAudio?.pause();
       setStatus('paused');
@@ -1753,13 +1852,15 @@ export function useRadioPlayer(
       (activeAudio.currentSrc || hlsRef.current)
     ) {
       wantsPlaybackRef.current = true;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       setStatus('connecting');
       activeAudio.play().catch(() => startRadioPlayback(currentStation, 0, true));
     } else {
       wantsPlaybackRef.current = true;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
-      setElapsedSeconds(0);
+      resetListeningTimer(false);
       recordRecent(currentStation.id);
       startRadioPlayback(currentStation, 0, true);
     }
@@ -1769,6 +1870,7 @@ export function useRadioPlayer(
     currentTrack,
     getActiveAudio,
     recordRecent,
+    resetListeningTimer,
     sourceMode,
     startRadioPlayback,
     startWebDavPlayback,
@@ -1786,12 +1888,13 @@ export function useRadioPlayer(
     }
     if (stations.length === 0) return;
     wantsPlaybackRef.current = true;
+    interruptedByOfflineRef.current = false;
     clearReconnectState();
     setSourceMode('radio');
     const idx = currentStation ? stations.findIndex((s) => s.id === currentStation.id) : -1;
     const next = stations[(idx + 1) % stations.length];
     setCurrentStation(next);
-    setElapsedSeconds(0);
+    resetListeningTimer(false);
     recordRecent(next.id);
     startRadioPlayback(next, 0);
   }, [
@@ -1799,6 +1902,7 @@ export function useRadioPlayer(
     currentStation,
     playNextTrackInQueue,
     recordRecent,
+    resetListeningTimer,
     sourceMode,
     startRadioPlayback,
     stations,
@@ -1812,6 +1916,7 @@ export function useRadioPlayer(
     unlockDspSync();
     if (sourceMode === 'webdav' && webdavQueue.length > 0 && webdavSessionId) {
       wantsPlaybackRef.current = true;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       const idx = currentTrack ? webdavQueue.findIndex((t) => t.id === currentTrack.id) : 0;
       const prevTrack = webdavQueue[(idx - 1 + webdavQueue.length) % webdavQueue.length];
@@ -1821,12 +1926,13 @@ export function useRadioPlayer(
     }
     if (stations.length === 0) return;
     wantsPlaybackRef.current = true;
+    interruptedByOfflineRef.current = false;
     clearReconnectState();
     setSourceMode('radio');
     const idx = currentStation ? stations.findIndex((s) => s.id === currentStation.id) : 0;
     const prev = stations[(idx - 1 + stations.length) % stations.length];
     setCurrentStation(prev);
-    setElapsedSeconds(0);
+    resetListeningTimer(false);
     recordRecent(prev.id);
     startRadioPlayback(prev, 0);
   }, [
@@ -1834,6 +1940,7 @@ export function useRadioPlayer(
     currentStation,
     currentTrack,
     recordRecent,
+    resetListeningTimer,
     sourceMode,
     startRadioPlayback,
     startWebDavPlayback,
@@ -1848,16 +1955,25 @@ export function useRadioPlayer(
     autoSwitchedForBgRef.current = false;
     unlockDspSync();
     wantsPlaybackRef.current = true;
+    interruptedByOfflineRef.current = false;
     clearReconnectState();
     setSourceMode('radio');
     const pool = stations.filter((s) => s.id !== currentStation?.id);
     const list = pool.length > 0 ? pool : stations;
     const chosen = list[Math.floor(Math.random() * list.length)];
     setCurrentStation(chosen);
-    setElapsedSeconds(0);
+    resetListeningTimer(false);
     recordRecent(chosen.id);
     startRadioPlayback(chosen, 0);
-  }, [clearReconnectState, currentStation, recordRecent, startRadioPlayback, stations, unlockDspSync]);
+  }, [
+    clearReconnectState,
+    currentStation,
+    recordRecent,
+    resetListeningTimer,
+    startRadioPlayback,
+    stations,
+    unlockDspSync,
+  ]);
 
   const seekTrack = useCallback(
     (seconds: number) => {
@@ -1896,7 +2012,16 @@ export function useRadioPlayer(
   }, []);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
-    setSleepSecondsLeft(minutes === null ? null : minutes * 60);
+    if (minutes === null) {
+      sleepTargetAtRef.current = null;
+      setSleepTimerActive(false);
+      setSleepSecondsLeft(null);
+      return;
+    }
+    const clampedSeconds = Math.max(60, Math.round(minutes * 60));
+    sleepTargetAtRef.current = Date.now() + clampedSeconds * 1000;
+    setSleepTimerActive(true);
+    setSleepSecondsLeft(clampedSeconds);
   }, []);
 
   const openAirPlayPicker = useCallback(() => {
@@ -2006,6 +2131,7 @@ export function useRadioPlayer(
     });
     safeSetHandler('pause', () => {
       wantsPlaybackRef.current = false;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       if (statusRef.current === 'playing' || statusRef.current === 'connecting') {
         getActiveAudio()?.pause();
@@ -2014,6 +2140,7 @@ export function useRadioPlayer(
     });
     safeSetHandler('stop', () => {
       wantsPlaybackRef.current = false;
+      interruptedByOfflineRef.current = false;
       clearReconnectState();
       getActiveAudio()?.pause();
       setStatus('paused');
