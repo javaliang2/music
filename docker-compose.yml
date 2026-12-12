@@ -10,6 +10,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8000
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       CN_STREAM_PROXY_ORIGIN: ${CN_STREAM_PROXY_ORIGIN:-}
       PRIMARY_SERVER_ORIGIN: ${PRIMARY_SERVER_ORIGIN:-}
       NODE_REGION: ${NODE_REGION:-}

@@ -243,14 +243,26 @@ function applyPublicRelayCors(req: express.Request, res: express.Response): void
   res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Length, Accept-Ranges');
 }
 
+function parseTrustProxy(raw?: string): boolean | number | string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false') return false;
+  if (lower === 'true') return 1;
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number(trimmed);
+    return Number.isSafeInteger(hops) ? hops : undefined;
+  }
+  return trimmed;
+}
+
 async function createServer() {
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.TRUST_PROXY) {
-    app.set(
-      'trust proxy',
-      process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY
-    );
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  if (trustProxy !== undefined) {
+    app.set('trust proxy', trustProxy);
   }
 
   // Baseline response hardening (kept iframe-safe without X-Frame-Options)

@@ -16,3 +16,4 @@ android/app/build.gradle.kts.bak
 *.keystore
 android/app/build/
 android/.idea/
+public/assets/aistudio/

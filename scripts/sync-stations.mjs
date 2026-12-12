@@ -68,10 +68,28 @@ function validateStations(stations) {
     throw new Error('shared/stations.json must be a non-empty array');
   }
   const seenIds = new Set();
+  const seenFrequencies = new Set();
+  const seenFreqNums = new Set();
   for (const s of stations) {
     if (!s.id || typeof s.id !== 'string') throw new Error('Station missing string id');
     if (seenIds.has(s.id)) throw new Error(`Duplicate station id: ${s.id}`);
     seenIds.add(s.id);
+    if (!s.frequency || typeof s.frequency !== 'string') {
+      throw new Error(`Station ${s.id} missing string frequency`);
+    }
+    if (seenFrequencies.has(s.frequency)) {
+      throw new Error(`Duplicate station frequency "${s.frequency}" on ${s.id}`);
+    }
+    seenFrequencies.add(s.frequency);
+    const freqNum = Number(s.frequencyNum);
+    if (!Number.isFinite(freqNum)) {
+      throw new Error(`Station ${s.id} invalid frequencyNum: ${s.frequencyNum}`);
+    }
+    const freqKey = freqNum.toFixed(1);
+    if (seenFreqNums.has(freqKey)) {
+      throw new Error(`Duplicate station frequencyNum ${freqKey} on ${s.id}`);
+    }
+    seenFreqNums.add(freqKey);
     if (!REGION_TO_KT[s.region]) throw new Error(`Unknown region "${s.region}" on ${s.id}`);
     if (!GENRE_TO_KT[s.genre]) throw new Error(`Unknown genre "${s.genre}" on ${s.id}`);
     if (!s.streamUrl || typeof s.streamUrl !== 'string') {

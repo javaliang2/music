@@ -80,11 +80,11 @@ cd music
 docker compose up -d --build
 ```
 
-- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:8000`（不直接对公网开放端口）。如需更换宿主机端口（例如改用 `8080`）：
+- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:8000`（不直接对公网开放端口），供 Nginx / Caddy 等反向代理使用，并默认传入 `TRUST_PROXY=1` 以按真实客户端 IP 独立限速。如需更换宿主机端口或无代理直接开放监听：
   ```bash
   PORT=8080 docker compose up -d --build
-  # 如无反向代理、确需直接开放端口监听（不推荐公网裸奔）：
-  BIND_HOST=0.0.0.0 PORT=8000 docker compose up -d --build
+  # 如无反向代理、确需直接开放端口监听（不推荐公网裸奔，需关闭 TRUST_PROXY）：
+  BIND_HOST=0.0.0.0 PORT=8000 TRUST_PROXY=false docker compose up -d --build
   ```
 - 检查运行状态与日志：
   ```bash
@@ -104,10 +104,11 @@ cd /opt/music
 npm install
 npm run build
 npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
-NODE_ENV=production PORT=8000 node server.mjs
+NODE_ENV=production PORT=8000 TRUST_PROXY=loopback node server.mjs
 ```
 
-> 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=8000 pm2 start server.mjs --name xinghai-fm`
+> - 在本机 Nginx / Caddy 反向代理后直接运行 Node 时建议保留 `TRUST_PROXY=loopback`（或 `TRUST_PROXY=1`），避免所有用户共用限速桶；前置 CDN + Nginx 两层代理可在 `.env` 设置 `TRUST_PROXY=2`。
+> - 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=8000 TRUST_PROXY=loopback pm2 start server.mjs --name xinghai-fm`
 
 ---
 

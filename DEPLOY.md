@@ -81,11 +81,11 @@ cd /opt/xinghai-fm
 docker compose up -d --build
 ```
 
-- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:8000`（不直接对公网开放端口，防止绕过防火墙暴露），供 Nginx / Caddy / Cloudflare Tunnel 反向代理使用。如需更换本地端口或临时对局域网开放（例如改用 `8080`）：
+- 默认仅绑定在宿主机本机回环地址 `127.0.0.1:8000`（不直接对公网开放端口，防止绕过防火墙暴露），供 Nginx / Caddy / Cloudflare Tunnel 反向代理使用，并默认通过 `TRUST_PROXY=1` 信任 1 层代理以按真实客户端 IP 独立限速。如需更换本地端口或临时直接对外开放端口（无反向代理直接公网访问时请务必设置 `TRUST_PROXY=false` 防止伪造请求头）：
   ```bash
   PORT=8080 docker compose up -d --build
   # 如无反向代理、确需直接开放端口监听（不推荐公网裸奔）：
-  BIND_HOST=0.0.0.0 PORT=8000 docker compose up -d --build
+  BIND_HOST=0.0.0.0 PORT=8000 TRUST_PROXY=false docker compose up -d --build
   ```
 - 检查运行状态与日志：
   ```bash
@@ -105,10 +105,11 @@ cd /opt/xinghai-fm
 npm install
 npm run build
 npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
-NODE_ENV=production PORT=8000 node server.mjs
+NODE_ENV=production PORT=8000 TRUST_PROXY=loopback node server.mjs
 ```
 
-> 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=8000 pm2 start server.mjs --name xinghai-fm`
+> - 若在 Nginx / Caddy 本机反向代理后直接运行 Node，建议保留 `TRUST_PROXY=loopback`（或 `TRUST_PROXY=1`），否则所有用户将共用 `127.0.0.1` 的限速与并发配额；若无代理直接公网监听，请去掉 `TRUST_PROXY` 或设为 `false`。
+> - 建议使用 `pm2` 守护进程常驻运行：`NODE_ENV=production PORT=8000 TRUST_PROXY=loopback pm2 start server.mjs --name xinghai-fm`
 
 ---
 
@@ -119,6 +120,7 @@ NODE_ENV=production PORT=8000 node server.mjs
 1. 将域名（如 `radio.example.com`）A 记录解析到您的服务器公网 IP。
 2. 参考仓库内的 `deploy/nginx.conf.example` 配置 Nginx 反向代理（或使用 Caddy / Cloudflare Tunnel 自动签发 SSL 证书）。
 3. **关键配置**：反向代理中必须对 `/api/stream` 和 `/api/webdav/stream` 关闭响应缓冲（`proxy_buffering off;`）并调大超时时间，避免收听过程中被代理主动断开。
+4. **多级代理与 `TRUST_PROXY`**：`docker-compose.yml` 默认传入 `TRUST_PROXY=1`（适配「单层 Nginx / Caddy → 容器」）。若前置了 Cloudflare / CDN 再到 Nginx（共两层代理），请在 `.env` 中设置 `TRUST_PROXY=2`（或填写代理网段/IP 列表），以确保限速与并发配额按真实访客 IP 隔离。
 
 ---
 
