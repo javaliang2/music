@@ -239,16 +239,25 @@ function rewriteHlsPlaylist(manifestText: string, stationId: string, baseUrl: st
 function applyPublicRelayCors(req: express.Request, res: express.Response): void {
   const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
   if (RELAY_ALLOWED_ORIGINS.size > 0) {
+    // 白名单模式下响应随 Origin 变化，无论是否命中都声明 Vary，避免中间缓存串用
+    res.vary('Origin'); // 追加而非覆盖，保留 compression 等中间件已设置的 Vary
     const normalizedReqOrigin = normalizeHttpOrigin(originHeader);
     if (normalizedReqOrigin && RELAY_ALLOWED_ORIGINS.has(normalizedReqOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', normalizedReqOrigin);
-      res.setHeader('Vary', 'Origin');
     }
   } else {
     res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Length, Accept-Ranges');
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    'Content-Type, Content-Length, Content-Range, Accept-Ranges'
+  );
+  if (req.method === 'OPTIONS') {
+    // 预检响应：允许 Range/Content-Type，并让浏览器缓存预检结果（Chrome 上限 7200s，Safari 更低）
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '7200');
+  }
 }
 
 function parseTrustProxy(raw?: string): boolean | number | string | undefined {
