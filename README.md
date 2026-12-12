@@ -97,7 +97,7 @@ docker compose up -d --build
   ```
   返回 `{"ok":true}` 即表示服务已就绪。
 
-### 方式 B：不使用 Docker，直接用 Node.js 22+ 启动
+### 方式 B：不使用 Docker，直接用 Node.js 24+ 启动
 
 ```bash
 cd /opt/music
@@ -133,7 +133,7 @@ docker compose up -d --build
 
 ### 2. 同步拉取最新代码 + 更新容器内 Node.js 小版本（推荐定期执行）
 
-使用 `--pull` 参数重新构建，可在拉取项目代码的同时自动获取 `node:22-alpine` 的最新安全补丁与小版本：
+使用 `--pull` 参数重新构建，可在拉取项目代码的同时自动获取 `node:24-alpine` 的最新安全补丁与小版本：
 
 ```bash
 cd /opt/music
@@ -148,7 +148,7 @@ docker compose up -d
 docker image prune -f
 ```
 
-> 若需要跨大版本升级 Node.js（例如从 Node 22 升级到 Node 24），请先修改 `Dockerfile` 中的 `FROM node:22-alpine`，再执行上述 `docker compose build --pull && docker compose up -d`。
+> 若需要跨大版本升级 Node.js（例如从 Node 24 升级到更高 LTS 版本），请先修改 `Dockerfile` 中的 `FROM node:24-alpine`，再执行上述 `docker compose build --pull && docker compose up -d`。
 
 ### 3. 纯 Node.js + pm2 部署方式的更新命令
 
