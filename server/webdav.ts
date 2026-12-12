@@ -1045,6 +1045,8 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     if (lastModified) res.setHeader('Last-Modified', lastModified);
     res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
     res.setHeader('Cache-Control', 'private, no-store');
+    // 让 nginx 对该响应关闭代理缓冲，避免整首歌先落盘；无需在网关里为此路径单独配置
+    res.setHeader('X-Accel-Buffering', 'no');
 
     if (isHeadRequest) {
       await upstream.body?.cancel().catch(() => {});
