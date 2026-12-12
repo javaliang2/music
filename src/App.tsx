@@ -753,7 +753,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#E4E9F2] pb-[calc(env(safe-area-inset-bottom)+7.5rem)] text-[#101319] dark:bg-[#1C222E] dark:text-[#F5F2EB] md:pb-32">
+    <div className="relative min-h-screen overflow-x-clip bg-[#E4E9F2] pb-[calc(env(safe-area-inset-bottom)+9rem)] text-[#101319] dark:bg-[#1C222E] dark:text-[#F5F2EB] md:pb-32">
       {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-36 -right-32 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />

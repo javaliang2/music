@@ -181,22 +181,39 @@ fun MiniPlayerBar(
         "${station?.frequency ?: "FM"} · ${station?.currentProgram ?: "华语音乐广播"}"
     }
 
+    val isActive = state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING
+    val outlineBrush = Brush.linearGradient(
+        listOf(
+            if (glass.isDark) Color(0xFFF05243) else AccentCrimson,
+            AccentCrimson.copy(alpha = if (isActive) 0.92f else 0.72f),
+        )
+    )
+
     GlassDockSurface(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 12.dp,
+                shape = RoundedCornerShape(22.dp),
+                ambientColor = AccentCrimson.copy(alpha = 0.35f),
+                spotColor = AccentCrimson.copy(alpha = 0.35f),
+            )
             .clickable(onClick = onOpenNowPlaying),
         shape = RoundedCornerShape(22.dp),
         shadowElevation = 10.dp,
+        borderWidth = 1.6.dp,
+        borderBrush = outlineBrush,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, AccentCrimson.copy(alpha = 0.38f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (activeTrack != null) {

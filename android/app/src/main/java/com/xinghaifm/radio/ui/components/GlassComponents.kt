@@ -145,9 +145,17 @@ fun GlassDockSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     @Suppress("UNUSED_PARAMETER") shadowElevation: Dp = 0.dp,
+    borderWidth: Dp = 0.9.dp,
+    borderBrush: Brush? = null,
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
+    val resolvedBorder = borderBrush ?: Brush.verticalGradient(
+        listOf(
+            glass.dockBorder,
+            if (glass.isDark) glass.cardBorderBottom else Color(0xFF0F172A).copy(alpha = 0.16f),
+        )
+    )
     Box(
         modifier = modifier
             .clip(shape)
@@ -158,13 +166,8 @@ fun GlassDockSurface(
                 )
             )
             .border(
-                width = 0.9.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        glass.dockBorder,
-                        if (glass.isDark) glass.cardBorderBottom else Color(0xFF0F172A).copy(alpha = 0.16f),
-                    )
-                ),
+                width = borderWidth,
+                brush = resolvedBorder,
                 shape = shape,
             ),
     ) {
