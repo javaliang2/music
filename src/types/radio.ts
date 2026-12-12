@@ -3,9 +3,9 @@ export type RegionCode =
   | 'mainland'
   | 'hongkong'
   | 'taiwan'
-  | 'macau'
   | 'southeast_asia'
   | 'americas_oceania'
+  | 'europe_americas'
   | 'global_net'
   | 'news';
 

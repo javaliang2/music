@@ -3,13 +3,13 @@ package com.xinghaifm.radio.model
 enum class RegionCode(val id: String, val label: String, val desc: String = "") {
     ALL("all", "全部地区"),
     MAINLAND("mainland", "中国大陆", "京沪穗深与国风民乐"),
-    HONGKONG("hongkong", "香港", "港台 RTHK 与粤语经典"),
+    HONGKONG("hongkong", "港澳", "港台 RTHK · 澳广与粤语经典"),
     TAIWAN("taiwan", "台湾", "台北独立民谣与流行网"),
     NEWS("news", "新闻时事", "央广 · 港台 · 第一财经直播"),
     SOUTHEAST_ASIA("southeast_asia", "新马华语", "988 · MY · YES 933"),
     AMERICAS_OCEANIA("americas_oceania", "北美澳新", "温哥华 · 多伦多 · 悉尼"),
-    GLOBAL_NET("global_net", "全球网络", "320K 高清华语与粤语流"),
-    MACAU("macau", "澳门", "珠澳双城与怀旧金曲");
+    EUROPE_AMERICAS("europe_americas", "欧美", "Capital · KEXP · Radio Paradise"),
+    GLOBAL_NET("global_net", "全球网络", "320K 高清华语与粤语流");
 
     companion object {
         val mobileCards: List<RegionCode> = listOf(
@@ -19,8 +19,8 @@ enum class RegionCode(val id: String, val label: String, val desc: String = "") 
             NEWS,
             SOUTHEAST_ASIA,
             AMERICAS_OCEANIA,
+            EUROPE_AMERICAS,
             GLOBAL_NET,
-            MACAU,
         )
     }
 }

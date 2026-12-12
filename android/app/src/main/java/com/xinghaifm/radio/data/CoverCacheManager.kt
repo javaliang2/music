@@ -94,6 +94,7 @@ fun resolveCoverLocation(station: RadioStation): CoverLocation {
         cityLower.contains("深圳") -> CoverLocation.SHENZHEN
         cityLower.contains("成都") -> CoverLocation.CHENGDU
         cityLower.contains("广州") || cityLower.contains("kwangtung") -> CoverLocation.GUANGZHOU
+        cityLower.contains("澳门") || cityLower.contains("macau") -> CoverLocation.MACAU
         cityLower.contains("香港") || cityLower.contains("hong kong") ||
             station.region == RegionCode.HONGKONG -> {
             if (station.genre == GenreCategory.CANTOPOP) CoverLocation.HONGKONG_NEON else CoverLocation.HONGKONG
@@ -104,7 +105,6 @@ fun resolveCoverLocation(station: RadioStation): CoverLocation {
             station.region == RegionCode.TAIWAN -> {
             if (station.genre == GenreCategory.INDIE) CoverLocation.TAIPEI_NIGHT else CoverLocation.TAIPEI
         }
-        cityLower.contains("澳门") || station.region == RegionCode.MACAU -> CoverLocation.MACAU
         cityLower.contains("新加坡") || cityLower.contains("singapore") -> CoverLocation.SINGAPORE
         cityLower.contains("bidayuh") -> CoverLocation.SARAWAK
         cityLower.contains("吉隆坡") || cityLower.contains("马来西亚") -> CoverLocation.KUALA_LUMPUR
@@ -123,6 +123,7 @@ fun resolveCoverLocation(station: RadioStation): CoverLocation {
         station.genre == GenreCategory.JAZZ -> CoverLocation.JAZZ_SCENE
         station.genre == GenreCategory.INDIE -> CoverLocation.INDIE_SCENE
         station.genre == GenreCategory.NEWS || station.region == RegionCode.NEWS -> CoverLocation.NEWS_SCENE
+        station.region == RegionCode.EUROPE_AMERICAS -> CoverLocation.NEW_YORK
         station.region == RegionCode.AMERICAS_OCEANIA -> CoverLocation.VANCOUVER
         station.region == RegionCode.SOUTHEAST_ASIA -> CoverLocation.SINGAPORE
         station.region == RegionCode.MAINLAND -> CoverLocation.BEIJING

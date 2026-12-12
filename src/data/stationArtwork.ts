@@ -56,6 +56,7 @@ export function resolveStationArtworkUrl(station: RadioStation): string {
   ) {
     return STATION_ARTWORK_MAP.guangzhou;
   }
+  if (city.includes('澳门') || city.includes('macau')) return STATION_ARTWORK_MAP.macau;
   if (city.includes('香港') || city.includes('hong kong') || station.region === 'hongkong') {
     return STATION_ARTWORK_MAP.hongkong;
   }
@@ -68,7 +69,6 @@ export function resolveStationArtworkUrl(station: RadioStation): string {
   ) {
     return STATION_ARTWORK_MAP.taipei;
   }
-  if (city.includes('澳门') || station.region === 'macau') return STATION_ARTWORK_MAP.macau;
   if (city.includes('新加坡') || city.includes('singapore')) return STATION_ARTWORK_MAP.singapore;
   if (city.includes('吉隆坡') || city.includes('马来西亚') || city.includes('bidayuh')) {
     return STATION_ARTWORK_MAP.kualalumpur;
@@ -94,7 +94,8 @@ export function resolveStationArtworkUrl(station: RadioStation): string {
     city.includes('california') ||
     city.includes('new york') ||
     city.includes('british columbia') ||
-    station.region === 'americas_oceania'
+    station.region === 'americas_oceania' ||
+    station.region === 'europe_americas'
   ) {
     return STATION_ARTWORK_MAP.northamerica;
   }

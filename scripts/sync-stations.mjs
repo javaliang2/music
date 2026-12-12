@@ -26,9 +26,9 @@ const REGION_TO_KT = {
   mainland: 'RegionCode.MAINLAND',
   hongkong: 'RegionCode.HONGKONG',
   taiwan: 'RegionCode.TAIWAN',
-  macau: 'RegionCode.MACAU',
   southeast_asia: 'RegionCode.SOUTHEAST_ASIA',
   americas_oceania: 'RegionCode.AMERICAS_OCEANIA',
+  europe_americas: 'RegionCode.EUROPE_AMERICAS',
   global_net: 'RegionCode.GLOBAL_NET',
   news: 'RegionCode.NEWS',
 };

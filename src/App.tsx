@@ -44,11 +44,11 @@ import type { WebDavConnectionInfo, WebDavEntry, WebDavTrack } from './types/web
 const REGION_FILTERS: { id: RegionCode; label: string }[] = [
   { id: 'all', label: '全部地区' },
   { id: 'mainland', label: '中国大陆' },
-  { id: 'hongkong', label: '香港' },
+  { id: 'hongkong', label: '港澳' },
   { id: 'taiwan', label: '台湾' },
-  { id: 'macau', label: '澳门' },
   { id: 'southeast_asia', label: '新马华语' },
   { id: 'americas_oceania', label: '北美澳新' },
+  { id: 'europe_americas', label: '欧美' },
   { id: 'global_net', label: '全球网络' },
   { id: 'news', label: '新闻时事' },
 ];
@@ -66,13 +66,13 @@ const GENRE_FILTERS: { id: GenreCategory; label: string }[] = [
 
 const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc: string }[] = [
   { id: 'mainland', label: '中国大陆', desc: '京沪穗深与国风民乐' },
-  { id: 'hongkong', label: '香港', desc: '港台 RTHK 与粤语经典' },
+  { id: 'hongkong', label: '港澳', desc: '港台 RTHK · 澳广与粤语经典' },
   { id: 'taiwan', label: '台湾', desc: '台北独立民谣与流行网' },
   { id: 'news', label: '新闻时事', desc: '央广 · 港台 · 第一财经直播' },
   { id: 'southeast_asia', label: '新马华语', desc: '988 · MY · YES 933' },
   { id: 'americas_oceania', label: '北美澳新', desc: '温哥华 · 多伦多 · 悉尼' },
+  { id: 'europe_americas', label: '欧美', desc: 'Capital · KEXP · Radio Paradise' },
   { id: 'global_net', label: '全球网络', desc: '320K 高清华语与粤语流' },
-  { id: 'macau', label: '澳门', desc: '珠澳双城与怀旧金曲' },
 ];
 
 export default function App() {
@@ -370,9 +370,9 @@ export default function App() {
       mainland: 0,
       hongkong: 0,
       taiwan: 0,
-      macau: 0,
       southeast_asia: 0,
       americas_oceania: 0,
+      europe_americas: 0,
       global_net: 0,
       news: 0,
     };
@@ -1124,7 +1124,7 @@ export default function App() {
 
                       <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#3F4554] dark:text-[#C4CCD9]">
                         {activeStation?.description ||
-                          '汇集中国大陆、港澳台、新马、北美、澳新及全球高清华语音乐广播与实时新闻频率，随手调谐跨时区的城市声景。'}
+                          '汇集中国大陆、港澳台、新马、北美、澳新及欧美精选音乐广播与实时新闻频率，随手调谐跨时区的城市声景。'}
                       </p>
 
                       {/* Primary & Secondary Actions */}
@@ -1370,9 +1370,9 @@ export default function App() {
                     </div>
                   </div>
                   <div className="px-5 py-4">
-                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">覆盖全球华语</div>
+                    <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">覆盖全球声景</div>
                     <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                      中港澳台 · 新马 · 北美 · 新闻时事
+                      中港澳台 · 新马 · 欧美 · 北美
                     </div>
                   </div>
                   <div className="px-5 py-4">
@@ -1814,7 +1814,7 @@ export default function App() {
                 onClick={() => handleDesktopRegionSelect('hongkong')}
                 className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
-                香港
+                港澳
               </button>
               <button
                 type="button"
@@ -1836,6 +1836,13 @@ export default function App() {
                 className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
               >
                 新马华语
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDesktopRegionSelect('europe_americas')}
+                className="hover:text-[#18191C] dark:hover:text-[#D1D5DB]"
+              >
+                欧美
               </button>
               <button
                 type="button"
