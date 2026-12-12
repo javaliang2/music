@@ -278,6 +278,9 @@ private fun XinghaiMainScaffold(
                         onSelectRegion = viewModel::setRegionFilter,
                         onSwitchToExplore = { viewModel.selectTab(AppTab.EXPLORE) },
                         onNextStation = viewModel::playNext,
+                        onAddCustomStation = viewModel::addCustomRadioStation,
+                        onDeleteCustomStation = viewModel::deleteCustomRadioStation,
+                        onClearCustomStations = viewModel::clearCustomRadioStations,
                     )
                     AppTab.EXPLORE -> ExploreTabScreen(
                         state = state,
@@ -289,6 +292,9 @@ private fun XinghaiMainScaffold(
                         onPlayStation = viewModel::playStation,
                         onToggleFavorite = viewModel::toggleFavorite,
                         onOpenDetail = viewModel::setDetailStation,
+                        onAddCustomStation = viewModel::addCustomRadioStation,
+                        onDeleteCustomStation = viewModel::deleteCustomRadioStation,
+                        onClearCustomStations = viewModel::clearCustomRadioStations,
                     )
                     AppTab.FAVORITES -> FavoritesTabScreen(
                         state = state,
@@ -297,6 +303,7 @@ private fun XinghaiMainScaffold(
                         onToggleFavorite = viewModel::toggleFavorite,
                         onOpenDetail = viewModel::setDetailStation,
                         onExploreClick = { viewModel.selectTab(AppTab.EXPLORE) },
+                        onDeleteCustomStation = viewModel::deleteCustomRadioStation,
                     )
                     AppTab.LIBRARY -> LibraryTabScreen(
                         state = state,
@@ -440,6 +447,11 @@ private fun XinghaiMainScaffold(
                 onDismiss = { viewModel.setDetailStation(null) },
                 onPlay = { viewModel.playStation(station) },
                 onToggleFavorite = { viewModel.toggleFavorite(station.id) },
+                onDeleteCustom = if (station.isCustom) {
+                    { viewModel.deleteCustomRadioStation(station.id) }
+                } else {
+                    null
+                },
             )
         }
     }

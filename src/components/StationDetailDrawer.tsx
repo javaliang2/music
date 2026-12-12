@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, Heart, Pause, Play, Radio, X } from 'lucide-react';
+import { CalendarClock, Heart, Pause, Play, Radio, Trash2, X } from 'lucide-react';
 import type { PlaybackStatus, RadioStation } from '../types/radio.ts';
 import { StationArtwork } from './StationArtwork.tsx';
 
@@ -12,6 +12,7 @@ interface StationDetailDrawerProps {
   onClose: () => void;
   onPlay: (station: RadioStation) => void;
   onToggleFavorite: (id: string) => void;
+  onDeleteCustom?: (station: RadioStation) => void;
 }
 
 export function StationDetailDrawer({
@@ -23,6 +24,7 @@ export function StationDetailDrawer({
   onClose,
   onPlay,
   onToggleFavorite,
+  onDeleteCustom,
 }: StationDetailDrawerProps) {
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -174,6 +176,21 @@ export function StationDetailDrawer({
                 />
                 <span>{isFavorite ? '已收藏' : '收藏'}</span>
               </button>
+
+              {station.isCustom && onDeleteCustom && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteCustom(station);
+                    onClose();
+                  }}
+                  aria-label={`删除自定义电台 ${station.name}`}
+                  className="ios-glass-control flex h-12 items-center justify-center gap-1.5 rounded-2xl border px-3.5 text-sm font-medium text-[#DC2626] transition-transform active:scale-[0.98] dark:text-[#F87171] sm:h-11"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>删除</span>
+                </button>
+              )}
             </div>
           </div>
 

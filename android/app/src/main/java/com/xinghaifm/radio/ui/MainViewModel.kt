@@ -85,6 +85,7 @@ enum class AppTab(val label: String) {
 
 data class RadioUiState(
     val stations: List<RadioStation> = StationCatalog.curatedStations,
+    val customStations: List<RadioStation> = emptyList(),
     val activeTab: AppTab = AppTab.DISCOVER,
     val regionFilter: RegionCode = RegionCode.ALL,
     val genreFilter: GenreCategory = GenreCategory.ALL,
@@ -322,9 +323,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var trackEnhanceJob: Job? = null
 
     private fun buildInitialState(): RadioUiState {
+        val customRadio = prefs.loadCustomRadioStations()
+        PlaybackBridge.customStations = customRadio
+        val combinedStations = StationCatalog.curatedStations + customRadio
+
         val lastStation = prefs.loadLastStationId()
-            ?.let { id -> StationCatalog.curatedStations.find { it.id == id } }
-            ?: StationCatalog.curatedStations.firstOrNull()
+            ?.let { id -> combinedStations.find { it.id == id } }
+            ?: combinedStations.firstOrNull()
         val snapshot = prefs.loadResumeSnapshot()
         val profiles = secureCreds.loadProfiles()
         val activeProfileId = secureCreds.getActiveProfileId()
@@ -341,8 +346,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: combinedTv.firstOrNull()
 
         return RadioUiState(
+            stations = combinedStations,
+            customStations = customRadio,
+            coverCacheTotal = combinedStations.size,
             currentStation = snapshot?.stationId
-                ?.let { id -> StationCatalog.curatedStations.find { it.id == id } }
+                ?.let { id -> combinedStations.find { it.id == id } }
                 ?: lastStation,
             sourceMode = if (restoredTrack != null) initialMode else SourceMode.RADIO,
             currentTrack = restoredTrack,
@@ -430,6 +438,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 wantsPlayback = true
                 pausedAtMs = 0L
                 pausedRadioCleanupJob?.cancel()
+                _uiState.update { it.copy(tvPauseSignal = it.tvPauseSignal + 1L) }
             } else if (!serviceRecovering) {
                 wantsPlayback = false
                 if (pausedAtMs == 0L) {
@@ -2458,6 +2467,155 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING || state.isReconnecting) {
             pausePlayback()
+        }
+    }
+
+    fun addCustomRadioStation(
+        rawName: String,
+        rawUrl: String,
+        rawFrequency: String,
+        rawCity: String,
+        genre: GenreCategory,
+        playAfterAdd: Boolean,
+    ): Pair<Boolean, String> {
+        val normalizedUrl = M3uParser.normalizeHttpUrl(rawUrl)
+            ?: return false to "请输入有效的 http:// 或 https:// 电台直播流地址"
+        val currentCustom = _uiState.value.customStations
+        if (currentCustom.any { it.streamUrl.equals(normalizedUrl, ignoreCase = true) }) {
+            return false to "该电台直播流地址已存在于自定义分类中"
+        }
+
+        val parsedHost = runCatching { Uri.parse(normalizedUrl).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+        val cleanName = rawName.trim().ifBlank { parsedHost.ifBlank { "自定义电台" } }.take(40)
+        val rawFreqClean = rawFrequency.trim().removePrefix("FM").removePrefix("fm").trim()
+        val parsedFreq = rawFreqClean.toFloatOrNull()
+        val freqNum = if (parsedFreq != null && parsedFreq.isFinite()) {
+            parsedFreq.coerceIn(87.5f, 108.0f)
+        } else {
+            val hash = normalizedUrl.fold(0) { acc, ch -> (acc * 31 + ch.code) and 0x7fffffff }
+            (88.0f + (hash % 190) / 10.0f)
+        }
+        val freqLabel = when {
+            parsedFreq != null && parsedFreq.isFinite() -> "FM ${"%.1f".format(java.util.Locale.US, freqNum)}"
+            rawFrequency.trim().isNotEmpty() -> rawFrequency.trim().take(12)
+            else -> "WEB"
+        }
+        val city = rawCity.trim().ifBlank { "自定义" }.take(20)
+        val isHls = normalizedUrl.contains(".m3u8", ignoreCase = true)
+        val lower = normalizedUrl.lowercase()
+        val codec = when {
+            isHls -> "HLS"
+            ".aac" in lower || "aac" in lower -> "AAC"
+            ".ogg" in lower -> "OGG"
+            ".flac" in lower -> "FLAC"
+            else -> "MP3"
+        }
+        val effectiveGenre = if (genre == GenreCategory.ALL) GenreCategory.POP else genre
+        val stationId = "custom_${System.currentTimeMillis().toString(36)}_${(normalizedUrl.hashCode() ushr 1).toString(36)}"
+
+        val station = RadioStation(
+            id = stationId,
+            name = cleanName,
+            subtitle = "用户自定义直播源",
+            frequency = freqLabel,
+            frequencyNum = freqNum,
+            region = RegionCode.CUSTOM,
+            city = city,
+            genre = effectiveGenre,
+            language = "自选",
+            streamUrl = normalizedUrl,
+            isHls = isHls,
+            codec = codec,
+            bitrate = 128,
+            description = "由用户手动添加的广播流地址，支持随时收听与删除。",
+            currentProgram = "自定义直播流",
+            artworkKey = "studio",
+            featured = false,
+            schedule = emptyList(),
+            isCustom = true,
+        )
+
+        val nextCustom = listOf(station) + currentCustom
+        val combined = StationCatalog.curatedStations + nextCustom
+        PlaybackBridge.customStations = nextCustom
+        prefs.saveCustomRadioStations(nextCustom)
+        _uiState.update {
+            it.copy(
+                customStations = nextCustom,
+                stations = combined,
+                regionFilter = RegionCode.CUSTOM,
+                genreFilter = GenreCategory.ALL,
+            )
+        }
+        if (playAfterAdd) {
+            playStation(station)
+        }
+        return true to "已添加「$cleanName」到自定义电台"
+    }
+
+    fun deleteCustomRadioStation(stationId: String) {
+        removeCustomRadioStationsByIds(setOf(stationId))
+    }
+
+    fun clearCustomRadioStations() {
+        val ids = _uiState.value.customStations.mapTo(mutableSetOf()) { it.id }
+        if (ids.isEmpty()) return
+        removeCustomRadioStationsByIds(ids)
+    }
+
+    private fun removeCustomRadioStationsByIds(removedIds: Set<String>) {
+        if (removedIds.isEmpty()) return
+        val state = _uiState.value
+        val nextCustom = state.customStations.filterNot { it.id in removedIds }
+        val combined = StationCatalog.curatedStations + nextCustom
+        val fallback = combined.firstOrNull()
+        val nextFavorites = state.favorites.filterNot { it in removedIds }
+        val nextRecents = state.recentIds.filterNot { it in removedIds }
+
+        PlaybackBridge.customStations = nextCustom
+        prefs.saveCustomRadioStations(nextCustom)
+        if (nextFavorites.size != state.favorites.size) {
+            prefs.saveFavorites(nextFavorites)
+        }
+        if (nextRecents.size != state.recentIds.size) {
+            prefs.saveRecentIds(nextRecents)
+        }
+
+        val activeRemoved = state.currentStation?.id in removedIds
+        if (activeRemoved && state.sourceMode == SourceMode.RADIO) {
+            pausedRadioCleanupJob?.cancel()
+            wantsPlayback = false
+            PlaybackBridge.serviceWantsRadioPlayback = false
+            PlaybackBridge.clearRadioRecoveryState()
+            cancelRadioRecoveryInService()
+            activeController()?.let { ctrl ->
+                runCatching {
+                    ctrl.pause()
+                    ctrl.stop()
+                }
+            }
+        }
+        val nextCurrent = if (activeRemoved) fallback else state.currentStation
+        if (activeRemoved && nextCurrent != null) {
+            prefs.saveLastStationId(nextCurrent.id)
+        }
+
+        _uiState.update { s ->
+            s.copy(
+                customStations = nextCustom,
+                stations = combined,
+                favorites = nextFavorites,
+                recentIds = nextRecents,
+                currentStation = nextCurrent,
+                detailStation = if (s.detailStation?.id in removedIds) null else s.detailStation,
+                status = if (activeRemoved && s.sourceMode == SourceMode.RADIO) PlaybackStatus.IDLE else s.status,
+                errorMessage = if (activeRemoved && s.sourceMode == SourceMode.RADIO) null else s.errorMessage,
+                isReconnecting = if (activeRemoved && s.sourceMode == SourceMode.RADIO) false else s.isReconnecting,
+                reconnectSecondsLeft = if (activeRemoved && s.sourceMode == SourceMode.RADIO) 0 else s.reconnectSecondsLeft,
+            )
+        }
+        if (activeRemoved) {
+            saveCurrentResumeSnapshot(0L)
         }
     }
 

@@ -9,7 +9,8 @@ enum class RegionCode(val id: String, val label: String, val desc: String = "") 
     SOUTHEAST_ASIA("southeast_asia", "新马华语", "988 · MY · YES 933"),
     AMERICAS_OCEANIA("americas_oceania", "北美澳新", "温哥华 · 多伦多 · 悉尼"),
     EUROPE_AMERICAS("europe_americas", "欧美", "Capital · KEXP · Radio Paradise"),
-    GLOBAL_NET("global_net", "全球网络", "320K 高清华语与粤语流");
+    GLOBAL_NET("global_net", "全球网络", "320K 高清华语与粤语流"),
+    CUSTOM("custom", "自定义", "手动添加与管理个人电台源");
 
     companion object {
         val mobileCards: List<RegionCode> = listOf(
@@ -21,6 +22,7 @@ enum class RegionCode(val id: String, val label: String, val desc: String = "") 
             AMERICAS_OCEANIA,
             EUROPE_AMERICAS,
             GLOBAL_NET,
+            CUSTOM,
         )
     }
 }
@@ -65,6 +67,7 @@ data class RadioStation(
     val artworkKey: String? = null,
     val featured: Boolean = false,
     val schedule: List<ProgramSlot> = emptyList(),
+    val isCustom: Boolean = false,
 )
 
 enum class PlaybackStatus {

@@ -660,7 +660,10 @@ export function useRadioPlayer(
       const requiresMseCorsProxy =
         hlsViaMse && /ngcdn\d*\.cnr\.cn/i.test(selectedUrl);
 
+      const allowServerProxy = !station.isCustom;
+
       const useHlsProxy =
+        allowServerProxy &&
         selectedIsHls &&
         (forceHlsProxy ||
           attempt === 1 ||
@@ -681,6 +684,7 @@ export function useRadioPlayer(
         /(\.|^)streamtheworld\.com$/i.test(streamHost);
 
       const useStreamProxy =
+        allowServerProxy &&
         !selectedIsHls &&
         (attempt === 1 ||
           station.requiresProxy ||
@@ -867,7 +871,7 @@ export function useRadioPlayer(
                 return;
               }
 
-              if (!hlsProxyUsedRef.current) {
+              if (!hlsProxyUsedRef.current && !station.isCustom) {
                 destroyHls();
                 startRadioPlayback(
                   station,
@@ -1402,7 +1406,7 @@ export function useRadioPlayer(
           return;
         }
 
-        if (reconnectAttemptRef.current === 0 && step === 0) {
+        if (reconnectAttemptRef.current === 0 && step === 0 && !station.isCustom) {
           startRadioPlayback(
             station,
             1,
@@ -2068,6 +2072,48 @@ export function useRadioPlayer(
     }
   }, [clearReconnectState, getActiveAudio, isReconnecting, status]);
 
+  const handleStationsRemoved = useCallback(
+    (removedIds: string[], fallbackStation: RadioStation | null) => {
+      if (removedIds.length === 0) return;
+      const removedSet = new Set(removedIds);
+      setFavorites((prev) => {
+        const next = prev.filter((id) => !removedSet.has(id));
+        if (next.length === prev.length) return prev;
+        try {
+          localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage error
+        }
+        return next;
+      });
+      setRecentIds((prev) => {
+        const next = prev.filter((id) => !removedSet.has(id));
+        if (next.length === prev.length) return prev;
+        try {
+          localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage error
+        }
+        return next;
+      });
+
+      if (currentStationRef.current && removedSet.has(currentStationRef.current.id)) {
+        if (sourceModeRef.current === 'radio') {
+          wantsPlaybackRef.current = false;
+          interruptedByOfflineRef.current = false;
+          clearReconnectState();
+          destroyHls();
+          stopAudioElement(nativeAudioRef.current);
+          stopAudioElement(dspAudioRef.current);
+          setStatus('idle');
+          setErrorMessage(null);
+        }
+        setCurrentStation(fallbackStation);
+      }
+    },
+    [clearReconnectState, destroyHls, stopAudioElement]
+  );
+
   const playNext = useCallback(() => {
     autoSwitchedForBgRef.current = false;
     unlockDspSync();
@@ -2408,6 +2454,7 @@ export function useRadioPlayer(
     playWebDavTrack,
     clearWebDavPlayback,
     pauseForExternalMedia,
+    handleStationsRemoved,
     togglePlayPause,
     playNext,
     playPrev,

@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.EqPreset
+import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.LibrarySubTab
 import com.xinghaifm.radio.model.LocalGroupBy
+import com.xinghaifm.radio.model.RadioStation
+import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SourceMode
 import com.xinghaifm.radio.model.ThemePreference
 import com.xinghaifm.radio.model.TrackPlayMode
@@ -421,6 +424,76 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_TV_SUBSCRIPTIONS, arr.toString()).apply()
     }
 
+    fun loadCustomRadioStations(): List<RadioStation> {
+        val raw = prefs.getString(KEY_CUSTOM_RADIO_STATIONS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    val url = M3uParser.normalizeHttpUrl(obj.optString("streamUrl")) ?: continue
+                    if (id.isEmpty() || name.isEmpty()) continue
+                    val genreId = obj.optString("genre", GenreCategory.POP.id)
+                    val genre = GenreCategory.entries
+                        .firstOrNull { it != GenreCategory.ALL && it.id == genreId }
+                        ?: GenreCategory.POP
+                    val isHls = obj.optBoolean("isHls", url.contains(".m3u8", ignoreCase = true))
+                    val freqNum = obj.optDouble("frequencyNum", 98.8).toFloat().coerceIn(87.5f, 108.0f)
+                    add(
+                        RadioStation(
+                            id = id,
+                            name = name,
+                            subtitle = obj.optString("subtitle", "用户自定义直播源"),
+                            frequency = obj.optString("frequency", "WEB"),
+                            frequencyNum = freqNum,
+                            region = RegionCode.CUSTOM,
+                            city = obj.optString("city", "自定义").ifBlank { "自定义" },
+                            genre = genre,
+                            language = obj.optString("language", "自选"),
+                            streamUrl = url,
+                            isHls = isHls,
+                            codec = obj.optString("codec", if (isHls) "HLS" else "AUDIO").ifBlank { "AUDIO" },
+                            bitrate = obj.optInt("bitrate", 128).coerceAtLeast(32),
+                            description = obj.optString("description", "由用户手动添加的广播流地址，支持随时删改。"),
+                            currentProgram = obj.optString("currentProgram", "自定义直播流"),
+                            artworkKey = "studio",
+                            featured = false,
+                            schedule = emptyList(),
+                            isCustom = true,
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomRadioStations(stations: List<RadioStation>) {
+        val arr = JSONArray()
+        stations.forEach { st ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", st.id)
+                    put("name", st.name)
+                    put("subtitle", st.subtitle)
+                    put("frequency", st.frequency)
+                    put("frequencyNum", st.frequencyNum.toDouble())
+                    put("city", st.city)
+                    put("genre", st.genre.id)
+                    put("language", st.language)
+                    put("streamUrl", st.streamUrl)
+                    put("isHls", st.isHls)
+                    put("codec", st.codec)
+                    put("bitrate", st.bitrate)
+                    put("description", st.description)
+                    put("currentProgram", st.currentProgram)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_CUSTOM_RADIO_STATIONS, arr.toString()).apply()
+    }
+
     companion object {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_RECENT = "recent_ids"
@@ -450,6 +523,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_LAST_TV_CHANNEL = "last_tv_channel_id"
         private const val KEY_CUSTOM_TV_CHANNELS = "custom_tv_channels"
         private const val KEY_TV_SUBSCRIPTIONS = "tv_m3u_subscriptions"
+        private const val KEY_CUSTOM_RADIO_STATIONS = "custom_radio_stations"
         private const val KEY_PAUSE_AUTO_EXIT_MINUTES = "pause_auto_exit_minutes"
         const val DEFAULT_PAUSE_AUTO_EXIT_MINUTES = 10
     }

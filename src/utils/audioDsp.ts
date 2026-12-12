@@ -3,7 +3,7 @@ import type { AudioSettings, BoostDb, EqPreset } from '../types/radio.ts';
 export const AUDIO_SETTINGS_KEY = 'soundisle_audio_settings_v1';
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
-  eqPreset: 'flat',
+  eqPreset: 'balanced',
   boostDb: 0,
   preferHighQuality: true,
   smartIosRouting: true,
@@ -73,7 +73,7 @@ export const EQ_PRESET_CONFIGS: Record<EqPreset, EqPresetConfig> = {
   },
 };
 
-export const EQ_PRESET_ORDER: EqPreset[] = ['flat', 'balanced', 'vocal', 'bass'];
+export const EQ_PRESET_ORDER: EqPreset[] = ['balanced', 'bass', 'vocal', 'flat'];
 
 export const BOOST_OPTIONS: { db: BoostDb; label: string }[] = [
   { db: 0, label: '标准' },
@@ -95,7 +95,7 @@ export function readStoredAudioSettings(): AudioSettings {
     if (!raw) return DEFAULT_AUDIO_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AudioSettings>;
     const eqPreset: EqPreset =
-      parsed.eqPreset && parsed.eqPreset in EQ_PRESET_CONFIGS ? parsed.eqPreset : 'flat';
+      parsed.eqPreset && parsed.eqPreset in EQ_PRESET_CONFIGS ? parsed.eqPreset : 'balanced';
     const boostDb: BoostDb =
       parsed.boostDb === 0 || parsed.boostDb === 3 || parsed.boostDb === 6 ? parsed.boostDb : 0;
     return {

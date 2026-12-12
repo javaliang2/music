@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   Folder,
-  HardDrive,
   Loader2,
   Pause,
   Play,
@@ -47,26 +46,23 @@ const PRESET_PROVIDERS = [
     label: 'Alist / OpenList',
     serverUrl: 'https://your-alist-domain.com/dav',
     basePath: '/音乐',
-    hint: 'Alist 默认 WebDAV 端点通常以 /dav 结尾，可使用管理员或只读账号登录。',
   },
   {
     id: 'jianguoyun',
-    label: '坚果云 Jianguoyun',
+    label: '坚果云',
     serverUrl: 'https://dav.jianguoyun.com/dav/',
     basePath: '/我的音乐',
-    hint: '坚果云需在网页端「账户信息 → 安全选项」生成第三方应用专用密码。',
   },
   {
     id: 'nas',
-    label: 'Nextcloud / 群晖 NAS',
+    label: '群晖 / Nextcloud',
     serverUrl: 'https://nas.example.com:5006',
     basePath: '/music',
-    hint: '群晖 HTTPS WebDAV 默认端口为 5006；Nextcloud 地址格式为 /remote.php/dav/files/用户名。',
   },
 ];
 
 function formatFileSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return '未知大小';
+  if (!bytes || bytes <= 0) return '';
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -91,7 +87,6 @@ export function PersonalLibrarySection({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedPresetHint, setSelectedPresetHint] = useState(PRESET_PROVIDERS[0].hint);
   const [searchQuery, setSearchQuery] = useState('');
 
   const folders = useMemo(
@@ -140,7 +135,6 @@ export function PersonalLibrarySection({
   const applyPreset = (preset: (typeof PRESET_PROVIDERS)[number]) => {
     setServerUrl(preset.serverUrl);
     setBasePath(preset.basePath);
-    setSelectedPresetHint(preset.hint);
   };
 
   const handlePlayAll = () => {
@@ -161,224 +155,189 @@ export function PersonalLibrarySection({
 
   if (!session) {
     return (
-      <section className="py-5 md:py-14" aria-label="WebDAV 个人音乐库连接">
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:gap-10">
-          {/* Left: Editorial Overview & Supported Providers */}
-          <div className="lg:col-span-5">
-            <div className="flex items-center gap-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              <HardDrive className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-              <span>WebDAV 私人云端曲库</span>
-            </div>
+      <section className="py-4 md:py-8" aria-label="个人 WebDAV 曲库">
+        <div className="flex flex-col justify-between gap-4 border-b border-black/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
+          <h1 className="font-serif-editorial text-2xl font-bold tracking-tight text-[#18191C] dark:text-[#F5F2EB] md:text-3xl">
+            个人曲库
+          </h1>
 
-            <h1 className="font-serif-editorial mt-2.5 text-2xl font-bold tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB] sm:text-4xl">
-              连接你的个人音乐库
-            </h1>
-            <p className="mt-4 text-[15px] leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
-              通过标准 WebDAV 协议直连私有云盘或 NAS 中的音乐文件夹，支持在线播放 FLAC、ALAC/M4A、AIFF、AAC、MP3、WAV 与 OGG 音频并随时与广播电台无缝切换。
-            </p>
-
-            <div className="mt-6 border-t border-black/10 pt-5 dark:border-white/10 sm:mt-8 sm:pt-6">
-              <div className="mb-3 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                常见服务地址模板
-              </div>
-              <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap">
-                {PRESET_PROVIDERS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyPreset(preset)}
-                    className="ios-glass-control min-h-10 rounded-full px-3.5 py-2 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB]"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 text-xs leading-relaxed text-[#5A606D] dark:text-[#9CA3AF]">
-                {selectedPresetHint}
-              </p>
-            </div>
-
-            <div className="ios-glass-card mt-6 grid grid-cols-2 divide-x divide-black/[0.08] rounded-2xl py-4 text-xs dark:divide-white/[0.1] sm:mt-8">
-              <div className="px-4">
-                <div className="text-[#5A606D] dark:text-[#9CA3AF]">支持音频格式</div>
-                <div className="font-mono-tuner mt-1 font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                  FLAC · ALAC/M4A · AIFF · WAV
-                </div>
-              </div>
-              <div className="px-4">
-                <div className="text-[#5A606D] dark:text-[#9CA3AF]">凭据与隐私</div>
-                <div className="mt-1 font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                  仅内存会话中继，不落盘保存密码
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: WebDAV Connection Form */}
-          <div className="lg:col-span-7">
-            <form
-              onSubmit={handleSubmit}
-              className="ios-glass-card rounded-[28px] p-5 sm:p-8"
-            >
-              <h2 className="font-serif-editorial text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-                配置 WebDAV 连接
-              </h2>
-              <p className="mt-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-                需要公网可访问的 HTTPS / HTTP WebDAV 地址（本机局域网地址需通过内网穿透暴露）。
-              </p>
-
-              <div className="mt-6 space-y-5">
-                <div>
-                  <label
-                    htmlFor="webdav-url"
-                    className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
-                  >
-                    WebDAV 服务器地址
-                  </label>
-                  <input
-                    id="webdav-url"
-                    type="url"
-                    inputMode="url"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    required
-                    value={serverUrl}
-                    onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder="https://dav.example.com/dav"
-                    className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="webdav-path"
-                    className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
-                  >
-                    音乐根目录路径（选填）
-                  </label>
-                  <input
-                    id="webdav-path"
-                    type="text"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={basePath}
-                    onChange={(e) => setBasePath(e.target.value)}
-                    placeholder="/Music 或 /"
-                    className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="webdav-user"
-                      className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
-                    >
-                      用户名
-                    </label>
-                    <input
-                      id="webdav-user"
-                      type="text"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      autoComplete="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="WebDAV 账号"
-                      className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="webdav-pass"
-                      className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
-                    >
-                      访问密码 / 应用密码
-                    </label>
-                    <div className="relative mt-1.5">
-                      <input
-                        id="webdav-pass"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="输入密码"
-                        className="ios-glass-inset h-11 w-full rounded-2xl pr-11 pl-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-2 text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="ios-glass-btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
-                  >
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        <span>正在验证并读取曲库目录…</span>
-                      </>
-                    ) : (
-                      <span>连接个人曲库</span>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </form>
+          <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
+            {PRESET_PROVIDERS.map((preset) => {
+              const isSelected = serverUrl.trim() === preset.serverUrl;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  className={`min-h-10 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                    isSelected
+                      ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
+                      : 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="ios-glass-card mt-6 rounded-[28px] p-5 sm:p-7"
+        >
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            <div className="md:col-span-8">
+              <label
+                htmlFor="webdav-url"
+                className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+              >
+                WebDAV 地址
+              </label>
+              <input
+                id="webdav-url"
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder="https://dav.example.com/dav"
+                className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label
+                htmlFor="webdav-path"
+                className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+              >
+                根目录路径
+              </label>
+              <input
+                id="webdav-path"
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={basePath}
+                onChange={(e) => setBasePath(e.target.value)}
+                placeholder="/"
+                className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 items-end gap-4 md:grid-cols-12">
+            <div className="md:col-span-4">
+              <label
+                htmlFor="webdav-user"
+                className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+              >
+                用户名
+              </label>
+              <input
+                id="webdav-user"
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="账号"
+                className="ios-glass-inset mt-1.5 h-11 w-full rounded-2xl px-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+              />
+            </div>
+
+            <div className="md:col-span-5">
+              <label
+                htmlFor="webdav-pass"
+                className="block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+              >
+                密码
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id="webdav-pass"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="访问密码或应用密码"
+                  className="ios-glass-inset h-11 w-full rounded-2xl pr-11 pl-3.5 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="ios-glass-btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white whitespace-nowrap transition-transform active:scale-[0.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>连接中…</span>
+                  </>
+                ) : (
+                  <span>连接曲库</span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
+              <span>{error}</span>
+            </div>
+          )}
+        </form>
       </section>
     );
   }
 
   return (
-    <section className="py-5 md:py-12" aria-label="个人 WebDAV 音乐库">
+    <section className="py-4 md:py-8" aria-label="个人 WebDAV 曲库">
       {/* Connected Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-black/10 pb-5 dark:border-white/10 md:flex-row md:items-end md:pb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-            <span className="font-medium text-[#E13B2B]">WebDAV 已连接</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tuner text-[#374151] dark:text-[#D1D5DB]">
+      <div className="flex flex-col justify-between gap-4 border-b border-black/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
+            <span className="font-mono-tuner truncate text-[#374151] dark:text-[#D1D5DB]">
               {session.serverOrigin}
             </span>
+            {session.username && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{session.username}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
-            <span>{session.username}</span>
+            <span className="font-mono-tuner tabular-nums">
+              {folders.length} 目录 · {tracks.length} 曲目
+            </span>
           </div>
-          <h1 className="font-serif-editorial mt-1.5 text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB] md:mt-2 md:text-3xl">
-            个人音乐库
+          <h1 className="font-serif-editorial mt-1.5 text-2xl font-bold text-[#18191C] dark:text-[#F5F2EB] md:text-3xl">
+            个人曲库
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onRefresh}
@@ -386,7 +345,7 @@ export function PersonalLibrarySection({
             className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>刷新目录</span>
+            <span>刷新</span>
           </button>
 
           <button
@@ -395,13 +354,13 @@ export function PersonalLibrarySection({
             className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#374151] whitespace-nowrap shrink-0 transition-transform active:scale-95 hover:text-[#18191C] dark:text-[#D1D5DB] dark:hover:text-[#F5F2EB]"
           >
             <Unplug className="h-3.5 w-3.5" />
-            <span>断开连接</span>
+            <span>断开</span>
           </button>
         </div>
       </div>
 
       {/* Breadcrumbs + Action Toolbar */}
-      <div className="mt-5 flex flex-col justify-between gap-3.5 md:mt-6 md:flex-row md:items-center md:gap-4">
+      <div className="mt-5 flex flex-col justify-between gap-3.5 md:flex-row md:items-center md:gap-4">
         <div className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-0.5 text-sm sm:mx-0 sm:flex-wrap sm:px-0">
           {currentPath !== '/' && (
             <button
@@ -423,7 +382,7 @@ export function PersonalLibrarySection({
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
             }`}
           >
-            曲库根目录
+            根目录
           </button>
 
           {breadcrumbs.map((crumb, idx) => {
@@ -459,7 +418,7 @@ export function PersonalLibrarySection({
                 className="ios-glass-btn-primary flex h-11 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] dark:text-[#F5F2EB] sm:h-10"
               >
                 <Play className="h-3.5 w-3.5" />
-                <span>播放全部 ({filteredTracks.length})</span>
+                <span className="tabular-nums">播放全部 ({filteredTracks.length})</span>
               </button>
               <button
                 type="button"
@@ -481,7 +440,7 @@ export function PersonalLibrarySection({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="筛选目录或歌曲…"
+              placeholder="筛选目录或曲目…"
               aria-label="筛选个人曲库"
               className="ios-glass-control h-11 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#717784] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#6B7280] sm:h-10 sm:pl-9 sm:text-xs"
             />
@@ -510,13 +469,13 @@ export function PersonalLibrarySection({
       )}
 
       {/* Directory Listing */}
-      <div className="ios-glass-card mt-5 overflow-hidden rounded-3xl md:mt-6">
+      <div className="ios-glass-card mt-5 overflow-hidden rounded-3xl">
         {isLoading ? (
           <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center justify-between px-6 py-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="h-9 w-9 animate-pulse rounded-lg bg-black/10 dark:bg-white/10" />
+                  <div className="h-10 w-10 animate-pulse rounded-xl bg-black/10 dark:bg-white/10" />
                   <div className="space-y-1.5">
                     <div className="h-3.5 w-44 animate-pulse rounded bg-black/10 dark:bg-white/10" />
                     <div className="h-3 w-24 animate-pulse rounded bg-black/5 dark:bg-white/5" />
@@ -527,14 +486,44 @@ export function PersonalLibrarySection({
             ))}
           </div>
         ) : filteredFolders.length === 0 && filteredTracks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
             <Disc3 className="h-8 w-8 text-[#717784] dark:text-[#6B7280]" aria-hidden="true" />
-            <h3 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-              当前目录暂无文件夹或音频文件
+            <h3 className="mt-3 text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+              {searchQuery.trim()
+                ? `未找到匹配「${searchQuery.trim()}」的目录或曲目`
+                : '当前目录为空'}
             </h3>
-            <p className="mt-1 max-w-sm text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-              支持识别 MP3、FLAC、ALAC/M4A、AIFF、CAF、AAC、WAV、OGG、OPUS 格式文件，您可以进入子文件夹或刷新目录重试。
-            </p>
+            <div className="mt-4 flex items-center gap-2.5">
+              {searchQuery.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="ios-glass-control flex h-10 items-center rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
+                >
+                  清空筛选
+                </button>
+              ) : (
+                <>
+                  {currentPath !== '/' && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateFolder('/')}
+                      className="ios-glass-control flex h-10 items-center rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
+                    >
+                      返回根目录
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onRefresh}
+                    className="ios-glass-control flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>刷新</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -547,18 +536,15 @@ export function PersonalLibrarySection({
                   setSearchQuery('');
                   onNavigateFolder(folder.path);
                 }}
-                className="flex min-h-[58px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] sm:px-6"
+                className="flex min-h-[54px] w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] sm:px-6"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <div className="ios-glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#374151] dark:text-[#D1D5DB]">
+                  <div className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#374151] dark:text-[#D1D5DB]">
                     <Folder className="h-4 w-4" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                      {folder.name}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[#5A606D] dark:text-[#9CA3AF]">文件夹</div>
-                  </div>
+                  <span className="truncate text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                    {folder.name}
+                  </span>
                 </div>
                 <ChevronRight
                   className="h-4 w-4 shrink-0 text-[#717784] dark:text-[#6B7280]"
@@ -572,11 +558,12 @@ export function PersonalLibrarySection({
               const isCurrent = isWebDavPlaying && activeTrack?.id === track.id;
               const isLive = isCurrent && playbackStatus === 'playing';
               const isBuffering = isCurrent && playbackStatus === 'connecting';
+              const sizeText = formatFileSize(track.sizeBytes);
 
               return (
                 <div
                   key={track.id}
-                  className={`flex min-h-[62px] items-center justify-between gap-3 px-4 py-3 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
+                  className={`flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
                     isCurrent
                       ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
                       : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
@@ -587,7 +574,7 @@ export function PersonalLibrarySection({
                       type="button"
                       onClick={() => onPlayTrack(track, filteredTracks)}
                       aria-label={isLive ? `暂停 ${track.title}` : `播放 ${track.title}`}
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-[#E13B2B] ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-[#E13B2B] sm:h-10 sm:w-10 ${
                         isCurrent
                           ? 'ios-glass-btn-primary text-white dark:text-[#F5F2EB]'
                           : 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
@@ -602,7 +589,7 @@ export function PersonalLibrarySection({
                       )}
                     </button>
 
-                    <span className="font-mono-tuner hidden w-8 shrink-0 text-xs text-[#717784] dark:text-[#6B7280] sm:inline">
+                    <span className="font-mono-tuner hidden w-8 shrink-0 text-xs tabular-nums text-[#717784] dark:text-[#6B7280] sm:inline">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
 
@@ -618,22 +605,32 @@ export function PersonalLibrarySection({
                       </button>
 
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#5A606D] dark:text-[#9CA3AF]">
-                        <span className="truncate max-w-[140px] sm:max-w-none">{track.artist}</span>
-                        <span aria-hidden="true">·</span>
+                        {track.artist && (
+                          <>
+                            <span className="max-w-[140px] truncate sm:max-w-none">
+                              {track.artist}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
                         <span className="font-mono-tuner">{track.extension}</span>
-                        <span className="hidden sm:inline" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="font-mono-tuner hidden sm:inline">
-                          {formatFileSize(track.sizeBytes)}
-                        </span>
+                        {sizeText && (
+                          <>
+                            <span className="hidden sm:inline" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="font-mono-tuner hidden tabular-nums sm:inline">
+                              {sizeText}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
 
                   {isCurrent && (
                     <span className="font-mono-tuner shrink-0 text-[11px] font-medium text-[#E13B2B] md:text-xs">
-                      {isLive ? '正在播放' : isBuffering ? '缓冲中' : '已暂停'}
+                      {isLive ? '播放中' : isBuffering ? '缓冲中' : '已暂停'}
                     </span>
                   )}
                 </div>

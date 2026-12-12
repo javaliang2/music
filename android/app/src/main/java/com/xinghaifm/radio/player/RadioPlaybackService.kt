@@ -119,6 +119,9 @@ object PlaybackBridge {
     @Volatile
     var pauseAutoExitMinutes: Int = PreferencesStore.DEFAULT_PAUSE_AUTO_EXIT_MINUTES
 
+    @Volatile
+    var customStations: List<RadioStation>? = null
+
     val trackReplayGainCache: ConcurrentHashMap<String, Float> = ConcurrentHashMap()
 
     val radioRecoveryState = MutableStateFlow(ServiceRadioRecoveryState())
@@ -801,10 +804,15 @@ class RadioPlaybackService : MediaSessionService() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    private fun allRadioStations(): List<RadioStation> {
+        val custom = PlaybackBridge.customStations ?: prefsStore.loadCustomRadioStations()
+        return if (custom.isEmpty()) StationCatalog.curatedStations else StationCatalog.curatedStations + custom
+    }
+
     private fun resolveAttemptIndex(mediaItem: MediaItem?): Int {
         val id = mediaItem?.mediaId ?: return 0
         val uri = mediaItem.localConfiguration?.uri?.toString() ?: return 0
-        val station = StationCatalog.curatedStations.find { it.id == id } ?: return 0
+        val station = allRadioStations().find { it.id == id } ?: return 0
         return if (!station.fallbackUrl.isNullOrBlank() && uri == station.fallbackUrl) 1 else 0
     }
 
@@ -824,7 +832,7 @@ class RadioPlaybackService : MediaSessionService() {
     private fun scheduleServiceRadioTimeout(player: ExoPlayer, stationId: String, attempt: Int) {
         radioConnectTimeoutJob?.cancel()
         val token = ++radioAttemptToken
-        val station = StationCatalog.curatedStations.find { it.id == stationId }
+        val station = allRadioStations().find { it.id == stationId }
         val hasUntriedFallback = attempt == 0 && !station?.fallbackUrl.isNullOrBlank()
         val timeoutMs = if (hasUntriedFallback) RADIO_PRIMARY_FAILOVER_MS else RADIO_CONNECT_TIMEOUT_MS
         radioConnectTimeoutJob = serviceScope.launch {
@@ -860,7 +868,7 @@ class RadioPlaybackService : MediaSessionService() {
         failureLabel: String,
     ) {
         if (!serviceWantsPlayback || PlaybackBridge.isTrackQueueActive) return
-        val station = StationCatalog.curatedStations.find { it.id == stationId } ?: run {
+        val station = allRadioStations().find { it.id == stationId } ?: run {
             serviceWantsPlayback = false
             PlaybackBridge.serviceWantsRadioPlayback = false
             PlaybackBridge.radioRecoveryState.value = ServiceRadioRecoveryState(
@@ -950,7 +958,7 @@ class RadioPlaybackService : MediaSessionService() {
         val player = exoPlayer ?: return
         if (PlaybackBridge.isTrackQueueActive || !serviceWantsPlayback) return
         val stationId = player.currentMediaItem?.mediaId ?: prefsStore.loadLastStationId() ?: return
-        val station = StationCatalog.curatedStations.find { it.id == stationId } ?: return
+        val station = allRadioStations().find { it.id == stationId } ?: return
         if (resetAttempts) {
             reconnectCount = 0
             behindLiveWindowRetries = 0
@@ -1166,7 +1174,7 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     private fun skipRadioStationInService(player: ExoPlayer, delta: Int) {
-        val stations = StationCatalog.curatedStations
+        val stations = allRadioStations()
         if (stations.isEmpty()) return
 
         val currentId = player.currentMediaItem?.mediaId ?: prefsStore.loadLastStationId()

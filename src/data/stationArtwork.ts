@@ -101,6 +101,7 @@ export function resolveStationArtworkUrl(station: RadioStation): string {
   }
   if (station.region === 'southeast_asia') return STATION_ARTWORK_MAP.singapore;
   if (station.region === 'mainland') return STATION_ARTWORK_MAP.beijing;
+  if (station.region === 'custom' || station.isCustom) return STATION_ARTWORK_MAP.studio;
 
   return STATION_ARTWORK_MAP.studio;
 }

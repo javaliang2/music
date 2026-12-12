@@ -1107,6 +1107,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                 onPause={() => {
                   setPlaybackState((prev) => (prev === 'idle' || prev === 'error' ? prev : 'paused'));
                 }}
+                onEnded={() => {
+                  setPlaybackState('paused');
+                }}
                 onError={() => {
                   setPlaybackState('error');
                   setErrorMsg('视频加载失败，可能是直播流暂时离线或浏览器不兼容当前格式');

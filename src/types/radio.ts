@@ -7,7 +7,8 @@ export type RegionCode =
   | 'americas_oceania'
   | 'europe_americas'
   | 'global_net'
-  | 'news';
+  | 'news'
+  | 'custom';
 
 export type GenreCategory =
   | 'all'
@@ -51,6 +52,7 @@ export interface RadioStation {
   artworkKey?: string;
   schedule: ProgramSlot[];
   featured?: boolean;
+  isCustom?: boolean;
   source: 'curated' | 'live';
 }
 

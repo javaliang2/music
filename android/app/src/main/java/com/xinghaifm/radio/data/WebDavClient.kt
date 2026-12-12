@@ -68,11 +68,12 @@ object WebDavAuthHolder {
     }
 
     private fun extractOrigin(rawUrl: String): String? = try {
-        val uri = URI(rawUrl)
+        val uri = URI(rawUrl.trim())
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
         val port = uri.port
-        if (port > 0) "$scheme://$host:$port" else "$scheme://$host"
+        val isDefaultPort = (scheme == "https" && port == 443) || (scheme == "http" && port == 80)
+        if (port > 0 && !isDefaultPort) "$scheme://$host:$port" else "$scheme://$host"
     } catch (_: Exception) {
         null
     }
@@ -335,11 +336,7 @@ class WebDavClient {
             Log.w("WebDavClient", "Failed to parse href URI: $rawHref", err)
             rawHref
         }
-        val rel = if (serverRootPath.isNotEmpty() && hrefPath.startsWith(serverRootPath)) {
-            hrefPath.removePrefix(serverRootPath)
-        } else {
-            hrefPath
-        }
+        val rel = stripPathPrefix(hrefPath, serverRootPath) ?: hrefPath
         return decodePathSegments(rel).trimEnd('/').substringAfterLast('/')
     }
 
@@ -382,18 +379,11 @@ class WebDavClient {
             return null
         }
 
-        var relFromServer = normalizedHrefPath
-        if (serverRootPath.isNotEmpty() && relFromServer.startsWith(serverRootPath)) {
-            relFromServer = relFromServer.removePrefix(serverRootPath)
-        }
+        val relFromServer = stripPathPrefix(normalizedHrefPath, serverRootPath) ?: normalizedHrefPath
 
         val decodedRel = decodePathSegments(relFromServer)
         val basePrefix = if (basePath == "/") "" else basePath.trimEnd('/')
-        val appRelativePath = if (basePrefix.isNotEmpty() && decodedRel.startsWith(basePrefix)) {
-            decodedRel.removePrefix(basePrefix).ifBlank { "/" }
-        } else {
-            decodedRel
-        }
+        val appRelativePath = stripPathPrefix(decodedRel, basePrefix) ?: decodedRel
 
         val fallbackName = decodedRel.trimEnd('/').substringAfterLast('/')
         val resolvedName = displayName.ifBlank { fallbackName }
@@ -448,6 +438,16 @@ class WebDavClient {
     private fun normalizeSlashPath(path: String, isDir: Boolean): String {
         val cleaned = "/" + path.trim('/')
         return if (isDir && cleaned != "/") "$cleaned/" else cleaned
+    }
+
+    private fun stripPathPrefix(path: String, prefix: String): String? {
+        val cleanPrefix = prefix.trimEnd('/')
+        if (cleanPrefix.isEmpty() || cleanPrefix == "/") return null
+        if (path == cleanPrefix) return "/"
+        if (path.startsWith("$cleanPrefix/")) {
+            return path.removePrefix(cleanPrefix).ifBlank { "/" }
+        }
+        return null
     }
 
     private fun decodePathSegments(path: String): String = try {

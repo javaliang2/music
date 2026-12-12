@@ -1913,6 +1913,7 @@ fun StationDetailModalSheet(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onDeleteCustom: (() -> Unit)? = null,
 ) {
     val glass = LocalGlassPalette.current
     ModalBottomSheet(
@@ -1955,6 +1956,15 @@ fun StationDetailModalSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
             Text(station.description, fontSize = 13.sp, color = glass.textSecondary, lineHeight = 20.sp)
+            if (station.isCustom) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = station.streamUrl,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = glass.textSecondary,
+                )
+            }
             Spacer(modifier = Modifier.height(14.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1994,35 +2004,59 @@ fun StationDetailModalSheet(
                         Text(if (isFavorite) "已收藏" else "收藏", fontSize = 14.sp)
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-            Text("参考节目单", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    station.schedule.forEachIndexed { idx, slot ->
+                if (station.isCustom && onDeleteCustom != null) {
+                    Surface(
+                        onClick = onDeleteCustom,
+                        shape = RoundedCornerShape(14.dp),
+                        color = AccentCrimson.copy(alpha = 0.12f),
+                        border = BorderStroke(0.9.dp, AccentCrimson.copy(alpha = 0.45f)),
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(slot.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text("主持 · ${slot.host}", fontSize = 11.sp, color = glass.textSecondary)
-                            }
-                            Text(
-                                text = slot.time,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = AccentCrimson,
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "删除自定义电台",
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(18.dp),
                             )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("删除", fontSize = 14.sp, color = AccentCrimson, fontWeight = FontWeight.SemiBold)
                         }
-                        if (idx < station.schedule.lastIndex) {
-                            HorizontalDivider(color = glass.divider)
+                    }
+                }
+            }
+
+            if (station.schedule.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Text("参考节目单", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        station.schedule.forEachIndexed { idx, slot ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(slot.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("主持 · ${slot.host}", fontSize = 11.sp, color = glass.textSecondary)
+                                }
+                                Text(
+                                    text = slot.time,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = AccentCrimson,
+                                )
+                            }
+                            if (idx < station.schedule.lastIndex) {
+                                HorizontalDivider(color = glass.divider)
+                            }
                         }
                     }
                 }

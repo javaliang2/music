@@ -11,11 +11,13 @@ import {
   Moon,
   Pause,
   Play,
+  Plus,
   Radio,
   RotateCcw,
   Search,
   Shuffle,
   Sun,
+  Trash2,
   X,
 } from 'lucide-react';
 import { CURATED_STATIONS } from './data/stationSeeds.ts';
@@ -41,6 +43,12 @@ import type {
   ServerRoutingConfig,
 } from './types/radio.ts';
 import type { WebDavConnectionInfo, WebDavEntry, WebDavTrack } from './types/webdav.ts';
+import {
+  buildCustomRadioStation,
+  loadCustomRadioStations,
+  normalizeRadioStreamUrl,
+  saveCustomRadioStations,
+} from './utils/customStations.ts';
 
 const REGION_FILTERS: { id: RegionCode; label: string }[] = [
   { id: 'all', label: '全部地区' },
@@ -52,10 +60,21 @@ const REGION_FILTERS: { id: RegionCode; label: string }[] = [
   { id: 'europe_americas', label: '欧美' },
   { id: 'global_net', label: '全球网络' },
   { id: 'news', label: '新闻时事' },
+  { id: 'custom', label: '自定义' },
 ];
 
 const GENRE_FILTERS: { id: GenreCategory; label: string }[] = [
   { id: 'all', label: '全部曲风' },
+  { id: 'pop', label: '华语流行' },
+  { id: 'cantopop', label: '粤语金曲' },
+  { id: 'classic', label: '怀旧金曲' },
+  { id: 'indie', label: '民谣独立' },
+  { id: 'jazz', label: '都市爵士' },
+  { id: 'guofeng', label: '国风民乐' },
+  { id: 'news', label: '新闻资讯' },
+];
+
+const CUSTOM_GENRE_OPTIONS: { id: Exclude<GenreCategory, 'all'>; label: string }[] = [
   { id: 'pop', label: '华语流行' },
   { id: 'cantopop', label: '粤语金曲' },
   { id: 'classic', label: '怀旧金曲' },
@@ -74,11 +93,15 @@ const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc
   { id: 'americas_oceania', label: '北美澳新', desc: '温哥华 · 多伦多 · 悉尼' },
   { id: 'europe_americas', label: '欧美', desc: 'Capital · KEXP · Radio Paradise' },
   { id: 'global_net', label: '全球网络', desc: '320K 高清华语与粤语流' },
+  { id: 'custom', label: '自定义', desc: '手动添加与管理个人电台源' },
 ];
 
 export default function App() {
   const { themePreference, isDark, setTheme, toggleTheme } = useTheme();
-  const [stations, setStations] = useState<RadioStation[]>(CURATED_STATIONS);
+  const [curatedStations, setCuratedStations] = useState<RadioStation[]>(CURATED_STATIONS);
+  const [customStations, setCustomStations] = useState<RadioStation[]>(() =>
+    loadCustomRadioStations()
+  );
   const [isLoadingStations, setIsLoadingStations] = useState(true);
   const [activeNav, setActiveNav] = useState<NavSection>('discover');
   const [regionFilter, setRegionFilter] = useState<RegionCode>('all');
@@ -90,6 +113,16 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [serverRoutingConfig, setServerRoutingConfig] = useState<ServerRoutingConfig | null>(null);
+
+  const [customManagerOpen, setCustomManagerOpen] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customUrl, setCustomUrl] = useState('');
+  const [customFrequency, setCustomFrequency] = useState('');
+  const [customCity, setCustomCity] = useState('');
+  const [customGenre, setCustomGenre] = useState<Exclude<GenreCategory, 'all'>>('pop');
+  const [customNotice, setCustomNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   // WebDAV in-memory session state (never stored in localStorage)
   const [webdavSession, setWebdavSession] = useState<WebDavConnectionInfo | null>(null);
@@ -111,7 +144,7 @@ export default function App() {
       .then((data) => {
         if (cancelled || !data) return;
         if (Array.isArray(data.stations) && data.stations.length > 0) {
-          setStations(data.stations);
+          setCuratedStations(data.stations);
         }
         if (data.routing && typeof data.routing === 'object') {
           setServerRoutingConfig({
@@ -132,6 +165,11 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  const stations = useMemo(
+    () => [...curatedStations, ...customStations],
+    [curatedStations, customStations]
+  );
 
   const player = useRadioPlayer(stations, serverRoutingConfig);
 
@@ -365,6 +403,93 @@ export default function App() {
     document.title = '星海调频 — 全球华语音乐电台';
   }, [activeStation, player.currentTrack, player.sourceMode, player.status]);
 
+  const handleAddCustomStation = useCallback(
+    (playAfterAdd: boolean) => {
+      const normalized = normalizeRadioStreamUrl(customUrl);
+      if (!normalized) {
+        setCustomNotice({
+          type: 'err',
+          text: '请输入有效的 http:// 或 https:// 直播流地址',
+        });
+        return;
+      }
+      if (customStations.some((s) => s.streamUrl === normalized)) {
+        setCustomNotice({
+          type: 'err',
+          text: '该直播流地址已在自定义列表中',
+        });
+        return;
+      }
+      const created = buildCustomRadioStation({
+        name: customName,
+        streamUrl: normalized,
+        frequency: customFrequency,
+        city: customCity,
+        genre: customGenre,
+      });
+      if (!created) {
+        setCustomNotice({
+          type: 'err',
+          text: '无法识别当前直播流地址，请检查格式',
+        });
+        return;
+      }
+
+      const next = [created, ...customStations];
+      setCustomStations(next);
+      saveCustomRadioStations(next);
+      setCustomName('');
+      setCustomUrl('');
+      setCustomFrequency('');
+      setCustomCity('');
+      setRegionFilter('custom');
+      setGenreFilter('all');
+
+      const isHttpsPage =
+        typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const httpHint =
+        isHttpsPage && normalized.startsWith('http://')
+          ? '（当前为 HTTPS 页面，http:// 流可能被浏览器拦截，建议在安卓端收听）'
+          : '';
+      setCustomNotice({
+        type: 'ok',
+        text: `已添加「${created.name}」${httpHint}`,
+      });
+
+      if (playAfterAdd) {
+        player.playStation(created);
+      }
+    },
+    [customCity, customFrequency, customGenre, customName, customStations, customUrl, player]
+  );
+
+  const handleDeleteCustomStation = useCallback(
+    (target: RadioStation) => {
+      if (!target.isCustom) return;
+      const next = customStations.filter((s) => s.id !== target.id);
+      setCustomStations(next);
+      saveCustomRadioStations(next);
+      player.handleStationsRemoved([target.id], curatedStations[0] || next[0] || null);
+      if (detailStation?.id === target.id) {
+        setDetailStation(null);
+      }
+      setCustomNotice({ type: 'ok', text: `已删除自定义源「${target.name}」` });
+    },
+    [curatedStations, customStations, detailStation, player]
+  );
+
+  const handleClearCustomStations = useCallback(() => {
+    if (customStations.length === 0) return;
+    const removedIds = customStations.map((s) => s.id);
+    setCustomStations([]);
+    saveCustomRadioStations([]);
+    player.handleStationsRemoved(removedIds, curatedStations[0] || null);
+    if (detailStation && removedIds.includes(detailStation.id)) {
+      setDetailStation(null);
+    }
+    setCustomNotice({ type: 'ok', text: `已清空 ${removedIds.length} 个自定义电台源` });
+  }, [curatedStations, customStations, detailStation, player]);
+
   const regionCounts = useMemo(() => {
     const map: Record<string, number> = {
       all: stations.length,
@@ -376,6 +501,7 @@ export default function App() {
       europe_americas: 0,
       global_net: 0,
       news: 0,
+      custom: 0,
     };
     for (const s of stations) {
       map[s.region] = (map[s.region] || 0) + 1;
@@ -490,7 +616,138 @@ export default function App() {
               }`}
             />
           </button>
+
+          {station.isCustom && (
+            <button
+              type="button"
+              onClick={() => handleDeleteCustomStation(station)}
+              aria-label={`删除自定义电台 ${station.name}`}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[#DC2626] transition-transform active:scale-90 active:bg-[#DC2626]/10 dark:text-[#F87171]"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
+      </div>
+    );
+  };
+
+  const renderCustomStationPanel = (isCompact: boolean) => {
+    const showPanel = regionFilter === 'custom' || customManagerOpen;
+    if (!showPanel) return null;
+
+    return (
+      <div
+        className={`ios-glass-card ${
+          isCompact ? 'mb-3 rounded-3xl p-4' : 'mt-5 rounded-3xl p-5'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+              添加自定义电台源
+            </h3>
+            <p className="mt-0.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
+              支持 MP3 / AAC / OGG / HLS (.m3u8) 音频直播流，仅保存在当前设备
+            </p>
+          </div>
+          {customStations.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearCustomStations}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#DC2626] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 dark:text-[#F87171]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>清空全部 ({customStations.length})</span>
+            </button>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleAddCustomStation(true);
+          }}
+          className="mt-3.5 space-y-2.5"
+        >
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.6fr]">
+            <input
+              type="text"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              placeholder="电台名称（可选，如 私人音乐台）"
+              aria-label="自定义电台名称"
+              className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+            />
+            <input
+              type="url"
+              value={customUrl}
+              onChange={(e) => setCustomUrl(e.target.value)}
+              placeholder="电台直播流地址（https://... 或 http://...）"
+              aria-label="自定义电台直播流地址"
+              required
+              className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[0.8fr_0.9fr_1fr_auto_auto]">
+            <input
+              type="text"
+              value={customFrequency}
+              onChange={(e) => setCustomFrequency(e.target.value)}
+              placeholder="频率（可选，如 98.8）"
+              aria-label="自定义电台频率"
+              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+            />
+            <input
+              type="text"
+              value={customCity}
+              onChange={(e) => setCustomCity(e.target.value)}
+              placeholder="城市/备注（可选）"
+              aria-label="自定义电台城市或备注"
+              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+            />
+            <select
+              value={customGenre}
+              onChange={(e) =>
+                setCustomGenre(e.target.value as Exclude<GenreCategory, 'all'>)
+              }
+              aria-label="自定义电台流派"
+              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3 text-xs font-medium text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-[#1E2430] dark:text-[#F5F2EB]"
+            >
+              {CUSTOM_GENRE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  流派：{opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => handleAddCustomStation(false)}
+              className="ios-glass-control min-h-[44px] rounded-2xl px-4 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
+            >
+              仅添加
+            </button>
+            <button
+              type="submit"
+              className="ios-glass-btn-primary min-h-[44px] rounded-2xl px-5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-95"
+            >
+              添加并收听
+            </button>
+          </div>
+        </form>
+
+        {customNotice && (
+          <p
+            className={`mt-2.5 text-xs font-medium ${
+              customNotice.type === 'ok'
+                ? 'text-[#0F766E] dark:text-[#5EEAD4]'
+                : 'text-[#DC2626] dark:text-[#F87171]'
+            }`}
+          >
+            {customNotice.text}
+          </p>
+        )}
       </div>
     );
   };
@@ -847,13 +1104,30 @@ export default function App() {
                     className="scroll-mt-3"
                     aria-label="全球华语电台"
                   >
-                    <div className="mb-3 flex items-center justify-between">
-                      <h2 className="font-serif-editorial text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h2 className="font-serif-editorial truncate text-lg font-bold text-[#18191C] dark:text-[#F5F2EB]">
                         全球华语电台 · {activeRegionLabel}
                       </h2>
-                      <span className="font-mono-tuner text-xs text-[#3F4554] dark:text-[#C4CCD9]">
-                        {filteredStations.length} 套频率
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono-tuner text-xs text-[#3F4554] dark:text-[#C4CCD9]">
+                          {filteredStations.length} 套频率
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (regionFilter !== 'custom') {
+                              setRegionFilter('custom');
+                              setCustomManagerOpen(true);
+                            } else {
+                              setCustomManagerOpen((prev) => !prev);
+                            }
+                          }}
+                          className="ios-glass-control flex min-h-[36px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
+                        >
+                          <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                          <span>{regionFilter === 'custom' && customManagerOpen ? '收起' : '添加源'}</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
@@ -876,9 +1150,27 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
-                      {mobileVisibleStations.map(renderMobileStationRow)}
-                    </div>
+                    {renderCustomStationPanel(true)}
+
+                    {filteredStations.length === 0 ? (
+                      <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-10 text-center">
+                        <Radio className="h-7 w-7 text-[#4B5262] dark:text-[#9CA3AF]" />
+                        <p className="mt-2.5 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
+                          {regionFilter === 'custom'
+                            ? '暂未添加自定义电台源'
+                            : '没有找到符合条件的电台'}
+                        </p>
+                        <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
+                          {regionFilter === 'custom'
+                            ? '请在上方输入名称与直播流地址，点击「添加并收听」即可开始。'
+                            : '可以尝试切换地区频段或清空搜索条件。'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
+                        {mobileVisibleStations.map(renderMobileStationRow)}
+                      </div>
+                    )}
 
                     {!showAllMobileList && !hasActiveFilter && filteredStations.length > 20 && (
                       <button
@@ -947,6 +1239,8 @@ export default function App() {
                             type="button"
                             onClick={() => handleMobileRegionCardSelect(card.id)}
                             className={`min-h-[64px] rounded-2xl p-3 text-left transition-transform active:scale-[0.98] ${
+                              card.id === 'custom' ? 'col-span-2 ' : ''
+                            }${
                               active ? 'ios-glass-card-active' : 'ios-glass-card'
                             }`}
                           >
@@ -990,27 +1284,53 @@ export default function App() {
 
                   {/* Filtered Results (scroll anchor when tapping any region card) */}
                   <div ref={mobileResultsRef} className="scroll-mt-4">
-                    <div className="mb-2.5 flex items-center justify-between text-xs text-[#3F4554] dark:text-[#C4CCD9]">
-                      <span>
+                    <div className="mb-2.5 flex items-center justify-between gap-2 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
+                      <span className="truncate">
                         筛选结果 · {activeRegionLabel} · {filteredStations.length} 套
                       </span>
-                      {hasActiveFilter && (
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={resetFilters}
-                          className="min-h-8 px-1 font-medium text-[#E13B2B]"
+                          onClick={() => {
+                            if (regionFilter !== 'custom') {
+                              setRegionFilter('custom');
+                              setCustomManagerOpen(true);
+                            } else {
+                              setCustomManagerOpen((prev) => !prev);
+                            }
+                          }}
+                          className="ios-glass-control flex min-h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 dark:text-[#F5F2EB]"
                         >
-                          重置条件
+                          <Plus className="h-3 w-3 text-[#E13B2B]" aria-hidden="true" />
+                          <span>{regionFilter === 'custom' && customManagerOpen ? '收起' : '添加源'}</span>
                         </button>
-                      )}
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="min-h-8 px-1 font-medium text-[#E13B2B] whitespace-nowrap shrink-0"
+                          >
+                            重置条件
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {renderCustomStationPanel(true)}
 
                     {filteredStations.length === 0 ? (
                       <div className="ios-glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-12 text-center">
                         <Radio className="h-7 w-7 text-[#4B5262] dark:text-[#9CA3AF]" />
                         <p className="mt-2.5 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
-                          没有找到符合条件的电台
+                          {regionFilter === 'custom'
+                            ? '暂未添加自定义电台源'
+                            : '没有找到符合条件的电台'}
                         </p>
+                        {regionFilter === 'custom' && (
+                          <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
+                            请在上方表单填入电台直播流地址并点击「添加并收听」
+                          </p>
+                        )}
                         <button
                           type="button"
                           onClick={resetFilters}
@@ -1566,30 +1886,47 @@ export default function App() {
                       </p>
                     </div>
 
-                    {/* Search Input */}
-                    <div className="relative w-full md:w-80">
-                      <Search
-                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#3F4554] dark:text-[#C4CCD9]"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="搜索电台名称、城市、新闻或 FM 频率…"
-                        aria-label="搜索电台名称、城市或频率"
-                        className="ios-glass-control h-10 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#4B5262] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#9CA3AF]"
-                      />
-                      {searchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchQuery('')}
-                          aria-label="清空搜索"
-                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                    {/* Search Input & Custom Source Button */}
+                    <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+                      <div className="relative w-full md:w-72">
+                        <Search
+                          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#3F4554] dark:text-[#C4CCD9]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="搜索电台名称、城市、新闻或 FM 频率…"
+                          aria-label="搜索电台名称、城市或频率"
+                          className="ios-glass-control h-10 w-full rounded-full pr-9 pl-10 text-sm text-[#18191C] placeholder-[#4B5262] focus:border-[#E13B2B] focus:outline-none dark:text-[#F5F2EB] dark:placeholder-[#9CA3AF]"
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="清空搜索"
+                            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (regionFilter !== 'custom') {
+                            setRegionFilter('custom');
+                            setCustomManagerOpen(true);
+                          } else {
+                            setCustomManagerOpen((prev) => !prev);
+                          }
+                        }}
+                        className="ios-glass-control flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                        <span>添加自定义源</span>
+                      </button>
                     </div>
                   </div>
 
@@ -1649,6 +1986,8 @@ export default function App() {
                   </div>
                 </div>
 
+                {renderCustomStationPanel(false)}
+
                 {/* Station Directory List */}
                 <div className="ios-glass-card mt-6 overflow-hidden rounded-3xl">
                   {isLoadingStations && stations.length === 0 ? (
@@ -1675,12 +2014,16 @@ export default function App() {
                       <h3 className="mt-3 text-base font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                         {activeNav === 'favorites'
                           ? '尚未收藏任何电台'
-                          : '没有找到符合条件的电台'}
+                          : regionFilter === 'custom'
+                            ? '尚未添加任何自定义电台源'
+                            : '没有找到符合条件的电台'}
                       </h3>
                       <p className="mt-1 max-w-sm text-sm text-[#3F4554] dark:text-[#C4CCD9]">
                         {activeNav === 'favorites'
                           ? '点击任意电台右侧的心形按钮，即可将其收入您的个人收听清单。'
-                          : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
+                          : regionFilter === 'custom'
+                            ? '请在上方表单填写自定义电台名称与直播流地址，添加后即可随时收听与删除。'
+                            : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
                       </p>
                       <button
                         type="button"
@@ -1793,6 +2136,18 @@ export default function App() {
                                   }`}
                                 />
                               </button>
+
+                              {station.isCustom && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCustomStation(station)}
+                                  aria-label={`删除自定义电台 ${station.name}`}
+                                  title="删除此自定义电台"
+                                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#DC2626] transition-colors hover:bg-[#DC2626]/10 focus-visible:outline-2 focus-visible:outline-[#E13B2B] dark:text-[#F87171]"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -1961,6 +2316,7 @@ export default function App() {
         onClose={() => setDetailStation(null)}
         onPlay={player.playStation}
         onToggleFavorite={player.toggleFavorite}
+        onDeleteCustom={handleDeleteCustomStation}
       />
 
       <PlaybackSettingsModal

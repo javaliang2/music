@@ -18,6 +18,7 @@ const REGION_PALETTE: Record<string, string> = {
   europe_americas: 'from-[#1B1D29] via-[#13161D] to-[#0D0F14]',
   global_net: 'from-[#211821] via-[#14161B] to-[#0D0E12]',
   news: 'from-[#261717] via-[#16181E] to-[#0D0F13]',
+  custom: 'from-[#241A21] via-[#15171D] to-[#0D0F14]',
 };
 
 export const StationArtwork = memo(function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {

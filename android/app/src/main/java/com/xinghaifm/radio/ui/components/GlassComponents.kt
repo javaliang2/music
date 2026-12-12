@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
@@ -324,6 +325,7 @@ fun StationRowItem(
     onPlayClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onDetailClick: () -> Unit,
+    onDeleteClick: (() -> Unit)? = null,
 ) {
     val glass = LocalGlassPalette.current
     val isLive = isCurrent && status == PlaybackStatus.PLAYING
@@ -425,6 +427,17 @@ fun StationRowItem(
                 tint = if (isFavorite) AccentCrimson else glass.textSecondary,
                 modifier = Modifier.size(19.dp),
             )
+        }
+
+        if (station.isCustom && onDeleteClick != null) {
+            IconButton(onClick = onDeleteClick) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "删除自定义电台",
+                    tint = AccentCrimson,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 }

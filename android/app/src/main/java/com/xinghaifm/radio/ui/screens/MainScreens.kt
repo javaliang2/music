@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -130,11 +131,15 @@ fun DiscoverTabScreen(
     onSelectRegion: (RegionCode) -> Unit,
     onSwitchToExplore: () -> Unit,
     onNextStation: () -> Unit,
+    onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onDeleteCustomStation: (String) -> Unit,
+    onClearCustomStations: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     val activeStation = state.currentStation
     val filtered = state.filteredStations
     var showAll by remember { mutableStateOf(false) }
+    var showCustomManager by rememberSaveable { mutableStateOf(false) }
     val visibleStations = if (showAll || state.regionFilter != RegionCode.ALL) filtered else filtered.take(20)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -443,13 +448,54 @@ fun DiscoverTabScreen(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = glass.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "${filtered.size} 套频率",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = glass.textSecondary,
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${filtered.size} 套频率",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = glass.textSecondary,
+                        )
+                        Surface(
+                            onClick = {
+                                if (state.regionFilter != RegionCode.CUSTOM) {
+                                    onSelectRegion(RegionCode.CUSTOM)
+                                    showCustomManager = true
+                                } else {
+                                    showCustomManager = !showCustomManager
+                                }
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = glass.controlFill,
+                            border = BorderStroke(1.dp, glass.controlBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = AccentCrimson,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = if (state.regionFilter == RegionCode.CUSTOM && showCustomManager) "收起" else "添加源",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.textPrimary,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,21 +529,60 @@ fun DiscoverTabScreen(
             }
         }
 
+        if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
+            item(key = "discover_custom_manager") {
+                CustomRadioStationManagerCard(
+                    customCount = state.customStations.size,
+                    onAddCustomStation = onAddCustomStation,
+                    onClearCustomStations = onClearCustomStations,
+                )
+            }
+        }
+
         item(key = "directory_card") {
-            GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    visibleStations.forEachIndexed { idx, station ->
-                        StationRowItem(
-                            station = station,
-                            isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
-                            status = state.status,
-                            isFavorite = station.id in state.favorites,
-                            onPlayClick = { onPlayStation(station) },
-                            onFavoriteClick = { onToggleFavorite(station.id) },
-                            onDetailClick = { onOpenDetail(station) },
+            if (visibleStations.isEmpty()) {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 30.dp, horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Rounded.Radio, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(30.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (state.regionFilter == RegionCode.CUSTOM) "暂未添加自定义电台源" else "没有找到符合条件的电台",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = glass.textPrimary,
                         )
-                        if (idx < visibleStations.lastIndex) {
-                            HorizontalDivider(color = glass.divider)
+                        if (state.regionFilter == RegionCode.CUSTOM) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "请在上方填入直播流地址并点击「添加并收听」",
+                                fontSize = 12.sp,
+                                color = glass.textSecondary,
+                            )
+                        }
+                    }
+                }
+            } else {
+                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        visibleStations.forEachIndexed { idx, station ->
+                            StationRowItem(
+                                station = station,
+                                isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                                status = state.status,
+                                isFavorite = station.id in state.favorites,
+                                onPlayClick = { onPlayStation(station) },
+                                onFavoriteClick = { onToggleFavorite(station.id) },
+                                onDetailClick = { onOpenDetail(station) },
+                                onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
+                            )
+                            if (idx < visibleStations.lastIndex) {
+                                HorizontalDivider(color = glass.divider)
+                            }
                         }
                     }
                 }
@@ -531,10 +616,14 @@ fun ExploreTabScreen(
     onPlayStation: (RadioStation) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenDetail: (RadioStation) -> Unit,
+    onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onDeleteCustomStation: (String) -> Unit,
+    onClearCustomStations: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     val filtered = state.filteredStations
     val activeStation = state.currentStation
+    var showCustomManager by rememberSaveable { mutableStateOf(false) }
     val hasFilter = state.regionFilter != RegionCode.ALL ||
         state.genreFilter != GenreCategory.ALL ||
         state.searchQuery.isNotBlank()
@@ -724,16 +813,66 @@ fun ExploreTabScreen(
                     text = "筛选结果 · ${state.regionFilter.label} · ${filtered.size} 套",
                     fontSize = 12.sp,
                     color = glass.textSecondary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (hasFilter) {
-                    Text(
-                        text = "重置条件",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = AccentCrimson,
-                        modifier = Modifier.clickable(onClick = onResetFilters),
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = {
+                            if (state.regionFilter != RegionCode.CUSTOM) {
+                                onSelectRegion(RegionCode.CUSTOM)
+                                showCustomManager = true
+                            } else {
+                                showCustomManager = !showCustomManager
+                            }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = glass.controlFill,
+                        border = BorderStroke(1.dp, glass.controlBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = if (state.regionFilter == RegionCode.CUSTOM && showCustomManager) "收起" else "添加源",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = glass.textPrimary,
+                            )
+                        }
+                    }
+                    if (hasFilter) {
+                        Text(
+                            text = "重置条件",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentCrimson,
+                            modifier = Modifier.clickable(onClick = onResetFilters),
+                        )
+                    }
                 }
+            }
+        }
+
+        if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
+            item(key = "explore_custom_manager") {
+                CustomRadioStationManagerCard(
+                    customCount = state.customStations.size,
+                    onAddCustomStation = onAddCustomStation,
+                    onClearCustomStations = onClearCustomStations,
+                )
             }
         }
 
@@ -748,7 +887,19 @@ fun ExploreTabScreen(
                     ) {
                         Icon(Icons.Rounded.Radio, contentDescription = null, tint = glass.textSecondary, modifier = Modifier.size(32.dp))
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("没有找到符合条件的电台", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (state.regionFilter == RegionCode.CUSTOM) "暂未添加自定义电台源" else "没有找到符合条件的电台",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (state.regionFilter == RegionCode.CUSTOM) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "请在上方填入电台直播流地址并点击「添加并收听」",
+                                fontSize = 12.sp,
+                                color = glass.textSecondary,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(onClick = onResetFilters) {
                             Text("查看全部频道")
@@ -767,6 +918,7 @@ fun ExploreTabScreen(
                                 onPlayClick = { onPlayStation(station) },
                                 onFavoriteClick = { onToggleFavorite(station.id) },
                                 onDetailClick = { onOpenDetail(station) },
+                                onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
                             )
                             if (idx < filtered.lastIndex) {
                                 HorizontalDivider(color = glass.divider)
@@ -787,6 +939,7 @@ fun FavoritesTabScreen(
     onToggleFavorite: (String) -> Unit,
     onOpenDetail: (RadioStation) -> Unit,
     onExploreClick: () -> Unit,
+    onDeleteCustomStation: (String) -> Unit,
 ) {
     val glass = LocalGlassPalette.current
     val favStations = state.stations.filter { it.id in state.favorites }
@@ -862,6 +1015,7 @@ fun FavoritesTabScreen(
                                 onPlayClick = { onPlayStation(station) },
                                 onFavoriteClick = { onToggleFavorite(station.id) },
                                 onDetailClick = { onOpenDetail(station) },
+                                onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
                             )
                             if (idx < favStations.lastIndex) {
                                 HorizontalDivider(color = glass.divider)
@@ -887,6 +1041,7 @@ fun FavoritesTabScreen(
                                     onPlayClick = { onPlayStation(station) },
                                     onFavoriteClick = { onToggleFavorite(station.id) },
                                     onDetailClick = { onOpenDetail(station) },
+                                    onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
                                 )
                                 if (idx < state.recentStations.lastIndex) {
                                     HorizontalDivider(color = glass.divider)
@@ -895,6 +1050,178 @@ fun FavoritesTabScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomRadioStationManagerCard(
+    customCount: Int,
+    onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onClearCustomStations: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    var name by rememberSaveable { mutableStateOf("") }
+    var streamUrl by rememberSaveable { mutableStateOf("") }
+    var frequency by rememberSaveable { mutableStateOf("") }
+    var city by rememberSaveable { mutableStateOf("") }
+    var selectedGenre by rememberSaveable { mutableStateOf(GenreCategory.POP) }
+    var feedbackOk by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var feedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val genreOptions = remember { GenreCategory.entries.filter { it != GenreCategory.ALL } }
+
+    fun submit(playAfterAdd: Boolean) {
+        val (ok, msg) = onAddCustomStation(name, streamUrl, frequency, city, selectedGenre, playAfterAdd)
+        feedbackOk = ok
+        feedbackMessage = msg
+        if (ok) {
+            name = ""
+            streamUrl = ""
+            frequency = ""
+            city = ""
+        }
+    }
+
+    GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "添加自定义电台源",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = glass.textPrimary,
+                    )
+                    Text(
+                        text = "支持 MP3 / AAC / OGG / HLS (.m3u8) 音频直播流，仅保存在本机",
+                        fontSize = 11.sp,
+                        color = glass.textSecondary,
+                    )
+                }
+                if (customCount > 0) {
+                    TextButton(
+                        onClick = {
+                            onClearCustomStations()
+                            feedbackOk = true
+                            feedbackMessage = "已清空全部自定义电台"
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = AccentCrimson,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("清空 ($customCount)", color = AccentCrimson, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("电台名称（可选，如 私人音乐台）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            )
+            OutlinedTextField(
+                value = streamUrl,
+                onValueChange = { streamUrl = it },
+                label = { Text("直播流地址（https://... 或 http://...）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = frequency,
+                    onValueChange = { frequency = it },
+                    label = { Text("频率（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    value = city,
+                    onValueChange = { city = it },
+                    label = { Text("城市/备注（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                genreOptions.forEach { genre ->
+                    val active = selectedGenre == genre
+                    Surface(
+                        onClick = { selectedGenre = genre },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) AccentCrimson else glass.controlFill,
+                        border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
+                    ) {
+                        Text(
+                            text = genre.label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (active) Color.White else glass.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { submit(false) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                ) {
+                    Text("仅添加", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = { submit(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(44.dp),
+                ) {
+                    Text("添加并收听", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            feedbackMessage?.let { msg ->
+                val okColor = if (glass.isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
+                Text(
+                    text = msg,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (feedbackOk == true) okColor else AccentCrimson,
+                )
             }
         }
     }

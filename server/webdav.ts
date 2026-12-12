@@ -659,12 +659,20 @@ function parsePropfindXml(
     const fullPrefix = normalizeVirtualPath(
       `${serverRootPathname}${session.basePath === '/' ? '' : session.basePath}`
     );
-    let relativePath = decodedHrefPath;
-    if (fullPrefix !== '/' && decodedHrefPath.startsWith(fullPrefix)) {
-      relativePath = decodedHrefPath.slice(fullPrefix.length) || '/';
-    } else if (serverRootPathname && decodedHrefPath.startsWith(serverRootPathname)) {
-      relativePath = decodedHrefPath.slice(serverRootPathname.length) || '/';
-    }
+    const stripVirtualPrefix = (target: string, prefix: string): string | null => {
+      if (!prefix || prefix === '/') return null;
+      const clean = prefix.replace(/\/+$/, '');
+      if (!clean) return null;
+      if (target === clean) return '/';
+      if (target.startsWith(`${clean}/`)) {
+        return target.slice(clean.length) || '/';
+      }
+      return null;
+    };
+    let relativePath =
+      stripVirtualPrefix(decodedHrefPath, fullPrefix) ??
+      stripVirtualPrefix(decodedHrefPath, serverRootPathname) ??
+      decodedHrefPath;
     relativePath = normalizeVirtualPath(relativePath);
     if (relativePath === currentSubPath) continue;
 
