@@ -1,19 +1,31 @@
+import heroStudioImg from '../assets/images/hero_broadcast_studio_1796082508697.webp';
+import beijingImg from '../assets/images/station_beijing_nights_1796082509263.webp';
+import hongkongImg from '../assets/images/station_hongkong_neon_1796082509435.webp';
+import taipeiImg from '../assets/images/station_taipei_vinyl_1796082509372.webp';
+import shanghaiImg from '../assets/images/station_shanghai_jazz_1796082509447.webp';
+import guofengImg from '../assets/images/station_guofeng_courtyard_1796082509950.webp';
+import guangzhouImg from '../assets/images/cover_canton_river_1796234820394.webp';
+import macauImg from '../assets/images/cover_macau_1796234818667.webp';
+import singaporeImg from '../assets/images/cover_singapore_1796234819038.webp';
+import kualalumpurImg from '../assets/images/cover_kuala_lumpur_1796234820027.webp';
+import northamericaImg from '../assets/images/cover_north_america_1796234819420.webp';
+import sydneyImg from '../assets/images/cover_sydney_harbour_1796234820471.webp';
 import type { RadioStation } from '../types/radio.ts';
 
-export const HERO_STUDIO_IMAGE = '/src/assets/images/hero_broadcast_studio_1796082508697.jpg';
+export const HERO_STUDIO_IMAGE = heroStudioImg;
 
 export const STATION_ARTWORK_MAP: Record<string, string> = {
-  beijing: '/src/assets/images/station_beijing_nights_1796082509263.jpg',
-  hongkong: '/src/assets/images/station_hongkong_neon_1796082509435.jpg',
-  taipei: '/src/assets/images/station_taipei_vinyl_1796082509372.jpg',
-  shanghai: '/src/assets/images/station_shanghai_jazz_1796082509447.jpg',
-  guofeng: '/src/assets/images/station_guofeng_courtyard_1796082509950.jpg',
-  guangzhou: '/src/assets/images/cover_canton_river_1796234820394.jpg',
-  macau: '/src/assets/images/cover_macau_1796234818667.jpg',
-  singapore: '/src/assets/images/cover_singapore_1796234819038.jpg',
-  kualalumpur: '/src/assets/images/cover_kuala_lumpur_1796234820027.jpg',
-  northamerica: '/src/assets/images/cover_north_america_1796234819420.jpg',
-  sydney: '/src/assets/images/cover_sydney_harbour_1796234820471.jpg',
+  beijing: beijingImg,
+  hongkong: hongkongImg,
+  taipei: taipeiImg,
+  shanghai: shanghaiImg,
+  guofeng: guofengImg,
+  guangzhou: guangzhouImg,
+  macau: macauImg,
+  singapore: singaporeImg,
+  kualalumpur: kualalumpurImg,
+  northamerica: northamericaImg,
+  sydney: sydneyImg,
   studio: HERO_STUDIO_IMAGE,
 };
 

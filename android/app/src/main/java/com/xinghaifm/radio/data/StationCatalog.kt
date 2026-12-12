@@ -1,3 +1,4 @@
+// AUTO-GENERATED from shared/stations.json — run `npm run sync:stations` after editing.
 package com.xinghaifm.radio.data
 
 import com.xinghaifm.radio.model.GenreCategory
@@ -931,6 +932,9 @@ object StationCatalog {
                 ProgramSlot("19:00 - 23:00", "夜游大三巴歌单", "方舟"),
             ),
         ),
+    )
+
+    private fun chunk2(): List<RadioStation> = listOf(
         RadioStation(
             id = "sg-yes933",
             name = "新加坡 YES 933 · 顶尖流行音乐台",
@@ -1398,9 +1402,6 @@ object StationCatalog {
                 ProgramSlot("19:00 - 23:00", "夜听金门大桥", "陈墨"),
             ),
         ),
-    )
-
-    private fun chunk2(): List<RadioStation> = listOf(
         RadioStation(
             id = "au-sbs-popasia",
             name = "澳洲 SBS PopAsia · 全澳华语与亚洲流行",
@@ -1815,6 +1816,9 @@ object StationCatalog {
                 ProgramSlot("00:00 - 24:00", "全天候 5 分钟全球要闻循环更新", "国际中文新闻编辑部"),
             ),
         ),
+    )
+
+    private fun chunk3(): List<RadioStation> = listOf(
         RadioStation(
             id = "rb-6be26492-2d9",
             name = "臺北電台AM",
@@ -2091,9 +2095,6 @@ object StationCatalog {
                 ProgramSlot("18:00 - 00:00", "晚间调频精选夜", "值班DJ"),
             ),
         ),
-    )
-
-    private fun chunk3(): List<RadioStation> = listOf(
         RadioStation(
             id = "rb-d4a4ca27-d86",
             name = "AXR Hong Kong",
@@ -2152,6 +2153,9 @@ object StationCatalog {
             language = "华语",
             streamUrl = "https://lhttp.qtfm.cn/live/20500172/64k.mp3",
             fallbackUrl = "https://lhttp.qingting.fm/live/20500172/64k.mp3",
+            fallbackCodec = "MP3",
+            fallbackBitrate = 64,
+            fallbackIsHls = false,
             isHls = false,
             codec = "MP3",
             bitrate = 128,
@@ -2176,6 +2180,9 @@ object StationCatalog {
             language = "粤语 / 华语",
             streamUrl = "https://lhttp.qtfm.cn/live/20500149/64k.mp3",
             fallbackUrl = "https://lhttp.qingting.fm/live/20500149/64k.mp3",
+            fallbackCodec = "MP3",
+            fallbackBitrate = 64,
+            fallbackIsHls = false,
             isHls = false,
             codec = "MP3",
             bitrate = 128,
@@ -2223,6 +2230,9 @@ object StationCatalog {
             language = "华语",
             streamUrl = "https://lhttp.qingting.fm/live/270/64k.mp3",
             fallbackUrl = "https://lhttp.qtfm.cn/live/270/64k.mp3",
+            fallbackCodec = "MP3",
+            fallbackBitrate = 64,
+            fallbackIsHls = false,
             isHls = false,
             codec = "MP3",
             bitrate = 128,

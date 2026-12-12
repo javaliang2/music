@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import com.xinghaifm.radio.model.PinnedWebDavFolder
 import com.xinghaifm.radio.model.SavedWebDavProfile
 import org.json.JSONArray
@@ -45,10 +46,16 @@ class SecureCredentialStore(context: Context) {
                     )
                 }
             }
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to parse saved WebDAV profiles JSON", err)
         }.getOrDefault(emptyList())
     }
 
-    fun getDecryptedPassword(profileId: String): String {
+    /**
+     * Returns decrypted password, `""` if no password was stored, or `null` if stored ciphertext
+     * exists but Android Keystore decryption failed (e.g. invalidated key).
+     */
+    fun getDecryptedPasswordOrNull(profileId: String): String? {
         val arr = readRawArray(KEY_PROFILES)
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
@@ -56,11 +63,13 @@ class SecureCredentialStore(context: Context) {
                 val enc = obj.optString("encPass")
                 val iv = obj.optString("iv")
                 if (enc.isBlank() || iv.isBlank()) return ""
-                return decrypt(enc, iv).orEmpty()
+                return decrypt(enc, iv)
             }
         }
         return ""
     }
+
+    fun getDecryptedPassword(profileId: String): String = getDecryptedPasswordOrNull(profileId).orEmpty()
 
     fun getActiveProfileId(): String? = prefs.getString(KEY_ACTIVE_PROFILE_ID, null)
 
@@ -167,6 +176,8 @@ class SecureCredentialStore(context: Context) {
                     }
                 }
             }
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to parse pinned WebDAV folders JSON", err)
         }.getOrDefault(emptyList())
     }
 
@@ -198,7 +209,9 @@ class SecureCredentialStore(context: Context) {
 
     private fun readRawArray(key: String): JSONArray {
         val raw = prefs.getString(key, null) ?: return JSONArray()
-        return runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        return runCatching { JSONArray(raw) }
+            .onFailure { err -> Log.w(TAG, "Failed to read JSON array for $key", err) }
+            .getOrDefault(JSONArray())
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -226,6 +239,8 @@ class SecureCredentialStore(context: Context) {
         val encB64 = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         encB64 to ivB64
+    }.onFailure { err ->
+        Log.e(TAG, "WebDAV credential encryption failed", err)
     }.getOrNull()
 
     private fun decrypt(encB64: String, ivB64: String): String? = runCatching {
@@ -235,9 +250,12 @@ class SecureCredentialStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
         val plain = cipher.doFinal(cipherBytes)
         String(plain, StandardCharsets.UTF_8)
+    }.onFailure { err ->
+        Log.e(TAG, "WebDAV credential decryption failed", err)
     }.getOrNull()
 
     companion object {
+        private const val TAG = "SecureCredentialStore"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "xinghaifm_webdav_aes_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

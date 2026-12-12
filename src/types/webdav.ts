@@ -16,6 +16,7 @@ export interface WebDavTrack {
   mimeType: string;
   sizeBytes: number;
   lastModified?: string;
+  streamToken?: string;
 }
 
 export type WebDavEntry = WebDavFolderItem | WebDavTrack;

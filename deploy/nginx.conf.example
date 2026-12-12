@@ -11,8 +11,13 @@ server {
     ssl_certificate /etc/letsencrypt/live/radio.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/radio.example.com/privkey.pem;
 
-    # 音频流代理路由：必须关闭缓冲并延长读取超时，避免长播放断流（双节点跨域拉流时透传 Origin）
-    location ~ ^/api/(stream|webdav/stream) {
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json application/vnd.apple.mpegurl application/manifest+json image/svg+xml;
+
+    # 音频流与 HLS 代理路由：必须关闭缓冲并延长读取超时，避免长播放或分段拉流断流（双节点跨域拉流时透传 Origin）
+    location ~ ^/api/(stream|hls|webdav/stream) {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

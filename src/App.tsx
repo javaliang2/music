@@ -1853,8 +1853,8 @@ export default function App() {
         sourceMode={player.sourceMode}
         station={activeStation}
         track={player.currentTrack}
-        trackCurrentTime={player.trackCurrentTime}
-        trackDuration={player.trackDuration}
+        subscribeProgress={player.subscribeProgress}
+        getProgressSnapshot={player.getProgressSnapshot}
         status={player.status}
         errorMessage={player.errorMessage}
         isReconnecting={player.isReconnecting}
@@ -1863,7 +1863,6 @@ export default function App() {
         volume={player.volume}
         isMuted={player.isMuted}
         isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
-        elapsedSeconds={player.elapsedSeconds}
         sleepSecondsLeft={player.sleepSecondsLeft}
         channelMode={player.channelMode}
         airplayAvailable={player.airplayAvailable}
@@ -1890,8 +1889,8 @@ export default function App() {
         station={activeStation}
         stations={stations}
         track={player.currentTrack}
-        trackCurrentTime={player.trackCurrentTime}
-        trackDuration={player.trackDuration}
+        subscribeProgress={player.subscribeProgress}
+        getProgressSnapshot={player.getProgressSnapshot}
         status={player.status}
         errorMessage={player.errorMessage}
         isReconnecting={player.isReconnecting}
@@ -1900,7 +1899,6 @@ export default function App() {
         volume={player.volume}
         isMuted={player.isMuted}
         isFavorite={activeStation ? player.favorites.includes(activeStation.id) : false}
-        elapsedSeconds={player.elapsedSeconds}
         sleepSecondsLeft={player.sleepSecondsLeft}
         audioSettings={player.audioSettings}
         channelMode={player.channelMode}

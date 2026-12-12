@@ -1,7 +1,7 @@
+// AUTO-GENERATED from shared/stations.json — run `npm run sync:stations` after editing.
 import type { RadioStation } from '../types/radio.ts';
 
 export const CURATED_STATIONS: RadioStation[] = [
-  // ================= 中国大陆 Mainland China =================
   {
     id: 'cn-morning-music',
     name: '清晨音乐台 · 华语舒缓调频',
@@ -36,7 +36,7 @@ export const CURATED_STATIONS: RadioStation[] = [
     name: '央广音乐之声 · CNR MusicRadio',
     subtitle: '中国Top排行榜与全国同步流行金曲',
     frequency: 'FM 90.0',
-    frequencyNum: 90.0,
+    frequencyNum: 90,
     region: 'mainland',
     regionLabel: '中国大陆',
     city: '北京 / 全国',
@@ -300,8 +300,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '19:00 - 23:00', title: '锦官城夜色歌单', host: '阿哲' },
     ],
   },
-
-  // ================= 香港 Hong Kong =================
   {
     id: 'hk-rthk-radio2',
     name: '香港电台第二台 · RTHK Radio 2',
@@ -538,8 +536,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '18:00 - 00:00', title: '粤语金曲夜 · 经典与新声', host: 'AsiaFM 粤语台' },
     ],
   },
-
-  // ================= 台湾 Taiwan =================
   {
     id: 'tw-taipei-fm',
     name: '台北广播电台 · 城市黑胶频道',
@@ -939,8 +935,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '19:00 - 23:00', title: '夜曲与电影配乐', host: '爱乐主持' },
     ],
   },
-
-  // ================= 澳门 Macau =================
   {
     id: 'mo-top80-macau',
     name: '澳门强电台 · Top 80 Macau',
@@ -991,8 +985,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '19:00 - 23:00', title: '夜游大三巴歌单', host: '方舟' },
     ],
   },
-
-  // ================= 新马华语 Singapore & Malaysia =================
   {
     id: 'sg-yes933',
     name: '新加坡 YES 933 · 顶尖流行音乐台',
@@ -1171,7 +1163,7 @@ export const CURATED_STATIONS: RadioStation[] = [
     name: '马来西亚 MELODY · 经典金曲好歌',
     subtitle: '强打好歌 · 80至00年代华语与粤语金曲',
     frequency: 'FM 103.0',
-    frequencyNum: 103.0,
+    frequencyNum: 103,
     region: 'southeast_asia',
     regionLabel: '新马华语',
     city: '吉隆坡',
@@ -1337,8 +1329,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '12:00 - 24:00', title: '南洋华语热歌不断电', host: 'AFO Music' },
     ],
   },
-
-  // ================= 北美澳新 North America & Oceania =================
   {
     id: 'ca-a1-toronto',
     name: '加拿大 A1 中文电台 · 多伦多',
@@ -1584,8 +1574,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '19:00 - 23:00', title: '南半球星夜音乐', host: '佳明' },
     ],
   },
-
-  // ================= 全球网络 Global / Europe C-Pop =================
   {
     id: 'gl-cpop-320',
     name: 'C-Pop · 全球华语流行 320K 高清台',
@@ -1754,8 +1742,6 @@ export const CURATED_STATIONS: RadioStation[] = [
       { time: '12:00 - 24:00', title: '全天候高清流行单曲', host: '自动联播' },
     ],
   },
-
-  // ================= 新闻时事 Live News =================
   {
     id: 'news-cnr-zgzs',
     name: '央广中国之声 · CNR-1 新闻直播',

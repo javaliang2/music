@@ -23,7 +23,10 @@ import type {
   ActiveStreamQuality,
   AudioSourceMode,
   DirectChannelReason,
+  GetProgressSnapshotFn,
+  SubscribeProgressFn,
 } from '../hooks/useRadioPlayer.ts';
+import { usePlaybackProgress } from '../hooks/useRadioPlayer.ts';
 import type {
   AudioChannelMode,
   AudioSettings,
@@ -49,8 +52,8 @@ interface NowPlayingSheetProps {
   station: RadioStation | null;
   stations: RadioStation[];
   track: WebDavTrack | null;
-  trackCurrentTime: number;
-  trackDuration: number;
+  subscribeProgress: SubscribeProgressFn;
+  getProgressSnapshot: GetProgressSnapshotFn;
   status: PlaybackStatus;
   errorMessage: string | null;
   isReconnecting: boolean;
@@ -59,7 +62,6 @@ interface NowPlayingSheetProps {
   volume: number;
   isMuted: boolean;
   isFavorite: boolean;
-  elapsedSeconds: number;
   sleepSecondsLeft: number | null;
   audioSettings: AudioSettings;
   channelMode: AudioChannelMode;
@@ -97,19 +99,39 @@ function formatDuration(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function ElapsedListeningTag({
+  subscribeProgress,
+  getProgressSnapshot,
+}: {
+  subscribeProgress: SubscribeProgressFn;
+  getProgressSnapshot: GetProgressSnapshotFn;
+}) {
+  const { elapsedSeconds } = usePlaybackProgress(subscribeProgress, getProgressSnapshot);
+  return (
+    <>
+      <span aria-hidden="true">·</span>
+      <span className="font-mono-tuner text-[#E13B2B]">已听 {formatDuration(elapsedSeconds)}</span>
+    </>
+  );
+}
+
 interface TrackProgressScrubberProps {
-  currentTime: number;
-  duration: number;
+  subscribeProgress: SubscribeProgressFn;
+  getProgressSnapshot: GetProgressSnapshotFn;
   extension: string;
   onSeek: (seconds: number) => void;
 }
 
 function TrackProgressScrubber({
-  currentTime,
-  duration,
+  subscribeProgress,
+  getProgressSnapshot,
   extension,
   onSeek,
 }: TrackProgressScrubberProps) {
+  const { trackCurrentTime: currentTime, trackDuration: duration } = usePlaybackProgress(
+    subscribeProgress,
+    getProgressSnapshot
+  );
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -219,8 +241,8 @@ export function NowPlayingSheet({
   station,
   stations,
   track,
-  trackCurrentTime,
-  trackDuration,
+  subscribeProgress,
+  getProgressSnapshot,
   status,
   errorMessage,
   isReconnecting,
@@ -229,7 +251,6 @@ export function NowPlayingSheet({
   volume,
   isMuted,
   isFavorite,
-  elapsedSeconds,
   sleepSecondsLeft,
   audioSettings,
   channelMode,
@@ -514,12 +535,10 @@ export function NowPlayingSheet({
                     : `${station?.genreLabel} · ${displayCodec} ${displayBitrate}k`}
                 </span>
                 {!isWebDav && isPlaying && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tuner text-[#E13B2B]">
-                      已听 {formatDuration(elapsedSeconds)}
-                    </span>
-                  </>
+                  <ElapsedListeningTag
+                    subscribeProgress={subscribeProgress}
+                    getProgressSnapshot={getProgressSnapshot}
+                  />
                 )}
               </div>
               {!isWebDav && station && (
@@ -571,8 +590,8 @@ export function NowPlayingSheet({
           <div className="mt-5">
             {isWebDav ? (
               <TrackProgressScrubber
-                currentTime={trackCurrentTime}
-                duration={trackDuration}
+                subscribeProgress={subscribeProgress}
+                getProgressSnapshot={getProgressSnapshot}
                 extension={track?.extension || 'AUDIO'}
                 onSeek={onSeekTrack}
               />

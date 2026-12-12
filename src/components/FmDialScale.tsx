@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { RadioStation } from '../types/radio.ts';
 
 interface FmDialScaleProps {
@@ -10,7 +10,7 @@ interface FmDialScaleProps {
 const MIN_FREQ = 87.5;
 const MAX_FREQ = 108.0;
 
-export function FmDialScale({ stations, activeStation, onSelectStation }: FmDialScaleProps) {
+export const FmDialScale = memo(function FmDialScale({ stations, activeStation, onSelectStation }: FmDialScaleProps) {
   const activeFreq = activeStation
     ? Math.min(MAX_FREQ, Math.max(MIN_FREQ, activeStation.frequencyNum))
     : 97.4;
@@ -119,4 +119,4 @@ export function FmDialScale({ stations, activeStation, onSelectStation }: FmDial
       </div>
     </div>
   );
-}
+});

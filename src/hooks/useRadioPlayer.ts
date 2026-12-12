@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Hls from 'hls.js';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type Hls from 'hls.js';
 import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type {
   AudioChannelMode,
@@ -39,6 +39,32 @@ export type DirectChannelReason = 'flat' | 'ios-hls' | 'ios-background' | 'fallb
 export interface ActiveStreamQuality {
   codec: string;
   bitrate: number;
+}
+
+export interface PlaybackProgressSnapshot {
+  elapsedSeconds: number;
+  trackCurrentTime: number;
+  trackDuration: number;
+}
+
+export type SubscribeProgressFn = (listener: () => void) => () => void;
+export type GetProgressSnapshotFn = () => PlaybackProgressSnapshot;
+
+export function usePlaybackProgress(
+  subscribe: SubscribeProgressFn,
+  getSnapshot: GetProgressSnapshotFn
+): PlaybackProgressSnapshot {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+function isMseSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as {
+    MediaSource?: typeof MediaSource;
+    ManagedMediaSource?: typeof MediaSource;
+  };
+  const ms = win.MediaSource || win.ManagedMediaSource;
+  return typeof ms === 'function' && typeof ms.isTypeSupported === 'function';
 }
 
 function readStoredIds(key: string): string[] {
@@ -126,6 +152,9 @@ export function useRadioPlayer(
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
   const dspEngineRef = useRef<AudioDspEngine | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const hlsConstructorRef = useRef<typeof Hls | null>(null);
+  const hlsPlaySeqRef = useRef<number>(0);
+  const webdavPlaySeqRef = useRef<number>(0);
 
   const activeChannelRef = useRef<AudioChannelMode>('direct');
   const autoSwitchedForBgRef = useRef<boolean>(false);
@@ -147,11 +176,19 @@ export function useRadioPlayer(
   const lastProgressTimeRef = useRef<number>(0);
   const lastAudioPositionRef = useRef<number>(0);
   const lastWebDavSeekRef = useRef<number>(0);
+  const lastPositionSyncAtRef = useRef<number>(0);
   const wasInterruptedRef = useRef<boolean>(false);
   const externalPauseTimerRef = useRef<number | null>(null);
   const sleepTargetAtRef = useRef<number | null>(null);
   const listeningBaseMsRef = useRef<number>(0);
   const listeningStartedAtRef = useRef<number | null>(null);
+
+  const progressSnapshotRef = useRef<PlaybackProgressSnapshot>({
+    elapsedSeconds: 0,
+    trackCurrentTime: 0,
+    trackDuration: 0,
+  });
+  const progressListenersRef = useRef<Set<() => void>>(new Set());
 
   const [sourceMode, setSourceMode] = useState<AudioSourceMode>('radio');
   const [currentStation, setCurrentStation] = useState<RadioStation | null>(null);
@@ -160,8 +197,6 @@ export function useRadioPlayer(
   const [currentTrack, setCurrentTrack] = useState<WebDavTrack | null>(null);
   const [webdavQueue, setWebdavQueue] = useState<WebDavTrack[]>([]);
   const [webdavSessionId, setWebdavSessionId] = useState<string | null>(null);
-  const [trackCurrentTime, setTrackCurrentTime] = useState(0);
-  const [trackDuration, setTrackDuration] = useState(0);
 
   const [status, setStatus] = useState<PlaybackStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -194,9 +229,39 @@ export function useRadioPlayer(
   const [isMuted, setIsMuted] = useState(false);
   const [favorites, setFavorites] = useState<string[]>(() => readStoredIds(FAVORITES_KEY));
   const [recentIds, setRecentIds] = useState<string[]>(() => readStoredIds(RECENT_KEY));
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [sleepSecondsLeft, setSleepSecondsLeft] = useState<number | null>(null);
   const [sleepTimerActive, setSleepTimerActive] = useState(false);
+
+  const publishProgress = useCallback((patch: Partial<PlaybackProgressSnapshot>) => {
+    const prev = progressSnapshotRef.current;
+    const nextElapsed = patch.elapsedSeconds ?? prev.elapsedSeconds;
+    const nextTime = patch.trackCurrentTime ?? prev.trackCurrentTime;
+    const nextDuration = patch.trackDuration ?? prev.trackDuration;
+    if (
+      nextElapsed === prev.elapsedSeconds &&
+      nextTime === prev.trackCurrentTime &&
+      nextDuration === prev.trackDuration
+    ) {
+      return;
+    }
+    progressSnapshotRef.current = {
+      elapsedSeconds: nextElapsed,
+      trackCurrentTime: nextTime,
+      trackDuration: nextDuration,
+    };
+    progressListenersRef.current.forEach((listener) => listener());
+  }, []);
+
+  const subscribeProgress = useCallback((listener: () => void) => {
+    progressListenersRef.current.add(listener);
+    return () => {
+      progressListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const getProgressSnapshot = useCallback((): PlaybackProgressSnapshot => {
+    return progressSnapshotRef.current;
+  }, []);
 
   // Refs synced to latest values for async timers & event handlers
   const statusRef = useRef(status);
@@ -221,8 +286,6 @@ export function useRadioPlayer(
   volumeRef.current = volume;
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
-  const trackCurrentTimeRef = useRef(trackCurrentTime);
-  trackCurrentTimeRef.current = trackCurrentTime;
 
   const getActiveAudio = useCallback((): HTMLAudioElement | null => {
     return activeChannelRef.current === 'enhanced'
@@ -275,6 +338,7 @@ export function useRadioPlayer(
   }, []);
 
   const destroyHls = useCallback(() => {
+    hlsPlaySeqRef.current += 1;
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
@@ -400,19 +464,24 @@ export function useRadioPlayer(
     }
   }, [audioSettings.boostDb, audioSettings.eqPreset, isMuted, volume]);
 
-  const resetListeningTimer = useCallback((isCurrentlyPlaying = false) => {
-    listeningBaseMsRef.current = 0;
-    listeningStartedAtRef.current = isCurrentlyPlaying ? Date.now() : null;
-    setElapsedSeconds(0);
-  }, []);
+  const resetListeningTimer = useCallback(
+    (isCurrentlyPlaying = false) => {
+      listeningBaseMsRef.current = 0;
+      listeningStartedAtRef.current = isCurrentlyPlaying ? Date.now() : null;
+      publishProgress({ elapsedSeconds: 0 });
+    },
+    [publishProgress]
+  );
 
   const syncListeningElapsed = useCallback(() => {
     const activeMs =
       listeningStartedAtRef.current !== null
         ? Date.now() - listeningStartedAtRef.current
         : 0;
-    setElapsedSeconds(Math.floor((listeningBaseMsRef.current + activeMs) / 1000));
-  }, []);
+    publishProgress({
+      elapsedSeconds: Math.floor((listeningBaseMsRef.current + activeMs) / 1000),
+    });
+  }, [publishProgress]);
 
   const syncSleepTimer = useCallback(() => {
     const targetAt = sleepTargetAtRef.current;
@@ -538,16 +607,17 @@ export function useRadioPlayer(
 
       setActiveStreamQuality({ codec: selectedCodec, bitrate: selectedBitrate });
 
+      const mseAvailable = isMseSupported();
       const supportsNativeHls =
         nativeAudio.canPlayType('application/vnd.apple.mpegurl') !== '' ||
         nativeAudio.canPlayType('audio/mpegurl') !== '';
       const preferNativeHls =
         selectedIsHls &&
         supportsNativeHls &&
-        (!Hls.isSupported() ||
+        (!mseAvailable ||
           (isIosDevice() && settings.smartIosRouting) ||
           forceDirect);
-      const hlsViaMse = selectedIsHls && Hls.isSupported() && !preferNativeHls;
+      const hlsViaMse = selectedIsHls && mseAvailable && !preferNativeHls;
       const isNativeOnlyHls = selectedIsHls && !hlsViaMse;
       const iosNativeHlsBlocked =
         isNativeOnlyHls && (settings.smartIosRouting || isIosDevice());
@@ -669,157 +739,206 @@ export function useRadioPlayer(
       const targetIsHls = selectedIsHls || rawTarget.includes('.m3u8');
 
       if (targetIsHls && hlsViaMse) {
-        const hls = new Hls({
-          enableWorker: true,
-          lowLatencyMode: false,
-          maxBufferLength: 30,
-          maxMaxBufferLength: 60,
-          backBufferLength: 24,
-          manifestLoadingTimeOut: 15000,
-          manifestLoadingMaxRetry: 4,
-          manifestLoadingRetryDelay: 1200,
-          fragLoadingTimeOut: 15000,
-          fragLoadingMaxRetry: 5,
-          fragLoadingRetryDelay: 1200,
-          levelLoadingTimeOut: 15000,
-          levelLoadingMaxRetry: 3,
-          levelLoadingRetryDelay: 1200,
-        });
-        hlsRef.current = hls;
+        const playSeq = ++hlsPlaySeqRef.current;
 
-        hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
-          if (data.levels && data.levels.length > 1) {
-            let bestIdx = 0;
-            let lowestIdx = 0;
-            data.levels.forEach((lvl, i) => {
-              if (lvl.bitrate > data.levels[bestIdx].bitrate) bestIdx = i;
-              if (lvl.bitrate < data.levels[lowestIdx].bitrate) lowestIdx = i;
-            });
-            if (audioSettingsRef.current.preferHighQuality) {
-              hls.autoLevelCapping = -1;
-              hls.startLevel = bestIdx;
-              hls.nextLevel = bestIdx;
-              const bestBitrate = Math.round((data.levels[bestIdx].bitrate || 0) / 1000);
-              if (bestBitrate > 0) {
-                setActiveStreamQuality({ codec: selectedCodec, bitrate: bestBitrate });
+        void (async () => {
+          let HlsCtor = hlsConstructorRef.current;
+          if (!HlsCtor) {
+            try {
+              const mod = await import('hls.js');
+              HlsCtor = mod.default;
+              hlsConstructorRef.current = HlsCtor;
+            } catch {
+              if (hlsPlaySeqRef.current !== playSeq) return;
+              if (supportsNativeHls && !forceDirect) {
+                startRadioPlayback(
+                  station,
+                  attempt,
+                  cacheBust,
+                  true,
+                  'ios-hls',
+                  proxyNodeOverride,
+                  forceHlsProxy
+                );
+              } else {
+                setStatus('error');
+                setErrorMessage('HLS 播放器模块加载失败，请刷新页面重试');
               }
-            } else {
-              hls.autoLevelCapping = lowestIdx;
-              hls.startLevel = lowestIdx;
-              hls.nextLevel = lowestIdx;
-              const lowBitrate = Math.round((data.levels[lowestIdx].bitrate || 0) / 1000);
-              if (lowBitrate > 0) {
-                setActiveStreamQuality({ codec: selectedCodec, bitrate: lowBitrate });
-              }
+              return;
             }
           }
 
-          if (!wantsPlaybackRef.current) return;
-          targetAudio.play().catch(() => {
-            if (!wantsPlaybackRef.current) setStatus('paused');
-          });
-        });
-
-        hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
-          const lvl = hls.levels[data.level];
-          if (lvl && lvl.bitrate > 0) {
-            setActiveStreamQuality({
-              codec: selectedCodec,
-              bitrate: Math.round(lvl.bitrate / 1000),
-            });
-          }
-        });
-
-        hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (!data.fatal) return;
-
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hlsInPlaceRecoveryRef.current < 2) {
-            hlsInPlaceRecoveryRef.current += 1;
-            hls.recoverMediaError();
+          if (hlsPlaySeqRef.current !== playSeq) return;
+          if (!HlsCtor.isSupported()) {
+            if (supportsNativeHls && !forceDirect) {
+              startRadioPlayback(
+                station,
+                attempt,
+                cacheBust,
+                true,
+                'ios-hls',
+                proxyNodeOverride,
+                forceHlsProxy
+              );
+            } else {
+              setStatus('error');
+              setErrorMessage('当前浏览器不支持 HLS 流媒体播放');
+            }
             return;
           }
 
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            const responseCode = (data as { response?: { code?: number } }).response?.code;
-            const likelyCorsOrBlocked = responseCode === 0;
+          const hls = new HlsCtor({
+            enableWorker: true,
+            lowLatencyMode: false,
+            maxBufferLength: 30,
+            maxMaxBufferLength: 60,
+            backBufferLength: 24,
+            manifestLoadingTimeOut: 15000,
+            manifestLoadingMaxRetry: 4,
+            manifestLoadingRetryDelay: 1200,
+            fragLoadingTimeOut: 15000,
+            fragLoadingMaxRetry: 5,
+            fragLoadingRetryDelay: 1200,
+            levelLoadingTimeOut: 15000,
+            levelLoadingMaxRetry: 3,
+            levelLoadingRetryDelay: 1200,
+          });
+          hlsRef.current = hls;
 
-            if (!likelyCorsOrBlocked && hlsInPlaceRecoveryRef.current < 2) {
+          hls.on(HlsCtor.Events.MANIFEST_PARSED, (_evt, data) => {
+            if (data.levels && data.levels.length > 1) {
+              let bestIdx = 0;
+              let lowestIdx = 0;
+              data.levels.forEach((lvl, i) => {
+                if (lvl.bitrate > data.levels[bestIdx].bitrate) bestIdx = i;
+                if (lvl.bitrate < data.levels[lowestIdx].bitrate) lowestIdx = i;
+              });
+              if (audioSettingsRef.current.preferHighQuality) {
+                hls.autoLevelCapping = -1;
+                hls.startLevel = bestIdx;
+                hls.nextLevel = bestIdx;
+                const bestBitrate = Math.round((data.levels[bestIdx].bitrate || 0) / 1000);
+                if (bestBitrate > 0) {
+                  setActiveStreamQuality({ codec: selectedCodec, bitrate: bestBitrate });
+                }
+              } else {
+                hls.autoLevelCapping = lowestIdx;
+                hls.startLevel = lowestIdx;
+                hls.nextLevel = lowestIdx;
+                const lowBitrate = Math.round((data.levels[lowestIdx].bitrate || 0) / 1000);
+                if (lowBitrate > 0) {
+                  setActiveStreamQuality({ codec: selectedCodec, bitrate: lowBitrate });
+                }
+              }
+            }
+
+            if (!wantsPlaybackRef.current) return;
+            targetAudio.play().catch(() => {
+              if (!wantsPlaybackRef.current) setStatus('paused');
+            });
+          });
+
+          hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_evt, data) => {
+            const lvl = hls.levels[data.level];
+            if (lvl && lvl.bitrate > 0) {
+              setActiveStreamQuality({
+                codec: selectedCodec,
+                bitrate: Math.round(lvl.bitrate / 1000),
+              });
+            }
+          });
+
+          hls.on(HlsCtor.Events.ERROR, (_event, data) => {
+            if (!data.fatal) return;
+
+            if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && hlsInPlaceRecoveryRef.current < 2) {
               hlsInPlaceRecoveryRef.current += 1;
-              hls.startLoad();
+              hls.recoverMediaError();
               return;
             }
 
-            if (!hlsProxyUsedRef.current) {
-              destroyHls();
-              startRadioPlayback(
-                station,
-                attempt === 2 ? 2 : 1,
-                true,
-                forceDirect,
-                directReasonOverride,
-                proxyNodeModeRef.current,
-                true
-              );
-              return;
+            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
+              const responseCode = (data as { response?: { code?: number } }).response?.code;
+              const likelyCorsOrBlocked = responseCode === 0;
+
+              if (!likelyCorsOrBlocked && hlsInPlaceRecoveryRef.current < 2) {
+                hlsInPlaceRecoveryRef.current += 1;
+                hls.startLoad();
+                return;
+              }
+
+              if (!hlsProxyUsedRef.current) {
+                destroyHls();
+                startRadioPlayback(
+                  station,
+                  attempt === 2 ? 2 : 1,
+                  true,
+                  forceDirect,
+                  directReasonOverride,
+                  proxyNodeModeRef.current,
+                  true
+                );
+                return;
+              }
+
+              if (usedCnRelayRef.current && proxyNodeModeRef.current !== 'primary') {
+                destroyHls();
+                startRadioPlayback(
+                  station,
+                  attempt,
+                  true,
+                  forceDirect,
+                  directReasonOverride,
+                  'primary',
+                  true
+                );
+                return;
+              }
             }
 
-            if (usedCnRelayRef.current && proxyNodeModeRef.current !== 'primary') {
+            if (
+              supportsNativeHls &&
+              !forceDirect &&
+              directReasonOverride !== 'ios-hls'
+            ) {
               destroyHls();
               startRadioPlayback(
                 station,
                 attempt,
                 true,
-                forceDirect,
-                directReasonOverride,
-                'primary',
-                true
+                true,
+                'ios-hls',
+                proxyNodeModeRef.current,
+                hlsProxyUsedRef.current
               );
               return;
             }
-          }
 
-          if (
-            supportsNativeHls &&
-            !forceDirect &&
-            directReasonOverride !== 'ios-hls'
-          ) {
+            if (attempt < 2 && station.fallbackUrl) {
+              startRadioPlayback(
+                station,
+                2,
+                true,
+                forceDirect,
+                directReasonOverride,
+                proxyNodeModeRef.current,
+                false
+              );
+              return;
+            }
+
             destroyHls();
-            startRadioPlayback(
-              station,
-              attempt,
-              true,
-              true,
-              'ios-hls',
-              proxyNodeModeRef.current,
-              hlsProxyUsedRef.current
-            );
-            return;
-          }
+            if (wantsPlaybackRef.current) {
+              targetAudio.dispatchEvent(new Event('error'));
+            } else {
+              setStatus('error');
+              setErrorMessage('该台当前 HLS 信号暂无响应，请重试或切换其他电台');
+            }
+          });
 
-          if (attempt < 2 && station.fallbackUrl) {
-            startRadioPlayback(
-              station,
-              2,
-              true,
-              forceDirect,
-              directReasonOverride,
-              proxyNodeModeRef.current,
-              false
-            );
-            return;
-          }
-
-          destroyHls();
-          if (wantsPlaybackRef.current) {
-            targetAudio.dispatchEvent(new Event('error'));
-          } else {
-            setStatus('error');
-            setErrorMessage('该台当前 HLS 信号暂无响应，请重试或切换其他电台');
-          }
-        });
-
-        hls.loadSource(rawTarget);
-        hls.attachMedia(targetAudio);
+          hls.loadSource(rawTarget);
+          hls.attachMedia(targetAudio);
+        })();
       } else {
         targetAudio.src = rawTarget;
         targetAudio.load();
@@ -842,7 +961,8 @@ export function useRadioPlayer(
       sessionId: string,
       resumeAtSeconds = 0,
       forceDirect = false,
-      directReasonOverride: DirectChannelReason = null
+      directReasonOverride: DirectChannelReason = null,
+      refreshToken = false
     ) => {
       const nativeAudio = nativeAudioRef.current;
       const dspAudio = dspAudioRef.current;
@@ -852,14 +972,14 @@ export function useRadioPlayer(
       ensurePlaybackAudioSession();
       clearExternalPauseTimer();
       destroyHls();
+      const seq = ++webdavPlaySeqRef.current;
       lastProgressTimeRef.current = Date.now();
       lastWebDavSeekRef.current = resumeAtSeconds > 1 ? resumeAtSeconds : 0;
       wasInterruptedRef.current = false;
       setErrorMessage(null);
       setStatus('connecting');
       if (resumeAtSeconds <= 1) {
-        setTrackCurrentTime(0);
-        setTrackDuration(0);
+        publishProgress({ trackCurrentTime: 0, trackDuration: 0 });
       }
 
       const settings = audioSettingsRef.current;
@@ -905,23 +1025,57 @@ export function useRadioPlayer(
         nativeAudio.muted = isMutedRef.current;
       }
 
-      const streamUrl = `/api/webdav/stream?session=${encodeURIComponent(
-        sessionId
-      )}&path=${encodeURIComponent(track.path)}`;
+      const beginWithToken = (token: string) => {
+        const streamUrl = `/api/webdav/stream?token=${encodeURIComponent(token)}`;
+        targetAudio.pause();
+        targetAudio.src = streamUrl;
+        targetAudio.load();
+        targetAudio.play().catch((err) => {
+          if ((err as { name?: string })?.name === 'NotAllowedError') {
+            wantsPlaybackRef.current = false;
+            clearReconnectState();
+            setStatus('paused');
+            setErrorMessage('浏览器限制了自动播放，请再次轻点播放按钮');
+          }
+        });
+      };
 
-      targetAudio.pause();
-      targetAudio.src = streamUrl;
-      targetAudio.load();
-      targetAudio.play().catch((err) => {
-        if ((err as { name?: string })?.name === 'NotAllowedError') {
+      if (!refreshToken && track.streamToken) {
+        beginWithToken(track.streamToken);
+        return;
+      }
+
+      void fetch('/api/webdav/stream-token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionId}`,
+        },
+        body: JSON.stringify({ path: track.path }),
+      })
+        .then(async (res) => {
+          const data = (await res.json()) as { streamToken?: string; error?: string };
+          if (!res.ok || !data.streamToken) {
+            throw new Error(data.error || 'WebDAV 播放凭证获取失败');
+          }
+          return data.streamToken;
+        })
+        .then((freshToken) => {
+          if (webdavPlaySeqRef.current !== seq || !wantsPlaybackRef.current) return;
+          track.streamToken = freshToken;
+          beginWithToken(freshToken);
+        })
+        .catch((err) => {
+          if (webdavPlaySeqRef.current !== seq) return;
           wantsPlaybackRef.current = false;
           clearReconnectState();
-          setStatus('paused');
-          setErrorMessage('浏览器限制了自动播放，请再次轻点播放按钮');
-        }
-      });
+          setStatus('error');
+          setErrorMessage(
+            err instanceof Error ? err.message : 'WebDAV 会话已失效，请重新连接曲库'
+          );
+        });
     },
-    [clearExternalPauseTimer, clearReconnectState, destroyHls, stopAudioElement]
+    [clearExternalPauseTimer, clearReconnectState, destroyHls, publishProgress, stopAudioElement]
   );
 
   // Bounded auto-reconnect scheduler (90s window with exponential backoff)
@@ -991,7 +1145,9 @@ export function useRadioPlayer(
               track,
               sid,
               lastWebDavSeekRef.current || activeEl?.currentTime || 0,
-              autoSwitchedForBgRef.current
+              autoSwitchedForBgRef.current,
+              null,
+              true
             );
           } else {
             clearReconnectState();
@@ -1124,18 +1280,39 @@ export function useRadioPlayer(
 
       const handleTimeUpdate = () => {
         if (activeChannelRef.current !== channel) return;
+        const now = Date.now();
         if (Math.abs(audio.currentTime - lastAudioPositionRef.current) > 0.05) {
           lastAudioPositionRef.current = audio.currentTime;
-          lastProgressTimeRef.current = Date.now();
+          lastProgressTimeRef.current = now;
           streamStalledEventRef.current = false;
         }
         if (sourceModeRef.current === 'webdav') {
-          setTrackCurrentTime(audio.currentTime || 0);
-          if (audio.currentTime > 1) {
-            lastWebDavSeekRef.current = audio.currentTime;
+          const curTime = audio.currentTime || 0;
+          const dur =
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? audio.duration
+              : progressSnapshotRef.current.trackDuration;
+          publishProgress({ trackCurrentTime: curTime, trackDuration: dur });
+          if (curTime > 1) {
+            lastWebDavSeekRef.current = curTime;
           }
-          if (Number.isFinite(audio.duration) && audio.duration > 0) {
-            setTrackDuration(audio.duration);
+          if (
+            dur > 0 &&
+            now - lastPositionSyncAtRef.current >= 2000 &&
+            typeof navigator !== 'undefined' &&
+            'mediaSession' in navigator &&
+            typeof navigator.mediaSession.setPositionState === 'function'
+          ) {
+            lastPositionSyncAtRef.current = now;
+            try {
+              navigator.mediaSession.setPositionState({
+                duration: dur,
+                playbackRate: 1,
+                position: Math.min(curTime, dur),
+              });
+            } catch {
+              // Ignore transient position errors
+            }
           }
         }
       };
@@ -1143,8 +1320,8 @@ export function useRadioPlayer(
       const handleLoadedMetadata = () => {
         if (activeChannelRef.current !== channel) return;
         if (sourceModeRef.current === 'webdav') {
-          if (Number.isFinite(audio.duration)) {
-            setTrackDuration(audio.duration);
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            publishProgress({ trackDuration: audio.duration });
           }
           if (
             lastWebDavSeekRef.current > 1 &&
@@ -1289,6 +1466,7 @@ export function useRadioPlayer(
     clearExternalPauseTimer,
     clearReconnectState,
     playNextTrackInQueue,
+    publishProgress,
     scheduleReconnect,
     startRadioPlayback,
     startWebDavPlayback,
@@ -1617,7 +1795,7 @@ export function useRadioPlayer(
           startWebDavPlayback(currentTrackRef.current, webdavSessionIdRef.current, resumeTime, false);
         } else if (sourceModeRef.current === 'radio' && currentStationRef.current) {
           const st = currentStationRef.current;
-          const isNativeOnlyHls = Boolean((st.isHls || st.streamUrl.includes('.m3u8')) && !Hls.isSupported());
+          const isNativeOnlyHls = Boolean((st.isHls || st.streamUrl.includes('.m3u8')) && !isMseSupported());
           if (!(isNativeOnlyHls && (next.smartIosRouting || isIosDevice()))) {
             startRadioPlayback(st, 0, true, false);
           }
@@ -1801,9 +1979,8 @@ export function useRadioPlayer(
     setCurrentTrack(null);
     setWebdavQueue([]);
     setWebdavSessionId(null);
-    setTrackCurrentTime(0);
-    setTrackDuration(0);
-  }, [clearReconnectState, sourceMode, stopAudioElement]);
+    publishProgress({ trackCurrentTime: 0, trackDuration: 0 });
+  }, [clearReconnectState, publishProgress, sourceMode, stopAudioElement]);
 
   const togglePlayPause = useCallback(() => {
     unlockDspSync();
@@ -1979,12 +2156,29 @@ export function useRadioPlayer(
     (seconds: number) => {
       const audio = getActiveAudio();
       if (sourceMode !== 'webdav' || !audio) return;
-      const clamped = Math.max(0, Math.min(seconds, trackDuration || seconds));
+      const dur = progressSnapshotRef.current.trackDuration;
+      const clamped = Math.max(0, Math.min(seconds, dur || seconds));
       audio.currentTime = clamped;
       lastWebDavSeekRef.current = clamped;
-      setTrackCurrentTime(clamped);
+      publishProgress({ trackCurrentTime: clamped });
+      if (
+        dur > 0 &&
+        typeof navigator !== 'undefined' &&
+        'mediaSession' in navigator &&
+        typeof navigator.mediaSession.setPositionState === 'function'
+      ) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: dur,
+            playbackRate: 1,
+            position: Math.min(clamped, dur),
+          });
+        } catch {
+          // Ignore transient position errors
+        }
+      }
     },
-    [getActiveAudio, sourceMode, trackDuration]
+    [getActiveAudio, publishProgress, sourceMode]
   );
 
   const toggleFavorite = useCallback((stationId: string) => {
@@ -2082,25 +2276,6 @@ export function useRadioPlayer(
           : 'none';
   }, [currentStation, currentTrack, sourceMode, status]);
 
-  // Sync seek position state for WebDAV tracks
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
-    if (typeof ms.setPositionState !== 'function') return;
-
-    if (sourceMode === 'webdav' && Number.isFinite(trackDuration) && trackDuration > 0) {
-      try {
-        ms.setPositionState({
-          duration: trackDuration,
-          playbackRate: 1,
-          position: Math.min(trackCurrentTime, trackDuration),
-        });
-      } catch {
-        // Ignore transient position errors
-      }
-    }
-  }, [sourceMode, trackCurrentTime, trackDuration]);
-
   const togglePlayPauseRef = useRef(togglePlayPause);
   togglePlayPauseRef.current = togglePlayPause;
   const playNextRef = useRef(playNext);
@@ -2155,10 +2330,14 @@ export function useRadioPlayer(
         }
       });
       safeSetHandler('seekbackward', (details) => {
-        seekTrackRef.current(Math.max(0, trackCurrentTimeRef.current - (details.seekOffset || 10)));
+        seekTrackRef.current(
+          Math.max(0, progressSnapshotRef.current.trackCurrentTime - (details.seekOffset || 10))
+        );
       });
       safeSetHandler('seekforward', (details) => {
-        seekTrackRef.current(trackCurrentTimeRef.current + (details.seekOffset || 10));
+        seekTrackRef.current(
+          progressSnapshotRef.current.trackCurrentTime + (details.seekOffset || 10)
+        );
       });
     } else {
       safeSetHandler('seekto', null);
@@ -2187,8 +2366,8 @@ export function useRadioPlayer(
     sourceMode,
     currentStation,
     currentTrack,
-    trackCurrentTime,
-    trackDuration,
+    subscribeProgress,
+    getProgressSnapshot,
     status,
     errorMessage,
     isReconnecting,
@@ -2198,7 +2377,6 @@ export function useRadioPlayer(
     isMuted,
     favorites,
     recentIds,
-    elapsedSeconds,
     sleepSecondsLeft,
     audioSettings,
     streamRouting,

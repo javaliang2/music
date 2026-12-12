@@ -1,0 +1,58 @@
+name: Web CI & Station Verification
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "src/**"
+      - "server/**"
+      - "server.ts"
+      - "shared/**"
+      - "scripts/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "Dockerfile"
+      - ".github/workflows/web-ci.yml"
+  pull_request:
+    branches: ["main", "master"]
+  schedule:
+    # Weekly stream availability check (informational; geo-restricted feeds may differ outside mainland China)
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      probe_streams:
+        description: "Run live stream availability probe"
+        type: boolean
+        default: true
+
+jobs:
+  web-build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Verify station catalog 1:1 sync
+        run: npm run sync:stations -- --check
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Build Web PWA & bundle server
+        run: |
+          npm run build
+          npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
+
+      - name: Probe live streams (scheduled or manual)
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.probe_streams)
+        run: npm run check:streams

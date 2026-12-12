@@ -5,6 +5,7 @@ on:
     branches: ["main", "master"]
     paths:
       - "android/**"
+      - "shared/stations.json"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -24,7 +25,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: current
+          gradle-version: "9.9.3"
 
       - name: Configure Release Keystore
         env:
@@ -42,24 +43,25 @@ jobs:
           [ -z "$KEYSTORE_PASS" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
           [ -z "$KEY_ALIAS" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
           [ -z "$KEY_PASS" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
-          if [ -z "$MISSING" ]; then
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/xinghai-release.jks"
-            {
-              echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/xinghai-release.jks"
-              echo "ANDROID_KEYSTORE_PASSWORD<<__KS_PASS_EOF__"
-              printf '%s\n' "$KEYSTORE_PASS"
-              echo "__KS_PASS_EOF__"
-              echo "ANDROID_KEY_ALIAS<<__KS_ALIAS_EOF__"
-              printf '%s\n' "$KEY_ALIAS"
-              echo "__KS_ALIAS_EOF__"
-              echo "ANDROID_KEY_PASSWORD<<__KEY_PASS_EOF__"
-              printf '%s\n' "$KEY_PASS"
-              echo "__KEY_PASS_EOF__"
-            } >> "$GITHUB_ENV"
-            echo "Using fixed release keystore from GitHub Secrets."
-          else
-            echo "::warning::Release keystore secrets missing:$MISSING. Falling back to ephemeral debug signing (cannot overwrite-install across runs)."
+          if [ -n "$MISSING" ]; then
+            echo "::error::Release keystore secrets missing:$MISSING. Refusing to produce an unsigned/debug-signed release APK."
+            exit 1
           fi
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/xinghai-release.jks"
+          {
+            echo "REQUIRE_RELEASE_SIGNING=true"
+            echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/xinghai-release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD<<__KS_PASS_EOF__"
+            printf '%s\n' "$KEYSTORE_PASS"
+            echo "__KS_PASS_EOF__"
+            echo "ANDROID_KEY_ALIAS<<__KS_ALIAS_EOF__"
+            printf '%s\n' "$KEY_ALIAS"
+            echo "__KS_ALIAS_EOF__"
+            echo "ANDROID_KEY_PASSWORD<<__KEY_PASS_EOF__"
+            printf '%s\n' "$KEY_PASS"
+            echo "__KEY_PASS_EOF__"
+          } >> "$GITHUB_ENV"
+          echo "Using fixed release keystore from GitHub Secrets."
 
       - name: Build Debug & Release APKs
         working-directory: android

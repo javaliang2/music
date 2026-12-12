@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Radio } from 'lucide-react';
 import { resolveStationArtworkUrl } from '../data/stationArtwork.ts';
 import type { RadioStation } from '../types/radio.ts';
@@ -20,7 +20,7 @@ const REGION_PALETTE: Record<string, string> = {
   news: 'from-[#261717] via-[#16181E] to-[#0D0F13]',
 };
 
-export function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {
+export const StationArtwork = memo(function StationArtwork({ station, className = '', compact = false }: StationArtworkProps) {
   const imgPath = resolveStationArtworkUrl(station);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -87,4 +87,4 @@ export function StationArtwork({ station, className = '', compact = false }: Sta
       )}
     </div>
   );
-}
+});

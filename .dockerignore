@@ -1,7 +1,12 @@
 node_modules
 dist
+dev-dist
 server.mjs
+android
+public/assets/aistudio
+scripts
 .git
+.github
 .aistudio
 .env
 .env.local

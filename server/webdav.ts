@@ -4,10 +4,13 @@ import net from 'net';
 import path from 'path/posix';
 import { Readable } from 'stream';
 import type { Request, Response } from 'express';
+import { XMLParser } from 'fast-xml-parser';
+import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import type { WebDavEntry, WebDavFolderItem, WebDavTrack } from '../src/types/webdav.ts';
 
 interface WebDavSession {
   id: string;
+  clientIp: string;
   serverBaseUrl: string;
   serverOrigin: string;
   basePath: string;
@@ -17,9 +20,26 @@ interface WebDavSession {
   lastUsedAt: number;
 }
 
+interface ValidatedStreamToken {
+  sessionId: string;
+  path: string;
+  exp: number;
+}
+
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const STREAM_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_SESSIONS = 200;
+const MAX_SESSIONS_PER_IP = 5;
 const sessions = new Map<string, WebDavSession>();
+const STREAM_TOKEN_SECRET = crypto.randomBytes(32);
+
+const propfindXmlParser = new XMLParser({
+  ignoreAttributes: false,
+  removeNSPrefix: true,
+  parseTagValue: false,
+  trimValues: true,
+  isArray: (tagName) => tagName === 'response' || tagName === 'propstat',
+});
 
 const AUDIO_EXTENSIONS: Record<string, string> = {
   mp3: 'audio/mpeg',
@@ -37,22 +57,41 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
   webm: 'audio/webm',
 };
 
-function cleanupExpiredSessions(): void {
+export function getClientIp(req: Request): string {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  return ip.replace(/^::ffff:/, '');
+}
+
+function cleanupExpiredSessions(clientIp?: string): void {
   const now = Date.now();
   for (const [id, session] of sessions.entries()) {
     if (now - session.lastUsedAt > SESSION_TTL_MS) {
       sessions.delete(id);
     }
   }
-  if (sessions.size > MAX_SESSIONS) {
+
+  if (clientIp) {
+    const ipSessions = Array.from(sessions.values())
+      .filter((s) => s.clientIp === clientIp)
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
+    while (ipSessions.length >= MAX_SESSIONS_PER_IP) {
+      const oldestForIp = ipSessions.shift();
+      if (oldestForIp) {
+        sessions.delete(oldestForIp.id);
+      }
+    }
+  }
+
+  if (sessions.size >= MAX_SESSIONS) {
     const oldest = Array.from(sessions.values()).sort((a, b) => a.lastUsedAt - b.lastUsedAt);
-    for (let i = 0; i < oldest.length - MAX_SESSIONS; i++) {
+    const toRemove = sessions.size - MAX_SESSIONS + 1;
+    for (let i = 0; i < toRemove && i < oldest.length; i++) {
       sessions.delete(oldest[i].id);
     }
   }
 }
 
-function isPrivateIpAddress(ip: string): boolean {
+export function isPrivateIpAddress(ip: string): boolean {
   if (net.isIPv4(ip)) {
     const parts = ip.split('.').map((n) => parseInt(n, 10));
     if (parts.length !== 4 || parts.some(Number.isNaN)) return true;
@@ -88,7 +127,15 @@ function isPrivateIpAddress(ip: string): boolean {
   return true;
 }
 
-export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服务器'): Promise<URL> {
+interface ResolvedEndpoint {
+  parsedUrl: URL;
+  addresses: { address: string; family: 4 | 6 }[];
+}
+
+export async function validateAndResolveRemoteUrl(
+  rawUrl: string,
+  label = 'WebDAV 服务器'
+): Promise<ResolvedEndpoint> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
@@ -102,6 +149,7 @@ export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服�
 
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
+    !host ||
     host === 'localhost' ||
     host.endsWith('.localhost') ||
     host.endsWith('.local') ||
@@ -110,11 +158,15 @@ export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服�
     throw new Error('不允许连接本地或内网保留域名');
   }
 
-  if (net.isIP(host)) {
+  const ipType = net.isIP(host);
+  if (ipType === 4 || ipType === 6) {
     if (isPrivateIpAddress(host)) {
       throw new Error('出于安全限制，不允许连接私有或回环 IP 地址');
     }
-    return parsed;
+    return {
+      parsedUrl: parsed,
+      addresses: [{ address: host, family: ipType }],
+    };
   }
 
   try {
@@ -122,19 +174,124 @@ export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服�
     if (!records || records.length === 0) {
       throw new Error(`无法解析${label}域名`);
     }
+    const safeRecords: { address: string; family: 4 | 6 }[] = [];
     for (const rec of records) {
       if (isPrivateIpAddress(rec.address)) {
         throw new Error('目标域名解析到受限的私有网络地址');
       }
+      safeRecords.push({
+        address: rec.address,
+        family: rec.family === 6 ? 6 : 4,
+      });
     }
+    return { parsedUrl: parsed, addresses: safeRecords };
   } catch (err) {
     if (err instanceof Error && err.message.includes('受限')) {
       throw err;
     }
     throw new Error(`无法解析${label}域名，请检查地址是否正确`);
   }
+}
 
-  return parsed;
+export async function validateSafeRemoteUrl(rawUrl: string, label = 'WebDAV 服务器'): Promise<URL> {
+  const { parsedUrl } = await validateAndResolveRemoteUrl(rawUrl, label);
+  return parsedUrl;
+}
+
+function createPinnedAgent(addresses: { address: string; family: 4 | 6 }[]): Agent {
+  return new Agent({
+    connect: {
+      lookup: (_hostname, options, callback) => {
+        const opts = (options || {}) as { family?: number; all?: boolean };
+        const matched =
+          opts.family === 4 || opts.family === 6
+            ? addresses.filter((item) => item.family === opts.family)
+            : addresses;
+        const pool = matched.length > 0 ? matched : addresses;
+
+        if (opts.all) {
+          callback(null, pool);
+          return;
+        }
+        const first = pool[0];
+        callback(null, first.address, first.family);
+      },
+    },
+  });
+}
+
+export interface PinnedFetchResult {
+  response: Awaited<ReturnType<typeof undiciFetch>>;
+  finalUrl: string;
+  closeAgent: () => void;
+}
+
+export async function fetchWithPinnedSsrf(
+  initialUrl: string,
+  options: {
+    method: 'GET' | 'HEAD' | 'PROPFIND';
+    signal: AbortSignal;
+    headers: Record<string, string>;
+    body?: string;
+    label?: string;
+    maxRedirects?: number;
+    stripAuthOnCrossOrigin?: boolean;
+  }
+): Promise<PinnedFetchResult> {
+  const label = options.label || 'WebDAV 服务器';
+  const maxRedirects = options.maxRedirects ?? 4;
+  let currentUrl = initialUrl;
+  let currentHeaders = { ...options.headers };
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const resolved = await validateAndResolveRemoteUrl(currentUrl, label);
+    const agent = createPinnedAgent(resolved.addresses);
+
+    try {
+      const attempt = await undiciFetch(resolved.parsedUrl.toString(), {
+        method: options.method,
+        signal: options.signal,
+        redirect: 'manual',
+        headers: currentHeaders,
+        body: options.body,
+        dispatcher: agent as unknown as Dispatcher,
+      });
+
+      if (attempt.status >= 300 && attempt.status < 400) {
+        await attempt.body?.cancel().catch(() => {});
+        await agent.close().catch(() => {});
+        const location = attempt.headers.get('location');
+        if (!location) {
+          throw new Error(`${label}重定向缺少目标地址`);
+        }
+        const nextUrl = new URL(location, currentUrl);
+        if (options.stripAuthOnCrossOrigin && nextUrl.origin !== resolved.parsedUrl.origin) {
+          const { Authorization: _dropAuth, authorization: _dropLower, ...rest } = currentHeaders;
+          currentHeaders = rest;
+        }
+        currentUrl = nextUrl.toString();
+        continue;
+      }
+
+      let closed = false;
+      const closeAgent = () => {
+        if (closed) return;
+        closed = true;
+        agent.close().catch(() => {});
+      };
+
+      return {
+        response: attempt,
+        finalUrl: currentUrl,
+        closeAgent,
+      };
+    } catch (err) {
+      await agent.close().catch(() => {});
+      throw err;
+    }
+  }
+
+  throw new Error(`${label}重定向次数过多`);
 }
 
 function normalizeVirtualPath(inputPath: string): string {
@@ -180,28 +337,98 @@ function buildTargetUrl(session: WebDavSession, virtualPath: string, isFolder = 
   return `${serverUrl.origin}${joined}`;
 }
 
-function decodeXmlEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, dec) => String.fromCharCode(parseInt(dec, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
+export function createWebDavStreamToken(sessionId: string, virtualPath: string): string {
+  const normalizedPath = normalizeVirtualPath(virtualPath);
+  const payload = Buffer.from(
+    JSON.stringify({
+      sid: sessionId,
+      path: normalizedPath,
+      exp: Date.now() + STREAM_TOKEN_TTL_MS,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', STREAM_TOKEN_SECRET)
+    .update(payload)
+    .digest('hex')
+    .slice(0, 32);
+  return `${payload}.${sig}`;
 }
 
-function extractTagText(xmlFragment: string, tagName: string): string {
-  const regex = new RegExp(
-    `<(?:[a-zA-Z0-9_-]+:)?${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`,
-    'i'
-  );
-  const match = xmlFragment.match(regex);
-  return match ? decodeXmlEntities(match[1].trim()) : '';
+function verifyWebDavStreamToken(token: string): ValidatedStreamToken | null {
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!payload || sig.length !== 32) return null;
+
+  const expected = crypto
+    .createHmac('sha256', STREAM_TOKEN_SECRET)
+    .update(payload)
+    .digest('hex')
+    .slice(0, 32);
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(sig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sid?: unknown;
+      path?: unknown;
+      exp?: unknown;
+    };
+    if (
+      typeof parsed.sid !== 'string' ||
+      typeof parsed.path !== 'string' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() > parsed.exp) {
+      return null;
+    }
+    return {
+      sessionId: parsed.sid,
+      path: normalizeVirtualPath(parsed.path),
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
 }
 
-function hasCollectionTag(xmlFragment: string): boolean {
-  return /<(?:[a-zA-Z0-9_-]+:)?collection(?:\s*\/?>|\s[^>]*>)/i.test(xmlFragment);
+function readTextValue(node: unknown): string {
+  if (typeof node === 'string') return node.trim();
+  if (typeof node === 'number' || typeof node === 'boolean') return String(node);
+  if (node && typeof node === 'object' && '#text' in node) {
+    const inner = (node as Record<string, unknown>)['#text'];
+    return typeof inner === 'string' ? inner.trim() : '';
+  }
+  return '';
+}
+
+function selectPropFromResponse(responseObj: Record<string, unknown>): Record<string, unknown> {
+  const propstats = responseObj.propstat;
+  const list = Array.isArray(propstats) ? propstats : propstats ? [propstats] : [];
+  let fallbackProp: Record<string, unknown> = {};
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const prop =
+      rec.prop && typeof rec.prop === 'object' ? (rec.prop as Record<string, unknown>) : null;
+    if (!prop) continue;
+    if (Object.keys(fallbackProp).length === 0) {
+      fallbackProp = prop;
+    }
+    const statusText = readTextValue(rec.status);
+    if (statusText.includes(' 200 ')) {
+      return prop;
+    }
+  }
+  return fallbackProp;
 }
 
 function parseTrackMetadata(fileName: string): { title: string; artist: string; ext: string } {
@@ -229,8 +456,12 @@ function parsePropfindXml(
   session: WebDavSession,
   currentSubPath: string
 ): WebDavEntry[] {
-  const responseRegex =
-    /<(?:[a-zA-Z0-9_-]+:)?response(?:\s[^>]*)?>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?response>/gi;
+  const parsed = propfindXmlParser.parse(xml) as {
+    multistatus?: { response?: Record<string, unknown>[] };
+  };
+  const responses = Array.isArray(parsed?.multistatus?.response)
+    ? parsed.multistatus.response
+    : [];
 
   const currentFullPath = normalizeVirtualPath(
     `${session.basePath === '/' ? '' : session.basePath}${currentSubPath === '/' ? '' : currentSubPath}`
@@ -241,10 +472,9 @@ function parsePropfindXml(
   const folders: WebDavFolderItem[] = [];
   const tracks: WebDavTrack[] = [];
 
-  let match: RegExpExecArray | null;
-  while ((match = responseRegex.exec(xml)) !== null) {
-    const block = match[1];
-    const hrefRaw = extractTagText(block, 'href');
+  for (const responseObj of responses) {
+    if (!responseObj || typeof responseObj !== 'object') continue;
+    const hrefRaw = readTextValue(responseObj.href);
     if (!hrefRaw) continue;
 
     let hrefPathname = hrefRaw;
@@ -279,13 +509,17 @@ function parsePropfindXml(
     relativePath = normalizeVirtualPath(relativePath);
     if (relativePath === currentSubPath) continue;
 
-    const displayName = extractTagText(block, 'displayname');
+    const prop = selectPropFromResponse(responseObj);
+    const displayName = readTextValue(prop.displayname);
     const lastSegment = path.basename(decodedHrefPath) || displayName;
     const itemName = displayName || lastSegment;
     if (!itemName || itemName.startsWith('.')) continue;
 
-    const lastModified = extractTagText(block, 'getlastmodified') || undefined;
-    const isFolder = hasCollectionTag(block) || hrefPathname.endsWith('/');
+    const lastModified = readTextValue(prop.getlastmodified) || undefined;
+    const resourceType = prop.resourcetype;
+    const hasCollection =
+      Boolean(resourceType && typeof resourceType === 'object' && 'collection' in resourceType);
+    const isFolder = hasCollection || hrefPathname.endsWith('/');
 
     if (isFolder) {
       folders.push({
@@ -299,7 +533,7 @@ function parsePropfindXml(
       const mimeType = AUDIO_EXTENSIONS[ext];
       if (!mimeType) continue;
 
-      const sizeStr = extractTagText(block, 'getcontentlength');
+      const sizeStr = readTextValue(prop.getcontentlength);
       const sizeBytes = sizeStr ? parseInt(sizeStr, 10) : 0;
 
       tracks.push({
@@ -313,6 +547,7 @@ function parsePropfindXml(
         mimeType,
         sizeBytes: Number.isFinite(sizeBytes) ? sizeBytes : 0,
         lastModified,
+        streamToken: createWebDavStreamToken(session.id, relativePath),
       });
     }
   }
@@ -326,17 +561,18 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
   const targetUrl = buildTargetUrl(session, virtualPath, true);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
+  let closeAgent: (() => void) | null = null;
 
   try {
-    const res = await fetch(targetUrl, {
+    const result = await fetchWithPinnedSsrf(targetUrl, {
       method: 'PROPFIND',
       signal: controller.signal,
-      redirect: 'manual',
+      maxRedirects: 0,
       headers: {
         Authorization: session.authHeader,
         Depth: '1',
         'Content-Type': 'application/xml; charset=utf-8',
-        'User-Agent': 'SoundIsleFM-WebDAV/1.0',
+        'User-Agent': 'XinghaiFM-WebDAV/1.0',
       },
       body: `<?xml version="1.0" encoding="utf-8" ?>
 <D:propfind xmlns:D="DAV:">
@@ -349,17 +585,19 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
   </D:prop>
 </D:propfind>`,
     });
+    closeAgent = result.closeAgent;
+    const res = result.response;
 
     if (res.status === 401 || res.status === 403) {
+      await res.body?.cancel().catch(() => {});
       throw new Error('WebDAV 认证失败，请检查用户名与密码（部分网盘需使用应用专用密码）');
     }
     if (res.status === 404) {
+      await res.body?.cancel().catch(() => {});
       throw new Error('指定的目录路径在 WebDAV 服务器上不存在');
     }
-    if (res.status >= 300 && res.status < 400) {
-      throw new Error('WebDAV 服务器返回重定向，请填写最终的规范 WebDAV 地址');
-    }
     if (!res.ok && res.status !== 207) {
+      await res.body?.cancel().catch(() => {});
       throw new Error(`WebDAV 服务响应异常 (HTTP ${res.status})`);
     }
 
@@ -369,9 +607,13 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('连接 WebDAV 服务器超时，请检查服务器地址是否可公网访问');
     }
+    if (err instanceof Error && err.message.includes('重定向次数过多')) {
+      throw new Error('WebDAV 服务器返回重定向，请填写最终的规范 WebDAV 地址');
+    }
     throw err;
   } finally {
     clearTimeout(timer);
+    closeAgent?.();
   }
 }
 
@@ -381,12 +623,17 @@ function getSessionFromBearer(req: Request): WebDavSession | null {
   const token = auth.slice(7).trim();
   const session = sessions.get(token);
   if (!session) return null;
+  if (Date.now() - session.lastUsedAt > SESSION_TTL_MS) {
+    sessions.delete(token);
+    return null;
+  }
   session.lastUsedAt = Date.now();
   return session;
 }
 
 export async function handleWebDavConnect(req: Request, res: Response): Promise<void> {
-  cleanupExpiredSessions();
+  const clientIp = getClientIp(req);
+  cleanupExpiredSessions(clientIp);
   const body = req.body as Record<string, unknown> | undefined;
   const serverUrlRaw = typeof body?.serverUrl === 'string' ? body.serverUrl : '';
   const basePathRaw = typeof body?.basePath === 'string' ? body.basePath : '/';
@@ -399,7 +646,7 @@ export async function handleWebDavConnect(req: Request, res: Response): Promise<
   }
 
   try {
-    const parsedUrl = await validateSafeRemoteUrl(serverUrlRaw);
+    const { parsedUrl } = await validateAndResolveRemoteUrl(serverUrlRaw);
     const normalizedBase = normalizeVirtualPath(basePathRaw);
     const serverBaseUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/+$/, '')}`;
     const authHeader =
@@ -409,6 +656,7 @@ export async function handleWebDavConnect(req: Request, res: Response): Promise<
 
     const tempSession: WebDavSession = {
       id: crypto.randomBytes(24).toString('hex'),
+      clientIp,
       serverBaseUrl,
       serverOrigin: parsedUrl.origin,
       basePath: normalizedBase,
@@ -456,6 +704,31 @@ export async function handleWebDavList(req: Request, res: Response): Promise<voi
   }
 }
 
+export function handleWebDavStreamToken(req: Request, res: Response): void {
+  const session = getSessionFromBearer(req);
+  if (!session) {
+    res.status(401).json({ error: 'WebDAV 会话已失效，请重新连接曲库' });
+    return;
+  }
+
+  const body = req.body as Record<string, unknown> | undefined;
+  const trackPathRaw = typeof body?.path === 'string' ? body.path : '';
+  try {
+    const normalizedPath = normalizeVirtualPath(trackPathRaw);
+    const dotIdx = normalizedPath.lastIndexOf('.');
+    const ext = dotIdx > -1 ? normalizedPath.slice(dotIdx + 1).toLowerCase() : '';
+    if (!AUDIO_EXTENSIONS[ext]) {
+      res.status(400).json({ error: '不支持的音频格式' });
+      return;
+    }
+    const streamToken = createWebDavStreamToken(session.id, normalizedPath);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ streamToken });
+  } catch {
+    res.status(400).json({ error: '非法文件路径' });
+  }
+}
+
 export function handleWebDavDisconnect(req: Request, res: Response): void {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) {
@@ -466,11 +739,16 @@ export function handleWebDavDisconnect(req: Request, res: Response): void {
 }
 
 export async function handleWebDavStream(req: Request, res: Response): Promise<void> {
-  const sessionId = typeof req.query.session === 'string' ? req.query.session.trim() : '';
-  const trackPathRaw = typeof req.query.path === 'string' ? req.query.path : '';
+  const streamTokenRaw = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  const verified = verifyWebDavStreamToken(streamTokenRaw);
+  if (!verified) {
+    res.status(401).json({ error: 'WebDAV 播放凭证无效或已过期' });
+    return;
+  }
 
-  const session = sessions.get(sessionId);
-  if (!session) {
+  const session = sessions.get(verified.sessionId);
+  if (!session || Date.now() - session.lastUsedAt > SESSION_TTL_MS) {
+    if (session) sessions.delete(session.id);
     res.status(401).json({ error: 'WebDAV 会话已过期' });
     return;
   }
@@ -479,7 +757,7 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
   let targetUrl: string;
   let ext = '';
   try {
-    const normalizedPath = normalizeVirtualPath(trackPathRaw);
+    const normalizedPath = normalizeVirtualPath(verified.path);
     const dotIdx = normalizedPath.lastIndexOf('.');
     ext = dotIdx > -1 ? normalizedPath.slice(dotIdx + 1).toLowerCase() : '';
     if (!AUDIO_EXTENSIONS[ext]) {
@@ -497,17 +775,25 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
   const controller = new AbortController();
   const connectTimer = setTimeout(() => controller.abort(), 15000);
   let nodeStream: Readable | null = null;
+  let closeAgent: (() => void) | null = null;
+
+  const cleanup = () => {
+    clearTimeout(connectTimer);
+    controller.abort();
+    nodeStream?.destroy();
+    closeAgent?.();
+  };
 
   res.on('close', () => {
     if (!res.writableEnded) {
-      clearTimeout(connectTimer);
-      controller.abort();
-      nodeStream?.destroy();
+      cleanup();
+    } else {
+      closeAgent?.();
     }
   });
 
   const upstreamHeaders: Record<string, string> = {
-    'User-Agent': 'SoundIsleFM-WebDAV/1.0',
+    'User-Agent': 'XinghaiFM-WebDAV/1.0',
   };
   if (session.authHeader) {
     upstreamHeaders.Authorization = session.authHeader;
@@ -519,59 +805,37 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
   const isHeadRequest = req.method === 'HEAD';
 
   try {
-    let currentUrl = targetUrl;
-    let currentHeaders: Record<string, string> = { ...upstreamHeaders };
-    let upstream: globalThis.Response | null = null;
-
-    for (let hop = 0; hop < 4; hop++) {
-      await validateSafeRemoteUrl(currentUrl);
-      const attempt = await fetch(currentUrl, {
-        method: isHeadRequest ? 'HEAD' : 'GET',
-        signal: controller.signal,
-        redirect: 'manual',
-        headers: currentHeaders,
-      });
-
-      if (attempt.status >= 300 && attempt.status < 400) {
-        await attempt.body?.cancel().catch(() => {});
-        const location = attempt.headers.get('location');
-        if (!location) {
-          clearTimeout(connectTimer);
-          res.status(502).json({ error: 'WebDAV 重定向缺少目标地址' });
-          return;
-        }
-        const nextUrl = new URL(location, currentUrl);
-        await validateSafeRemoteUrl(nextUrl.toString());
-        if (nextUrl.origin !== new URL(currentUrl).origin) {
-          const { Authorization: _drop, ...rest } = currentHeaders;
-          currentHeaders = rest;
-        }
-        currentUrl = nextUrl.toString();
-        continue;
-      }
-
-      upstream = attempt;
-      break;
-    }
+    const result = await fetchWithPinnedSsrf(targetUrl, {
+      method: isHeadRequest ? 'HEAD' : 'GET',
+      signal: controller.signal,
+      headers: upstreamHeaders,
+      maxRedirects: 4,
+      stripAuthOnCrossOrigin: true,
+    });
+    closeAgent = result.closeAgent;
+    const upstream = result.response;
 
     clearTimeout(connectTimer);
 
-    if (!upstream) {
-      res.status(502).json({ error: 'WebDAV 重定向次数过多' });
+    if (upstream.status === 416) {
+      await upstream.body?.cancel().catch(() => {});
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+      res.status(416).end();
+      closeAgent();
       return;
     }
 
     if (!upstream.ok && upstream.status !== 206) {
       await upstream.body?.cancel().catch(() => {});
       res.status(upstream.status === 401 ? 401 : 502).json({ error: '音频文件读取失败' });
+      closeAgent();
       return;
     }
 
     res.status(upstream.status);
-    res.setHeader(
-      'Content-Type',
-      upstream.headers.get('content-type') || AUDIO_EXTENSIONS[ext] || 'audio/mpeg'
-    );
+    res.setHeader('Content-Type', AUDIO_EXTENSIONS[ext] || 'audio/mpeg');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     const contentLength = upstream.headers.get('content-length');
     if (contentLength) res.setHeader('Content-Length', contentLength);
     const contentRange = upstream.headers.get('content-range');
@@ -586,11 +850,13 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
     if (isHeadRequest) {
       await upstream.body?.cancel().catch(() => {});
       res.end();
+      closeAgent();
       return;
     }
 
     if (!upstream.body) {
       res.status(502).end();
+      closeAgent();
       return;
     }
 
@@ -598,12 +864,17 @@ export async function handleWebDavStream(req: Request, res: Response): Promise<v
       upstream.body as unknown as import('stream/web').ReadableStream
     );
     nodeStream.on('error', () => {
+      closeAgent?.();
       if (!res.headersSent) res.status(502).end();
       else res.end();
+    });
+    nodeStream.on('end', () => {
+      closeAgent?.();
     });
     nodeStream.pipe(res);
   } catch {
     clearTimeout(connectTimer);
+    closeAgent?.();
     if (!res.headersSent) {
       res.status(504).json({ error: 'WebDAV 音频流连接超时' });
     }

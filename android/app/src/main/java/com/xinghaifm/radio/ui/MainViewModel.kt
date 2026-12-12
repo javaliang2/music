@@ -1229,7 +1229,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: activeId?.let { id -> profiles.firstOrNull { it.id == id } }
             ?: return
         if (!matched.hasSavedPassword && matched.username.isBlank()) return
-        val password = secureCreds.getDecryptedPassword(matched.id)
+        val password = secureCreds.getDecryptedPasswordOrNull(matched.id)
+        if (password == null) {
+            _uiState.update {
+                it.copy(webdavError = "已保存的 WebDAV 密码无法解密，请重新输入密码并保存")
+            }
+            return
+        }
         if (password.isNotEmpty() || !matched.hasSavedPassword) {
             WebDavAuthHolder.setCredentials(matched.serverUrl, matched.username, password)
         }
@@ -2129,7 +2135,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val activeId = secureCreds.getActiveProfileId() ?: return
         val profile = _uiState.value.webdavProfiles.firstOrNull { it.id == activeId } ?: return
         if (!profile.autoConnect || !profile.hasSavedPassword) return
-        val decryptedPass = secureCreds.getDecryptedPassword(profile.id)
+        val decryptedPass = secureCreds.getDecryptedPasswordOrNull(profile.id)
+        if (decryptedPass == null) {
+            _uiState.update {
+                it.copy(webdavError = "已保存的 WebDAV 密码无法解密，请重新输入密码连接")
+            }
+            return
+        }
         if (decryptedPass.isBlank() && profile.username.isNotBlank()) return
         connectWebDav(
             serverUrl = profile.serverUrl,
@@ -2145,7 +2157,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun connectSavedWebDavProfile(profile: SavedWebDavProfile) {
-        val decryptedPass = secureCreds.getDecryptedPassword(profile.id)
+        val decryptedPass = secureCreds.getDecryptedPasswordOrNull(profile.id)
+        if (decryptedPass == null) {
+            _uiState.update {
+                it.copy(webdavError = "已保存的 WebDAV 密码无法通过系统密钥解密，请重新输入密码")
+            }
+            return
+        }
         connectWebDav(
             serverUrl = profile.serverUrl,
             basePath = profile.basePath,

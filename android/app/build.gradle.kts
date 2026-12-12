@@ -34,6 +34,10 @@ val hasReleaseSigning = releaseStoreFile != null &&
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
+val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw GradleException("REQUIRE_RELEASE_SIGNING=true but release keystore properties/env vars are incomplete.")
+}
 
 android {
     namespace = "com.xinghaifm.radio"
@@ -70,12 +74,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Use fixed release keystore when configured (supports overwrite-install across builds),
-            // falling back to debug key if Secrets / keystore.properties are not yet provided.
+            // Use fixed release keystore when configured; local unsigned debug-fallback only outside CI strict signing.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
-            } else {
+            } else if (!requireReleaseSigning) {
                 signingConfigs.getByName("debug")
+            } else {
+                null
             }
         }
         debug {

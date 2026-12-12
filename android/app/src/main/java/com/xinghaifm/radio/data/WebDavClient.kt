@@ -1,5 +1,6 @@
 package com.xinghaifm.radio.data
 
+import android.util.Log
 import android.util.Xml
 import com.xinghaifm.radio.BuildConfig
 import com.xinghaifm.radio.model.AudioTrack
@@ -303,7 +304,8 @@ class WebDavClient {
             } else {
                 rawHref
             }
-        } catch (_: Exception) {
+        } catch (err: Exception) {
+            Log.w("WebDavClient", "Failed to parse href URI: $rawHref", err)
             rawHref
         }
         val rel = if (serverRootPath.isNotEmpty() && hrefPath.startsWith(serverRootPath)) {
@@ -340,7 +342,8 @@ class WebDavClient {
             } else {
                 rawHref
             }
-        } catch (_: Exception) {
+        } catch (err: Exception) {
+            Log.w("WebDavClient", "Failed to parse entry URI: $rawHref", err)
             rawHref
         }
 
@@ -422,7 +425,8 @@ class WebDavClient {
 
     private fun decodePathSegments(path: String): String = try {
         URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8.name())
-    } catch (_: Exception) {
+    } catch (err: Exception) {
+        Log.w("WebDavClient", "Failed to decode WebDAV path segment: $path", err)
         path
     }
 }
