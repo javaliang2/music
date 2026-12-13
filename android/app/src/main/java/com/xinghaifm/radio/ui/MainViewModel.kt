@@ -431,9 +431,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val state = _uiState.value
-            val recovery = PlaybackBridge.radioRecoveryState.value
-            val serviceRecovering = !state.sourceMode.isTrackMode &&
-                (recovery.isReconnecting || recovery.waitingForNetwork || PlaybackBridge.serviceWantsRadioPlayback)
+            val radioRecovery = PlaybackBridge.radioRecoveryState.value
+            val trackRecovery = PlaybackBridge.trackRecoveryState.value
+            val serviceRecoveringRadio = !state.sourceMode.isTrackMode &&
+                (radioRecovery.isReconnecting || radioRecovery.waitingForNetwork || PlaybackBridge.serviceWantsRadioPlayback)
+            val serviceRecoveringTrack = state.sourceMode == SourceMode.WEBDAV &&
+                (trackRecovery.isReconnecting || trackRecovery.waitingForNetwork || PlaybackBridge.serviceWantsTrackRecovery)
+            val serviceRecovering = serviceRecoveringRadio || serviceRecoveringTrack
             if (playWhenReady) {
                 wantsPlayback = true
                 pausedAtMs = 0L
@@ -523,6 +527,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PlaybackBridge.radioRecoveryState.collect { recovery ->
                 val state = _uiState.value
                 if (state.sourceMode.isTrackMode) return@collect
+                when {
+                    recovery.isReconnecting || recovery.waitingForNetwork -> {
+                        wantsPlayback = true
+                        _uiState.update {
+                            it.copy(
+                                status = PlaybackStatus.CONNECTING,
+                                isReconnecting = true,
+                                reconnectSecondsLeft = recovery.reconnectSecondsLeft,
+                                errorMessage = recovery.errorMessage,
+                            )
+                        }
+                    }
+                    recovery.terminalFailed -> {
+                        wantsPlayback = false
+                        _uiState.update {
+                            it.copy(
+                                status = PlaybackStatus.ERROR,
+                                isReconnecting = false,
+                                reconnectSecondsLeft = 0,
+                                errorMessage = recovery.errorMessage,
+                            )
+                        }
+                    }
+                    state.isReconnecting -> {
+                        _uiState.update {
+                            it.copy(
+                                isReconnecting = false,
+                                reconnectSecondsLeft = 0,
+                                errorMessage = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            PlaybackBridge.trackRecoveryState.collect { recovery ->
+                val state = _uiState.value
+                if (!state.sourceMode.isTrackMode) return@collect
                 when {
                     recovery.isReconnecting || recovery.waitingForNetwork -> {
                         wantsPlayback = true
@@ -779,10 +823,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun syncOnControllerAttached(ctrl: MediaController) {
         val sleep = PlaybackBridge.sleepTimerState.value
         val recovery = PlaybackBridge.radioRecoveryState.value
+        val trackRecovery = PlaybackBridge.trackRecoveryState.value
         val activelyPlayingOrConnecting = ctrl.isPlaying ||
             (ctrl.playbackState == Player.STATE_BUFFERING && ctrl.playWhenReady)
         val serviceRecoveringRadio = !PlaybackBridge.isTrackQueueActive &&
             (recovery.isReconnecting || recovery.waitingForNetwork || PlaybackBridge.serviceWantsRadioPlayback)
+        val serviceRecoveringTrack = PlaybackBridge.isTrackQueueActive &&
+            (trackRecovery.isReconnecting || trackRecovery.waitingForNetwork || PlaybackBridge.serviceWantsTrackRecovery)
 
         if (activelyPlayingOrConnecting) {
             pausedAtMs = 0L
@@ -841,6 +888,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isReconnecting = recovery.isReconnecting || recovery.waitingForNetwork,
                     reconnectSecondsLeft = recovery.reconnectSecondsLeft,
                     errorMessage = recovery.errorMessage,
+                    sleepSecondsLeft = sleep.sleepSecondsLeft,
+                    activeSleepMinutes = sleep.activeSleepMinutes,
+                )
+            }
+            return
+        } else if (serviceRecoveringTrack) {
+            wantsPlayback = true
+            pausedAtMs = 0L
+            val activeTrackId = ctrl.currentMediaItem?.mediaId ?: trackRecovery.trackId
+            val matchedTrack = activeTrackId?.let { id ->
+                _uiState.value.trackQueue.find { it.id == id }
+                    ?: _uiState.value.localTracks.find { it.id == id }
+            }
+            _uiState.update {
+                it.copy(
+                    sourceMode = SourceMode.WEBDAV,
+                    currentTrack = matchedTrack ?: it.currentTrack,
+                    status = PlaybackStatus.CONNECTING,
+                    isReconnecting = trackRecovery.isReconnecting || trackRecovery.waitingForNetwork,
+                    reconnectSecondsLeft = trackRecovery.reconnectSecondsLeft,
+                    errorMessage = trackRecovery.errorMessage,
                     sleepSecondsLeft = sleep.sleepSecondsLeft,
                     activeSleepMinutes = sleep.activeSleepMinutes,
                 )
@@ -953,16 +1021,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val currentStatus = _uiState.value.status
         val isRadioMode = !_uiState.value.sourceMode.isTrackMode
+        val isWebDavMode = _uiState.value.sourceMode == SourceMode.WEBDAV
         val recovery = PlaybackBridge.radioRecoveryState.value
-        val serviceRecovering = isRadioMode && (recovery.isReconnecting || recovery.waitingForNetwork)
+        val trackRecovery = PlaybackBridge.trackRecoveryState.value
+        val serviceRecovering = if (isRadioMode) {
+            recovery.isReconnecting || recovery.waitingForNetwork
+        } else {
+            isWebDavMode && (trackRecovery.isReconnecting || trackRecovery.waitingForNetwork)
+        }
         val activeIntent = wantsPlayback || ctrl.playWhenReady || pendingPlaybackAction != null || serviceRecovering
         val newStatus = when {
             serviceRecovering -> PlaybackStatus.CONNECTING
             isRadioMode && recovery.terminalFailed && !ctrl.isPlaying -> PlaybackStatus.ERROR
+            isWebDavMode && trackRecovery.terminalFailed && !ctrl.isPlaying -> PlaybackStatus.ERROR
             ctrl.playerError != null -> {
                 if (!activeIntent) {
                     if (currentStatus == PlaybackStatus.PAUSED) PlaybackStatus.PAUSED else PlaybackStatus.IDLE
-                } else if (isRadioMode && PlaybackBridge.serviceWantsRadioPlayback) {
+                } else if ((isRadioMode && PlaybackBridge.serviceWantsRadioPlayback) ||
+                    (isWebDavMode && PlaybackBridge.serviceWantsTrackRecovery)
+                ) {
                     PlaybackStatus.CONNECTING
                 } else {
                     PlaybackStatus.ERROR
@@ -1030,11 +1107,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isTransientNetworkPlaybackError(error: PlaybackException): Boolean {
+        return error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+    }
+
     private fun handlePlaybackError(error: PlaybackException) {
         val state = _uiState.value
         val ctrl = activeController()
         // Ignore stale errors from a stream that was already paused or stopped
-        if (!wantsPlayback && ctrl?.playWhenReady != true && !PlaybackBridge.serviceWantsRadioPlayback) {
+        if (!wantsPlayback &&
+            ctrl?.playWhenReady != true &&
+            !PlaybackBridge.serviceWantsRadioPlayback &&
+            !PlaybackBridge.serviceWantsTrackRecovery
+        ) {
             if (state.sourceMode == SourceMode.RADIO && ctrl != null && ctrl.mediaItemCount > 0) {
                 runCatching {
                     ctrl.stop()
@@ -1054,6 +1143,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (state.sourceMode == SourceMode.RADIO) {
             // Live radio failover, live-window seek recovery, and auto-reconnect are owned by RadioPlaybackService.
+            syncPlaybackState()
+            return
+        }
+
+        if (state.sourceMode == SourceMode.WEBDAV &&
+            (PlaybackBridge.serviceWantsTrackRecovery || isTransientNetworkPlaybackError(error))
+        ) {
+            // Remote WebDAV transient network-switch / IO recovery is owned by RadioPlaybackService.
             syncPlaybackState()
             return
         }
@@ -1121,7 +1218,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = false
         PlaybackBridge.serviceWantsRadioPlayback = true
+        PlaybackBridge.serviceWantsTrackRecovery = false
         PlaybackBridge.clearRadioRecoveryState()
+        PlaybackBridge.clearTrackRecoveryState()
         PlaybackBridge.activeReplayGainTrackId = null
         PlaybackBridge.activeReplayGainDb = 0f
 
@@ -1226,7 +1325,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wantsPlayback = true
         PlaybackBridge.isTrackQueueActive = true
         PlaybackBridge.serviceWantsRadioPlayback = false
+        PlaybackBridge.serviceWantsTrackRecovery = false
         PlaybackBridge.clearRadioRecoveryState()
+        PlaybackBridge.clearTrackRecoveryState()
         cancelRadioRecoveryInService()
         ensureWebDavAuthForTrack(track)
 
@@ -1649,7 +1750,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pendingPlaybackAction = null
         pausedAtMs = System.currentTimeMillis()
         PlaybackBridge.serviceWantsRadioPlayback = false
+        PlaybackBridge.serviceWantsTrackRecovery = false
         PlaybackBridge.clearRadioRecoveryState()
+        PlaybackBridge.clearTrackRecoveryState()
         cancelRadioRecoveryInService()
         val pos = activeController()?.currentPosition?.coerceAtLeast(0L) ?: _uiState.value.trackPositionMs
         activeController()?.pause()
