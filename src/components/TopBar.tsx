@@ -64,7 +64,7 @@ export function TopBar({
                 onClick={() => onSelectNav(item.id)}
                 className={`relative rounded-full px-3 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] lg:px-3.5 ${
                   isActive
-                    ? 'ios-glass-control font-semibold text-[#18191C] dark:text-[#F5F2EB]'
+                    ? 'ios-glass-lens-pill font-semibold text-[#18191C] dark:text-[#F5F2EB]'
                     : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]'
                 }`}
               >

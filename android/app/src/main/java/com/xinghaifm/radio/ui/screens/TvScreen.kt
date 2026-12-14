@@ -552,7 +552,7 @@ fun TvTabScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding() + 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),

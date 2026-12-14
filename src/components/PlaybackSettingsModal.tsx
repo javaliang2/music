@@ -50,6 +50,8 @@ interface PlaybackSettingsModalProps {
   themePreference: ThemePreference;
   isDark: boolean;
   onSetTheme: (pref: ThemePreference) => void;
+  ecoGlass: boolean;
+  onSetEcoGlass: (enabled: boolean) => void;
 }
 
 function formatRemainingTime(totalSeconds: number): string {
@@ -81,6 +83,8 @@ export function PlaybackSettingsModal({
   themePreference,
   isDark,
   onSetTheme,
+  ecoGlass,
+  onSetEcoGlass,
 }: PlaybackSettingsModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -231,12 +235,12 @@ export function PlaybackSettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label="播放与音效设置"
-      className="animate-sheet-up fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#E4E9F2] text-[#18191C] dark:bg-[#1C222E] dark:text-[#F5F2EB]"
+      className="animate-sheet-up fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#DCE4F3]/90 text-[#18191C] backdrop-blur-3xl dark:bg-[#141A26]/90 dark:text-[#F5F2EB]"
     >
-      {/* Subtle atmospheric orbs matching main studio canvas */}
+      {/* Chromatic studio refraction orbs matching main studio canvas */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-36 -right-32 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
-        <div className="absolute bottom-[-18%] -left-36 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(148,163,184,0.14)_0%,rgba(148,163,184,0)_68%)]" />
+        <div className="liquid-orb-a absolute -top-32 -right-28 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_66%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.24)_0%,rgba(225,59,43,0)_66%)]" />
+        <div className="liquid-orb-b absolute bottom-[-16%] -left-36 h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.16)_0%,rgba(59,130,246,0)_66%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,rgba(96,165,250,0)_66%)]" />
       </div>
 
       {/* Full-Width Sticky Header */}
@@ -369,6 +373,36 @@ export function PlaybackSettingsModal({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="ios-glass-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                  省电简洁玻璃
+                </div>
+                <div className="mt-0.5 text-[11px] leading-snug text-[#3F4554] dark:text-[#CBD5E1]">
+                  关闭实时毛玻璃模糊与背景流光动画，降低滑动 GPU 耗电
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={ecoGlass}
+                aria-label="切换省电简洁玻璃模式"
+                onClick={() => onSetEcoGlass(!ecoGlass)}
+                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] ${
+                  ecoGlass
+                    ? 'border-[#E13B2B] bg-[#E13B2B]'
+                    : 'border-black/15 bg-black/10 dark:border-white/20 dark:bg-white/15'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform ${
+                    ecoGlass ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
             </div>
           </section>
 

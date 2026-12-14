@@ -150,7 +150,7 @@ fun DiscoverTabScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -636,7 +636,7 @@ fun ExploreTabScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -950,7 +950,7 @@ fun FavoritesTabScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1330,7 +1330,7 @@ fun LibraryTabScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.Top,

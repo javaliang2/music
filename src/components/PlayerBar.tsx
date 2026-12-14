@@ -568,10 +568,10 @@ export function PlayerBar({
         </div>
       )}
 
-      {/* Separated Mobile Native 5-Tab Bottom Navigation Bar */}
+      {/* Separated Mobile Native 5-Tab Floating Liquid Glass Pill Dock */}
       <nav
         aria-label="底部主导航"
-        className="pointer-events-auto ios-glass-dock grid h-[54px] grid-cols-5 items-center rounded-[22px] border border-black/10 px-1.5 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.2)] dark:border-white/20 dark:shadow-[0_14px_34px_-10px_rgba(0,0,0,0.55)] md:hidden"
+        className="pointer-events-auto ios-glass-dock grid h-[54px] grid-cols-5 items-center rounded-[24px] px-1.5 md:hidden"
       >
         {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
@@ -579,7 +579,7 @@ export function PlayerBar({
             type="button"
             onClick={() => onSelectNav(id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`relative isolate flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[18px] transition-all active:scale-95 ${
+            className={`relative isolate flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[19px] transition-all duration-200 active:scale-95 ${
               isActive
                 ? 'text-[#E13B2B]'
                 : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
@@ -588,7 +588,7 @@ export function PlayerBar({
             {isActive && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-1.5 inset-y-1 -z-10 rounded-2xl bg-[#E13B2B]/12 dark:bg-[#E13B2B]/18"
+                className="ios-glass-lens-pill absolute inset-x-1 inset-y-1 -z-10 rounded-[18px]"
               />
             )}
             <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />

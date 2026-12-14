@@ -4,6 +4,7 @@ export type AppTheme = 'light' | 'dark';
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'xinghai_theme';
+const ECO_GLASS_STORAGE_KEY = 'xinghai_eco_glass';
 
 function getInitialPreference(): ThemePreference {
   if (typeof window === 'undefined') return 'system';
@@ -18,6 +19,15 @@ function getInitialPreference(): ThemePreference {
   return 'system';
 }
 
+function getInitialEcoGlass(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(ECO_GLASS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function getSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return true;
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -26,6 +36,7 @@ function getSystemPrefersDark(): boolean {
 export function useTheme() {
   const [themePreference, setThemePreferenceState] =
     useState<ThemePreference>(getInitialPreference);
+  const [ecoGlass, setEcoGlassState] = useState<boolean>(getInitialEcoGlass);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(getSystemPrefersDark);
 
   useEffect(() => {
@@ -63,6 +74,15 @@ export function useTheme() {
     }
   }, [isDark, themePreference]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('eco-glass', ecoGlass);
+    try {
+      localStorage.setItem(ECO_GLASS_STORAGE_KEY, ecoGlass ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [ecoGlass]);
+
   const setTheme = useCallback((next: ThemePreference) => {
     setThemePreferenceState(next);
   }, []);
@@ -73,11 +93,22 @@ export function useTheme() {
     );
   }, []);
 
+  const setEcoGlass = useCallback((next: boolean) => {
+    setEcoGlassState(next);
+  }, []);
+
+  const toggleEcoGlass = useCallback(() => {
+    setEcoGlassState((prev) => !prev);
+  }, []);
+
   return {
     theme: resolvedTheme,
     themePreference,
     isDark,
+    ecoGlass,
     setTheme,
     toggleTheme,
+    setEcoGlass,
+    toggleEcoGlass,
   };
 }

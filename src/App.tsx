@@ -97,7 +97,7 @@ const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc
 ];
 
 export default function App() {
-  const { themePreference, isDark, setTheme, toggleTheme } = useTheme();
+  const { themePreference, isDark, ecoGlass, setTheme, toggleTheme, setEcoGlass } = useTheme();
   const [curatedStations, setCuratedStations] = useState<RadioStation[]>(CURATED_STATIONS);
   const [customStations, setCustomStations] = useState<RadioStation[]>(() =>
     loadCustomRadioStations()
@@ -753,12 +753,12 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#E4E9F2] pb-[calc(env(safe-area-inset-bottom)+9rem)] text-[#101319] dark:bg-[#1C222E] dark:text-[#F5F2EB] md:pb-32">
-      {/* Subtle atmospheric refraction orbs so iOS Liquid Glass surfaces catch restrained studio depth */}
+    <div className="relative min-h-screen overflow-x-clip bg-[#DCE4F3] pb-[calc(env(safe-area-inset-bottom)+9rem)] text-[#101319] dark:bg-[#141A26] dark:text-[#F5F2EB] md:pb-32">
+      {/* Chromatic studio refraction orbs so Liquid Glass panes catch live depth and light */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-36 -right-32 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.09)_0%,rgba(225,59,43,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_68%)]" />
-        <div className="absolute top-[34%] -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(circle,rgba(100,116,139,0.1)_0%,rgba(100,116,139,0)_68%)] dark:bg-[radial-gradient(circle,rgba(148,163,184,0.16)_0%,rgba(148,163,184,0)_68%)]" />
-        <div className="absolute -bottom-32 right-[10%] h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.75)_0%,rgba(255,255,255,0)_68%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.1)_0%,rgba(225,59,43,0)_68%)]" />
+        <div className="liquid-orb-a absolute -top-32 -right-28 h-[560px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_66%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.24)_0%,rgba(225,59,43,0)_66%)]" />
+        <div className="liquid-orb-b absolute top-[28%] -left-36 h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.16)_0%,rgba(59,130,246,0)_66%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,rgba(96,165,250,0)_66%)]" />
+        <div className="liquid-orb-a absolute -bottom-36 right-[6%] h-[500px] w-[500px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.82)_0%,rgba(245,158,11,0.10)_42%,rgba(255,255,255,0)_70%)] dark:bg-[radial-gradient(circle,rgba(168,85,247,0.18)_0%,rgba(225,59,43,0.08)_44%,rgba(15,23,42,0)_70%)]" />
       </div>
 
       <TopBar
@@ -2341,6 +2341,8 @@ export default function App() {
         themePreference={themePreference}
         isDark={isDark}
         onSetTheme={setTheme}
+        ecoGlass={ecoGlass}
+        onSetEcoGlass={setEcoGlass}
       />
     </div>
   );

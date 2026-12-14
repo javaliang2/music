@@ -427,20 +427,20 @@ export function NowPlayingSheet({
         className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[100dvh] w-full flex-col justify-between overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Subtle Apple Music style diffused ambient refraction layer behind frosted glass */}
+        {/* Apple Liquid Glass diffused ambient refraction layer behind frosted glass */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -top-24 -z-10 h-80 overflow-hidden opacity-30 dark:opacity-25"
+          className="eco-ambient-hide pointer-events-none absolute inset-x-0 -top-24 -z-10 h-96 overflow-hidden opacity-45 dark:opacity-40"
         >
           {ambientImg ? (
             <img
               src={ambientImg}
               alt=""
               referrerPolicy="no-referrer"
-              className="h-full w-full scale-125 object-cover blur-3xl saturate-150"
+              className="h-full w-full scale-125 object-cover blur-3xl saturate-200"
             />
           ) : (
-            <div className="mx-auto h-64 w-64 rounded-full bg-[#E13B2B]/30 blur-3xl" />
+            <div className="mx-auto h-72 w-72 rounded-full bg-[#E13B2B]/38 blur-3xl" />
           )}
         </div>
 

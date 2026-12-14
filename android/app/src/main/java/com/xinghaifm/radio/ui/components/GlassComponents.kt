@@ -1,5 +1,10 @@
 package com.xinghaifm.radio.ui.components
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,19 +43,37 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xinghaifm.radio.data.resolveCoverLocation
@@ -64,8 +87,207 @@ import kotlin.math.abs
 val LocalCachedCovers = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 
 /**
- * Layer 1 outer frosted glass container with alpha-controlled fill,
- * vertical specular refraction sheen, and bevelled luminous rim border.
+ * Shared real-time backdrop recorder for floating Liquid Glass docks (Android 12+ RenderEffect / Android 13+ AGSL).
+ */
+class LiquidBackdropState(
+    val layer: GraphicsLayer,
+) {
+    var rootOriginInWindow by mutableStateOf(Offset.Zero)
+    var scrollRevision by mutableIntStateOf(0)
+
+    fun notifyBackdropDirty() {
+        scrollRevision++
+    }
+}
+
+val LocalLiquidBackdrop = staticCompositionLocalOf<LiquidBackdropState?> { null }
+
+private const val LIQUID_GLASS_AGSL_SOURCE = """
+uniform shader content;
+uniform float2 resolution;
+uniform float cornerRadius;
+uniform float refractionStrength;
+uniform float dispersionStrength;
+uniform float isDark;
+
+float sdRoundedBox(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r, r);
+    return length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+half4 main(float2 fragCoord) {
+    float2 halfSize = resolution * 0.5;
+    float minHalf = max(1.0, min(halfSize.x, halfSize.y));
+    float r = clamp(cornerRadius, 1.0, minHalf);
+    float2 p = fragCoord - halfSize;
+
+    float d = sdRoundedBox(p, halfSize, r);
+    float edgeDist = max(0.0, -d);
+
+    float2 gx = float2(1.5, 0.0);
+    float2 gy = float2(0.0, 1.5);
+    float dx = sdRoundedBox(p + gx, halfSize, r) - sdRoundedBox(p - gx, halfSize, r);
+    float dy = sdRoundedBox(p + gy, halfSize, r) - sdRoundedBox(p - gy, halfSize, r);
+    float2 grad = float2(dx, dy);
+    float gradLen = length(grad);
+    float2 normal = gradLen > 0.0001 ? grad / gradLen : float2(0.0, 0.0);
+
+    float bevelWidth = clamp(minHalf * 0.62, 14.0, 44.0);
+    float rimFactor = 1.0 - smoothstep(0.0, bevelWidth, edgeDist);
+    float curve = rimFactor * rimFactor;
+
+    float2 maxCoord = max(resolution - float2(1.0, 1.0), float2(1.0, 1.0));
+    float2 uvR = clamp(fragCoord - normal * (curve * (refractionStrength + dispersionStrength)), float2(0.0, 0.0), maxCoord);
+    float2 uvG = clamp(fragCoord - normal * (curve * refractionStrength), float2(0.0, 0.0), maxCoord);
+    float2 uvB = clamp(fragCoord - normal * (curve * max(0.0, refractionStrength - dispersionStrength)), float2(0.0, 0.0), maxCoord);
+
+    half4 centerCol = content.eval(uvG);
+    half rCh = content.eval(uvR).r;
+    half bCh = content.eval(uvB).b;
+    half4 refracted = half4(rCh, centerCol.g, bCh, centerCol.a);
+
+    float2 lightDir = normalize(float2(-0.48, -0.88));
+    float dirFactor = clamp(dot(normal, lightDir) * 0.5 + 0.5, 0.0, 1.0);
+    float bottomBounce = max(0.0, -dot(normal, lightDir)) * 0.35;
+    float rimMask = 1.0 - smoothstep(0.0, 4.5, edgeDist);
+    float innerGlow = 1.0 - smoothstep(0.0, bevelWidth * 0.65, edgeDist);
+
+    float highlightStrength = mix(0.24, 0.14, isDark);
+    float c = rimMask * (0.28 + 0.72 * dirFactor + bottomBounce) * highlightStrength
+            + innerGlow * 0.06 * dirFactor;
+    half hc = half(c);
+    half hb = half(c * 1.04);
+    half3 lit = refracted.rgb + half3(hc, hc, hb) * refracted.a;
+    return half4(clamp(lit, half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0)), refracted.a);
+}
+"""
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun createBlurOnlyEffect(blurRadiusPx: Float): AndroidRenderEffect {
+    val safeBlur = blurRadiusPx.coerceIn(1f, 80f)
+    return AndroidRenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun createLiquidShaderChainEffect(
+    blurEffect: AndroidRenderEffect,
+    widthPx: Float,
+    heightPx: Float,
+    cornerRadiusPx: Float,
+    refractionPx: Float,
+    dispersionPx: Float,
+    isDark: Boolean,
+): AndroidRenderEffect {
+    val shader = RuntimeShader(LIQUID_GLASS_AGSL_SOURCE).apply {
+        setFloatUniform("resolution", widthPx, heightPx)
+        setFloatUniform("cornerRadius", cornerRadiusPx)
+        setFloatUniform("refractionStrength", refractionPx)
+        setFloatUniform("dispersionStrength", dispersionPx)
+        setFloatUniform("isDark", if (isDark) 1f else 0f)
+    }
+    val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
+    return AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
+}
+
+private fun buildLiquidGlassComposeRenderEffect(
+    widthPx: Float,
+    heightPx: Float,
+    cornerRadiusPx: Float,
+    blurRadiusPx: Float,
+    refractionPx: Float,
+    dispersionPx: Float,
+    isDark: Boolean,
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    val blurEffect = createBlurOnlyEffect(blurRadiusPx)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && widthPx >= 4f && heightPx >= 4f) {
+        val chained = runCatching {
+            createLiquidShaderChainEffect(
+                blurEffect = blurEffect,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                cornerRadiusPx = cornerRadiusPx,
+                refractionPx = refractionPx,
+                dispersionPx = dispersionPx,
+                isDark = isDark,
+            )
+        }.getOrElse { blurEffect }
+        return chained.asComposeRenderEffect()
+    }
+    return blurEffect.asComposeRenderEffect()
+}
+
+/**
+ * Samples the live scrolling backdrop behind a floating panel and applies real-time blur (API 31+)
+ * plus curved Liquid Glass AGSL refraction & specular rim lighting (API 33+).
+ */
+@Composable
+fun LiquidGlassBackdropLayer(
+    shape: Shape,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    blurRadius: Dp = 26.dp,
+    refraction: Dp = 6.dp,
+) {
+    val backdrop = LocalLiquidBackdrop.current ?: return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val glass = LocalGlassPalette.current
+    val density = LocalDensity.current
+
+    var panelSize by remember { mutableStateOf(IntSize.Zero) }
+    var panelOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+
+    val blurRadiusPx = with(density) { blurRadius.toPx() }
+    val cornerRadiusPx = with(density) { cornerRadius.toPx() }
+    val refractionPx = with(density) { refraction.toPx() }
+    val dispersionPx = with(density) { 1.1.dp.toPx() }
+
+    val effect = remember(
+        panelSize.width,
+        panelSize.height,
+        cornerRadiusPx,
+        blurRadiusPx,
+        refractionPx,
+        dispersionPx,
+        glass.isDark,
+    ) {
+        buildLiquidGlassComposeRenderEffect(
+            widthPx = panelSize.width.toFloat(),
+            heightPx = panelSize.height.toFloat(),
+            cornerRadiusPx = cornerRadiusPx,
+            blurRadiusPx = blurRadiusPx,
+            refractionPx = refractionPx,
+            dispersionPx = dispersionPx,
+            isDark = glass.isDark,
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .onSizeChanged { panelSize = it }
+            .onGloballyPositioned { coords ->
+                panelOriginInWindow = coords.positionInWindow()
+            }
+            .graphicsLayer {
+                clip = true
+                this.shape = shape
+                renderEffect = effect
+            }
+            .drawBehind {
+                @Suppress("UNUSED_VARIABLE")
+                val rev = backdrop.scrollRevision
+                val offset = panelOriginInWindow - backdrop.rootOriginInWindow
+                translate(left = -offset.x, top = -offset.y) {
+                    drawLayer(backdrop.layer)
+                }
+            },
+    )
+}
+
+/**
+ * Layer 1 outer liquid glass container with translucent fill,
+ * vertical specular sheen, and diagonal luminous rim border.
  */
 @Composable
 fun GlassCard(
@@ -77,16 +299,18 @@ fun GlassCard(
     val glass = LocalGlassPalette.current
     val shape = RoundedCornerShape(cornerRadius)
     val borderBrush = if (active) {
-        Brush.verticalGradient(
+        Brush.linearGradient(
             listOf(
+                glass.cardBorderTop,
                 glass.cardActiveBorder,
-                glass.cardActiveBorder.copy(alpha = 0.35f),
+                glass.cardActiveBorder.copy(alpha = 0.45f),
             )
         )
     } else {
-        Brush.verticalGradient(
+        Brush.linearGradient(
             listOf(
                 glass.cardBorderTop,
+                glass.dockRimRefraction.copy(alpha = if (glass.isDark) 0.20f else 0.34f),
                 glass.cardBorderBottom,
             )
         )
@@ -98,11 +322,11 @@ fun GlassCard(
             .background(if (active) glass.cardActiveFill else glass.cardFill)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(glass.cardSheenTop, glass.cardSheenBottom)
+                    colors = listOf(glass.cardSheenTop, Color.Transparent, glass.cardSheenBottom)
                 )
             )
             .border(
-                width = if (active) 1.1.dp else 0.9.dp,
+                width = if (active) 1.15.dp else 0.95.dp,
                 brush = borderBrush,
                 shape = shape,
             ),
@@ -113,8 +337,8 @@ fun GlassCard(
 
 /**
  * Layer 2 translucent glass container:
- * - nested (default): cool recessed mist inside Layer 1 GlassCard / Sheet (no white-on-white boxes)
- * - standalone: frosted glass surface sitting directly on the screen backdrop (e.g. search bar)
+ * - nested (default): cool recessed mist inside Layer 1 GlassCard / Sheet
+ * - standalone: frosted glass surface sitting directly on the screen backdrop
  */
 @Composable
 fun GlassInsetPanel(
@@ -131,46 +355,62 @@ fun GlassInsetPanel(
         modifier = modifier
             .clip(shape)
             .background(fill)
-            .border(width = 0.85.dp, color = border, shape = shape),
+            .border(width = 0.9.dp, color = border, shape = shape),
     ) {
         content()
     }
 }
 
 /**
- * Layer 3 elevated floating glass dock (used for top header, mini-player, bottom nav).
+ * Layer 3 floating real-time Liquid Glass dock (used for mini-player & floating bottom nav):
+ * captures live scrolling pixels behind itself (API 31+ blur, API 33+ AGSL refraction & chromatic rim)
+ * and renders crisp foreground controls on top.
  */
 @Composable
 fun GlassDockSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    cornerRadius: Dp = 24.dp,
     @Suppress("UNUSED_PARAMETER") shadowElevation: Dp = 0.dp,
-    borderWidth: Dp = 0.9.dp,
+    borderWidth: Dp = 1.05.dp,
     borderBrush: Brush? = null,
+    refraction: Dp = 6.5.dp,
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    val resolvedBorder = borderBrush ?: Brush.verticalGradient(
+    val resolvedBorder = borderBrush ?: Brush.linearGradient(
         listOf(
             glass.dockBorder,
-            if (glass.isDark) glass.cardBorderBottom else Color(0xFF0F172A).copy(alpha = 0.16f),
+            glass.dockRimRefraction,
+            if (glass.isDark) glass.cardBorderBottom else Color(0xFF0F172A).copy(alpha = 0.14f),
         )
     )
     Box(
         modifier = modifier
             .clip(shape)
-            .background(glass.dockFill)
-            .background(
-                Brush.verticalGradient(
-                    listOf(glass.dockSheenTop, Color.Transparent)
-                )
-            )
             .border(
                 width = borderWidth,
                 brush = resolvedBorder,
                 shape = shape,
             ),
     ) {
+        LiquidGlassBackdropLayer(
+            shape = shape,
+            cornerRadius = cornerRadius,
+            blurRadius = 26.dp,
+            refraction = refraction,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(glass.dockFill)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(glass.dockSheenTop, Color.Transparent)
+                    )
+                ),
+        )
         content()
     }
 }
