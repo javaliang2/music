@@ -2,6 +2,10 @@
 
 package com.xinghaifm.radio.ui.screens
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.view.TextureView
 import android.view.WindowManager
@@ -64,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -107,6 +112,9 @@ import com.xinghaifm.radio.ui.components.GlassCard
 import com.xinghaifm.radio.ui.components.GlassInsetPanel
 import com.xinghaifm.radio.ui.theme.AccentCrimson
 import com.xinghaifm.radio.ui.theme.LocalGlassPalette
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private enum class TvPlayStatus {
@@ -191,6 +199,41 @@ fun TvTabScreen(
     var isFullscreen by remember { mutableStateOf(false) }
     var videoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
 
+    var wantsTvPlayback by remember { mutableStateOf(false) }
+    var tvReconnectAttempt by remember { mutableIntStateOf(0) }
+    var tvWaitingForNetwork by remember { mutableStateOf(false) }
+    var tvRetryJob by remember { mutableStateOf<Job?>(null) }
+    var tvNetworkProbeJob by remember { mutableStateOf<Job?>(null) }
+    val currentChannelState by rememberUpdatedState(activeChannel)
+
+    val connectivityManager = remember(context) {
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+
+    fun hasTvInternet(): Boolean {
+        val cm = connectivityManager ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun isTvTransientNetworkError(error: PlaybackException): Boolean {
+        return error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+    }
+
+    fun cancelTvRecovery() {
+        tvRetryJob?.cancel()
+        tvRetryJob = null
+        tvNetworkProbeJob?.cancel()
+        tvNetworkProbeJob = null
+        tvWaitingForNetwork = false
+        tvReconnectAttempt = 0
+    }
+
     val exoPlayer = remember(context) {
         val userAgent = "XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 TV)"
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -210,6 +253,63 @@ fun TvTabScreen(
             .build()
     }
 
+    fun prepareAndPlayTv(channel: TvChannel) {
+        errorMessage = null
+        playStatus = TvPlayStatus.BUFFERING
+        val builder = MediaItem.Builder()
+            .setMediaId(channel.id)
+            .setUri(Uri.parse(channel.streamUrl))
+        if (channel.streamUrl.contains(".m3u8", ignoreCase = true) || channel.resolution == "HLS") {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        exoPlayer.setMediaItem(builder.build())
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    fun scheduleTvReconnect(failureLabel: String) {
+        if (!wantsTvPlayback) return
+        val ch = currentChannelState ?: return
+        if (tvRetryJob?.isActive == true) return
+
+        if (!hasTvInternet()) {
+            tvWaitingForNetwork = true
+            playStatus = TvPlayStatus.BUFFERING
+            errorMessage = "网络已断开，等待恢复后自动续播"
+            return
+        }
+
+        val backoffSeconds = listOf(2, 4, 6, 10)
+        if (tvReconnectAttempt < backoffSeconds.size) {
+            val attempt = tvReconnectAttempt + 1
+            tvReconnectAttempt = attempt
+            val waitSeconds = backoffSeconds[attempt - 1]
+            tvRetryJob = coroutineScope.launch {
+                for (sec in waitSeconds downTo 1) {
+                    if (!isActive || !wantsTvPlayback) return@launch
+                    playStatus = TvPlayStatus.BUFFERING
+                    errorMessage = "网络波动，正在第 $attempt/${backoffSeconds.size} 次重连 (${sec}s)"
+                    delay(1000L)
+                }
+                if (!isActive || !wantsTvPlayback) return@launch
+                if (!hasTvInternet()) {
+                    tvWaitingForNetwork = true
+                    playStatus = TvPlayStatus.BUFFERING
+                    errorMessage = "网络已断开，等待恢复后自动续播"
+                    return@launch
+                }
+                tvWaitingForNetwork = false
+                prepareAndPlayTv(currentChannelState ?: ch)
+            }
+            return
+        }
+
+        wantsTvPlayback = false
+        tvWaitingForNetwork = false
+        playStatus = TvPlayStatus.ERROR
+        errorMessage = failureLabel
+    }
+
     val inlineView = LocalView.current
     val keepScreenAwake = playStatus == TvPlayStatus.PLAYING || playStatus == TvPlayStatus.BUFFERING
     DisposableEffect(inlineView, keepScreenAwake, isFullscreen) {
@@ -226,12 +326,23 @@ fun TvTabScreen(
                 when (playbackState) {
                     Player.STATE_BUFFERING -> playStatus = TvPlayStatus.BUFFERING
                     Player.STATE_READY -> {
-                        errorMessage = null
-                        playStatus = if (exoPlayer.playWhenReady) TvPlayStatus.PLAYING else TvPlayStatus.PAUSED
+                        if (exoPlayer.playWhenReady) {
+                            cancelTvRecovery()
+                            errorMessage = null
+                            playStatus = TvPlayStatus.PLAYING
+                        } else {
+                            playStatus = TvPlayStatus.PAUSED
+                        }
                     }
-                    Player.STATE_ENDED -> playStatus = TvPlayStatus.PAUSED
+                    Player.STATE_ENDED -> {
+                        if (wantsTvPlayback) {
+                            scheduleTvReconnect("直播信号意外断开，请点击重试")
+                        } else {
+                            playStatus = TvPlayStatus.PAUSED
+                        }
+                    }
                     Player.STATE_IDLE -> {
-                        if (playStatus != TvPlayStatus.ERROR) {
+                        if (playStatus != TvPlayStatus.ERROR && !wantsTvPlayback) {
                             playStatus = TvPlayStatus.IDLE
                         }
                     }
@@ -240,6 +351,7 @@ fun TvTabScreen(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
+                    cancelTvRecovery()
                     errorMessage = null
                     playStatus = TvPlayStatus.PLAYING
                 } else if (exoPlayer.playbackState == Player.STATE_READY && !exoPlayer.playWhenReady) {
@@ -257,21 +369,102 @@ fun TvTabScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val msg = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "直播流连接失败或暂不支持当前格式"
+                if (wantsTvPlayback && isTvTransientNetworkError(error)) {
+                    scheduleTvReconnect(msg)
+                    return
+                }
+                wantsTvPlayback = false
+                cancelTvRecovery()
                 playStatus = TvPlayStatus.ERROR
-                errorMessage = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "直播流连接失败或暂不支持当前格式"
+                errorMessage = msg
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
+            wantsTvPlayback = false
+            cancelTvRecovery()
             exoPlayer.removeListener(listener)
             exoPlayer.stop()
             exoPlayer.release()
         }
     }
 
+    DisposableEffect(connectivityManager, exoPlayer) {
+        val cm = connectivityManager
+        if (cm == null) {
+            onDispose { }
+        } else {
+            var activeHandle: Long? = cm.activeNetwork?.networkHandle
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    coroutineScope.launch {
+                        val newHandle = network.networkHandle
+                        val switched = activeHandle != null && activeHandle != newHandle
+                        activeHandle = newHandle
+
+                        delay(500L)
+                        if (!wantsTvPlayback) return@launch
+                        val ch = currentChannelState ?: return@launch
+
+                        val immediateRecover = tvWaitingForNetwork ||
+                            tvRetryJob?.isActive == true ||
+                            !exoPlayer.isPlaying ||
+                            exoPlayer.playbackState != Player.STATE_READY ||
+                            exoPlayer.playerError != null
+                        if (immediateRecover) {
+                            cancelTvRecovery()
+                            prepareAndPlayTv(ch)
+                        } else if (switched) {
+                            tvNetworkProbeJob?.cancel()
+                            tvNetworkProbeJob = coroutineScope.launch {
+                                for (waitMs in listOf(2_200L, 4_500L)) {
+                                    delay(waitMs)
+                                    if (!isActive || !wantsTvPlayback) return@launch
+                                    if (activeHandle != newHandle) return@launch
+                                    if (tvWaitingForNetwork || tvRetryJob?.isActive == true) return@launch
+                                    val stalled = !exoPlayer.isPlaying ||
+                                        exoPlayer.playbackState != Player.STATE_READY ||
+                                        exoPlayer.playerError != null
+                                    if (stalled) {
+                                        cancelTvRecovery()
+                                        prepareAndPlayTv(currentChannelState ?: ch)
+                                        return@launch
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    val lostHandle = network.networkHandle
+                    coroutineScope.launch {
+                        delay(300L)
+                        if (!hasTvInternet()) {
+                            if (activeHandle == lostHandle) {
+                                activeHandle = null
+                            }
+                            if (wantsTvPlayback) {
+                                tvWaitingForNetwork = true
+                            }
+                        }
+                    }
+                }
+            }
+            runCatching { cm.registerDefaultNetworkCallback(callback) }
+            onDispose {
+                tvNetworkProbeJob?.cancel()
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && (exoPlayer.isPlaying || exoPlayer.playWhenReady)) {
+            if (event == Lifecycle.Event.ON_STOP && (wantsTvPlayback || exoPlayer.isPlaying || exoPlayer.playWhenReady)) {
+                wantsTvPlayback = false
+                cancelTvRecovery()
                 exoPlayer.pause()
                 playStatus = TvPlayStatus.PAUSED
             }
@@ -291,34 +484,32 @@ fun TvTabScreen(
     }
 
     LaunchedEffect(state.tvPauseSignal) {
-        if (state.tvPauseSignal > 0L && (exoPlayer.isPlaying || exoPlayer.playWhenReady)) {
+        if (state.tvPauseSignal > 0L && (wantsTvPlayback || exoPlayer.isPlaying || exoPlayer.playWhenReady)) {
+            wantsTvPlayback = false
+            cancelTvRecovery()
             exoPlayer.pause()
             playStatus = TvPlayStatus.PAUSED
         }
     }
 
     fun startTvStream(channel: TvChannel) {
+        wantsTvPlayback = true
+        cancelTvRecovery()
         onBeforePlayTv()
         onSelectChannel(channel)
-        errorMessage = null
-        playStatus = TvPlayStatus.BUFFERING
-        val builder = MediaItem.Builder()
-            .setMediaId(channel.id)
-            .setUri(Uri.parse(channel.streamUrl))
-        if (channel.streamUrl.contains(".m3u8", ignoreCase = true) || channel.resolution == "HLS") {
-            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-        }
-        exoPlayer.setMediaItem(builder.build())
-        exoPlayer.prepare()
-        exoPlayer.play()
+        prepareAndPlayTv(channel)
     }
 
     fun toggleTvPlayPause() {
         val current = activeChannel ?: return
         if (playStatus == TvPlayStatus.PLAYING || playStatus == TvPlayStatus.BUFFERING) {
+            wantsTvPlayback = false
+            cancelTvRecovery()
             exoPlayer.pause()
             playStatus = TvPlayStatus.PAUSED
         } else if (playStatus == TvPlayStatus.PAUSED && exoPlayer.playbackState == Player.STATE_READY) {
+            wantsTvPlayback = true
+            cancelTvRecovery()
             onBeforePlayTv()
             exoPlayer.play()
             playStatus = TvPlayStatus.PLAYING
@@ -1027,8 +1218,11 @@ fun TvTabScreen(
                             IconButton(
                                 onClick = {
                                     if (isSelected) {
+                                        wantsTvPlayback = false
+                                        cancelTvRecovery()
                                         exoPlayer.stop()
                                         playStatus = TvPlayStatus.IDLE
+                                        errorMessage = null
                                     }
                                     onDeleteCustomChannel(ch.id)
                                 },
@@ -1179,9 +1373,11 @@ private fun TvStageOverlay(
                     CircularProgressIndicator(color = AccentCrimson, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp))
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "正在连接「${channel?.name.orEmpty()}」...",
+                        text = errorMessage?.takeIf { it.isNotBlank() }
+                            ?: "正在连接「${channel?.name.orEmpty()}」...",
                         color = Color.White,
                         fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

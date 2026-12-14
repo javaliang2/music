@@ -82,6 +82,33 @@ function getNextIntervalHours(currentHours: number): number {
   return SUBSCRIPTION_INTERVAL_OPTIONS[(idx + 1) % SUBSCRIPTION_INTERVAL_OPTIONS.length].hours;
 }
 
+const TV_RECONNECT_WINDOW_MS = 90_000;
+const TV_RECONNECT_DELAYS_MS = [1500, 3000, 5000, 8000, 12000, 15000];
+const TV_STALL_TIMEOUT_MS = 18_000;
+
+interface NetworkInformationLike {
+  addEventListener?: (type: 'change', listener: () => void) => void;
+  removeEventListener?: (type: 'change', listener: () => void) => void;
+}
+
+function getTvNetworkConnection(): NetworkInformationLike | null {
+  if (typeof navigator === 'undefined') return null;
+  const nav = navigator as unknown as {
+    connection?: NetworkInformationLike;
+    mozConnection?: NetworkInformationLike;
+    webkitConnection?: NetworkInformationLike;
+  };
+  return nav.connection || nav.mozConnection || nav.webkitConnection || null;
+}
+
+function isTvMixedHttpBlocked(url: string): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    url.startsWith('http://')
+  );
+}
+
 export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +150,23 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
   const [airplaySupported, setAirplaySupported] = useState(false);
 
+  const wantsPlaybackRef = useRef(false);
+  const interruptedByNetworkRef = useRef(false);
+  const playbackStateRef = useRef<TvPlaybackState>('idle');
+  playbackStateRef.current = playbackState;
+  const activeChannelRef = useRef<TvChannel>(activeChannel);
+  activeChannelRef.current = activeChannel;
+  const reconnectWindowStartRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const networkDebounceTimerRef = useRef<number | null>(null);
+  const networkProbeTimerRef = useRef<number | null>(null);
+  const lastNetworkChangeAtRef = useRef(0);
+  const lastProgressTimeRef = useRef(0);
+  const lastVideoTimeRef = useRef(0);
+  const stalledEventRef = useRef(false);
+  const hlsRecoverCountRef = useRef(0);
+
   const fullscreenActive = isFullscreen || isTheaterFullscreen;
 
   // Custom source importer UI state
@@ -148,6 +192,23 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       return haystack.includes(q);
     });
   }, [allChannels, categoryFilter, searchQuery]);
+
+  const clearReconnectState = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (networkDebounceTimerRef.current !== null) {
+      window.clearTimeout(networkDebounceTimerRef.current);
+      networkDebounceTimerRef.current = null;
+    }
+    if (networkProbeTimerRef.current !== null) {
+      window.clearTimeout(networkProbeTimerRef.current);
+      networkProbeTimerRef.current = null;
+    }
+    reconnectWindowStartRef.current = null;
+    reconnectAttemptRef.current = 0;
+  }, []);
 
   const destroyHls = useCallback(() => {
     if (hlsRef.current) {
@@ -176,9 +237,12 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   useEffect(() => {
     return () => {
       playSeqRef.current += 1;
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       stopVideoElement();
     };
-  }, [stopVideoElement]);
+  }, [clearReconnectState, stopVideoElement]);
 
   // Keep mute / volume synced to video element
   useEffect(() => {
@@ -191,14 +255,18 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   // Pause TV automatically if user resumes radio/WebDAV audio elsewhere
   useEffect(() => {
     if (!externalAudioPlaying) return;
-    if (playbackState === 'playing' || playbackState === 'connecting') {
+    if (playbackState === 'playing' || playbackState === 'connecting' || wantsPlaybackRef.current) {
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
+      playSeqRef.current += 1;
       const video = videoRef.current;
       if (video && !video.paused) {
         video.pause();
       }
       setPlaybackState('paused');
     }
-  }, [externalAudioPlaying, playbackState]);
+  }, [clearReconnectState, externalAudioPlaying, playbackState]);
 
   // Track browser fullscreen state (standard + WebKit) and Escape key for theater fullscreen
   useEffect(() => {
@@ -239,9 +307,22 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     setAirplaySupported(typeof video.webkitShowPlaybackTargetPicker === 'function');
   }, []);
 
+  const scheduleTvReconnectRef = useRef<(reason?: string) => void>(() => {});
+
   const startChannelPlayback = useCallback(
-    async (channel: TvChannel) => {
+    async (channel: TvChannel, preserveReconnectWindow = false) => {
       const seq = ++playSeqRef.current;
+      wantsPlaybackRef.current = true;
+      interruptedByNetworkRef.current = false;
+      if (!preserveReconnectWindow) {
+        clearReconnectState();
+      } else if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      hlsRecoverCountRef.current = 0;
+      stalledEventRef.current = false;
+      lastProgressTimeRef.current = Date.now();
       onBeforePlayTv();
       setActiveChannel(channel);
       saveLastTvChannelId(channel.id);
@@ -256,9 +337,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       video.volume = isMuted ? 0 : volume;
 
       const streamUrl = channel.streamUrl;
-      const isHttpsPage =
-        typeof window !== 'undefined' && window.location.protocol === 'https:';
-      const isMixedHttp = isHttpsPage && streamUrl.startsWith('http://');
+      const isMixedHttp = isTvMixedHttpBlocked(streamUrl);
 
       const looksLikeHls =
         streamUrl.toLowerCase().includes('.m3u8') ||
@@ -281,36 +360,68 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
             backBufferLength: 30,
             maxBufferLength: 20,
             manifestLoadingTimeOut: 12000,
+            manifestLoadingMaxRetry: 4,
+            manifestLoadingRetryDelay: 1200,
             fragLoadingTimeOut: 15000,
+            fragLoadingMaxRetry: 5,
+            fragLoadingRetryDelay: 1200,
+            levelLoadingTimeOut: 12000,
+            levelLoadingMaxRetry: 3,
+            levelLoadingRetryDelay: 1200,
           });
           hlsRef.current = hls;
 
           hls.on(HlsCtor.Events.ERROR, (_evt, data) => {
             if (seq !== playSeqRef.current) return;
             if (!data.fatal) return;
+            if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && hlsRecoverCountRef.current < 2) {
+              hlsRecoverCountRef.current += 1;
+              hls.recoverMediaError();
+              return;
+            }
             if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
+              if (!isMixedHttp && hlsRecoverCountRef.current < 1) {
+                hlsRecoverCountRef.current += 1;
+                hls.startLoad();
+                return;
+              }
+              hls.destroy();
+              hlsRef.current = null;
+              if (!isMixedHttp && wantsPlaybackRef.current) {
+                scheduleTvReconnectRef.current('视频流网络中断，正在自动重连...');
+                return;
+              }
+              wantsPlaybackRef.current = false;
+              clearReconnectState();
               setPlaybackState('error');
               setErrorMsg(
                 isMixedHttp
                   ? 'HTTPS 页面拦截了纯 HTTP 直播流，请改用 HTTPS 源或使用 Android 客户端观看'
                   : '视频流网络中断、存在地区访问限制或不支持跨域直连'
               );
-              hls.destroy();
-              hlsRef.current = null;
-            } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
-              hls.recoverMediaError();
-            } else {
-              setPlaybackState('error');
-              setErrorMsg('视频流解码失败（可能为浏览器不支持的 HEVC/特殊编码）');
-              hls.destroy();
-              hlsRef.current = null;
+              return;
             }
+            wantsPlaybackRef.current = false;
+            clearReconnectState();
+            setPlaybackState('error');
+            setErrorMsg('视频流解码失败（可能为浏览器不支持的 HEVC/特殊编码）');
+            hls.destroy();
+            hlsRef.current = null;
           });
 
           hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
-            if (seq !== playSeqRef.current) return;
-            video.play().catch(() => {
-              if (seq === playSeqRef.current) {
+            if (seq !== playSeqRef.current || !wantsPlaybackRef.current) return;
+            video.play().catch((err) => {
+              if (seq !== playSeqRef.current) return;
+              const name = (err as { name?: string })?.name;
+              if (name === 'AbortError') return;
+              if (name === 'NotAllowedError') {
+                wantsPlaybackRef.current = false;
+                clearReconnectState();
+                setPlaybackState('paused');
+                return;
+              }
+              if (!wantsPlaybackRef.current) {
                 setPlaybackState('paused');
               }
             });
@@ -325,8 +436,22 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
         video.src = streamUrl;
         video.load();
         await video.play();
-      } catch {
+      } catch (err) {
         if (seq !== playSeqRef.current) return;
+        const name = (err as { name?: string })?.name;
+        if (name === 'AbortError') return;
+        if (name === 'NotAllowedError') {
+          wantsPlaybackRef.current = false;
+          clearReconnectState();
+          setPlaybackState('paused');
+          return;
+        }
+        if (!isMixedHttp && wantsPlaybackRef.current) {
+          scheduleTvReconnectRef.current('视频连接波动，正在自动重连...');
+          return;
+        }
+        wantsPlaybackRef.current = false;
+        clearReconnectState();
         setPlaybackState('error');
         setErrorMsg(
           isMixedHttp
@@ -335,14 +460,234 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
         );
       }
     },
-    [isMuted, onBeforePlayTv, stopVideoElement, volume]
+    [clearReconnectState, isMuted, onBeforePlayTv, stopVideoElement, volume]
   );
+
+  const scheduleTvReconnect = useCallback(
+    (reason?: string) => {
+      if (!wantsPlaybackRef.current) return;
+      if (reconnectTimerRef.current !== null) return;
+
+      const channel = activeChannelRef.current;
+      if (!channel || isTvMixedHttpBlocked(channel.streamUrl)) {
+        wantsPlaybackRef.current = false;
+        clearReconnectState();
+        setPlaybackState('error');
+        setErrorMsg(reason || '当前频道暂不可播');
+        return;
+      }
+
+      const now = Date.now();
+      if (reconnectWindowStartRef.current === null) {
+        reconnectWindowStartRef.current = now;
+      }
+      const elapsed = now - reconnectWindowStartRef.current;
+      if (elapsed >= TV_RECONNECT_WINDOW_MS) {
+        clearReconnectState();
+        wantsPlaybackRef.current = false;
+        interruptedByNetworkRef.current = true;
+        setPlaybackState('error');
+        setErrorMsg('网络中断超过 90 秒，恢复联网或切换网络后将自动继续播放');
+        return;
+      }
+
+      const nextAttempt = reconnectAttemptRef.current + 1;
+      reconnectAttemptRef.current = nextAttempt;
+      const rawDelay =
+        TV_RECONNECT_DELAYS_MS[Math.min(nextAttempt - 1, TV_RECONNECT_DELAYS_MS.length - 1)];
+      const remaining = Math.max(500, TV_RECONNECT_WINDOW_MS - elapsed);
+      const delay = Math.min(rawDelay, remaining);
+
+      setPlaybackState('connecting');
+      setErrorMsg(reason || `网络波动，正在第 ${nextAttempt} 次自动重连…`);
+
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        if (!wantsPlaybackRef.current) {
+          clearReconnectState();
+          return;
+        }
+        void startChannelPlayback(activeChannelRef.current, true);
+      }, delay);
+    },
+    [clearReconnectState, startChannelPlayback]
+  );
+  scheduleTvReconnectRef.current = scheduleTvReconnect;
+
+  // TV network-switch / stall watchdog recovery
+  useEffect(() => {
+    const restartTvOnNetworkRecovery = () => {
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      reconnectAttemptRef.current = 0;
+      reconnectWindowStartRef.current = Date.now();
+      void startChannelPlayback(activeChannelRef.current, false);
+    };
+
+    const schedulePostSwitchProbe = (videoSnapshotTime: number, stage: 1 | 2) => {
+      if (networkProbeTimerRef.current !== null) {
+        window.clearTimeout(networkProbeTimerRef.current);
+      }
+      const probeDelayMs = stage === 1 ? 2200 : 4500;
+      networkProbeTimerRef.current = window.setTimeout(() => {
+        networkProbeTimerRef.current = null;
+        if (!wantsPlaybackRef.current || reconnectTimerRef.current !== null) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const video = videoRef.current;
+        if (!video) return;
+
+        const notAdvancing = Math.abs(video.currentTime - videoSnapshotTime) < 0.05;
+        if (
+          video.error ||
+          video.ended ||
+          video.paused ||
+          playbackStateRef.current === 'error' ||
+          video.readyState < 3 ||
+          notAdvancing
+        ) {
+          restartTvOnNetworkRecovery();
+          return;
+        }
+        if (stage === 1) {
+          schedulePostSwitchProbe(video.currentTime, 2);
+        }
+      }, probeDelayMs);
+    };
+
+    const checkTvHealth = () => {
+      const video = videoRef.current;
+      if (!video || !wantsPlaybackRef.current) return;
+      if (reconnectTimerRef.current !== null) return;
+
+      const now = Date.now();
+      const stalledDuration = now - lastProgressTimeRef.current;
+
+      if (video.paused && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        if (video.error || video.ended) {
+          scheduleTvReconnect('直播信号中断，正在自动重连…');
+          return;
+        }
+        if (stalledEventRef.current || now - lastNetworkChangeAtRef.current < 15_000) {
+          video.play().catch((err) => {
+            const name = (err as { name?: string })?.name;
+            if (name === 'NotAllowedError') {
+              wantsPlaybackRef.current = false;
+              clearReconnectState();
+              setPlaybackState('paused');
+              return;
+            }
+            if (name !== 'AbortError') {
+              scheduleTvReconnect('检测到电视信号中断，正在自动重连…');
+            }
+          });
+          return;
+        }
+      }
+
+      if (playbackStateRef.current === 'connecting' && stalledDuration > TV_STALL_TIMEOUT_MS) {
+        scheduleTvReconnect('直播缓冲超时，正在自动重连…');
+        return;
+      }
+
+      if (
+        playbackStateRef.current === 'playing' &&
+        !video.paused &&
+        stalledDuration > TV_STALL_TIMEOUT_MS &&
+        (document.visibilityState === 'visible' || video.readyState < 3 || stalledEventRef.current)
+      ) {
+        scheduleTvReconnect('检测到电视画面卡顿或断流，正在自动重连…');
+      }
+    };
+
+    const watchdog = window.setInterval(checkTvHealth, 4000);
+
+    const handleOffline = () => {
+      lastNetworkChangeAtRef.current = Date.now();
+    };
+
+    const handleNetworkTransition = () => {
+      lastNetworkChangeAtRef.current = Date.now();
+      if (!wantsPlaybackRef.current && !interruptedByNetworkRef.current) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+      if (networkDebounceTimerRef.current !== null) {
+        window.clearTimeout(networkDebounceTimerRef.current);
+      }
+      networkDebounceTimerRef.current = window.setTimeout(() => {
+        networkDebounceTimerRef.current = null;
+        if (!wantsPlaybackRef.current && !interruptedByNetworkRef.current) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (interruptedByNetworkRef.current) {
+          interruptedByNetworkRef.current = false;
+          wantsPlaybackRef.current = true;
+        }
+
+        const video = videoRef.current;
+        const immediateNeeded =
+          reconnectTimerRef.current !== null ||
+          playbackStateRef.current === 'error' ||
+          !video ||
+          video.paused ||
+          video.ended ||
+          Boolean(video.error) ||
+          video.readyState < 3 ||
+          (playbackStateRef.current === 'connecting' &&
+            Date.now() - lastProgressTimeRef.current > 800);
+
+        if (immediateNeeded) {
+          restartTvOnNetworkRecovery();
+          return;
+        }
+
+        if (hlsRef.current) {
+          try {
+            hlsRef.current.startLoad();
+          } catch {
+            // Ignore HLS reload errors
+          }
+        }
+        schedulePostSwitchProbe(video.currentTime, 1);
+      }, 350);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (
+        interruptedByNetworkRef.current &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        interruptedByNetworkRef.current = false;
+        wantsPlaybackRef.current = true;
+        restartTvOnNetworkRecovery();
+      }
+    };
+
+    const conn = getTvNetworkConnection();
+    window.addEventListener('online', handleNetworkTransition);
+    window.addEventListener('offline', handleOffline);
+    conn?.addEventListener?.('change', handleNetworkTransition);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(watchdog);
+      window.removeEventListener('online', handleNetworkTransition);
+      window.removeEventListener('offline', handleOffline);
+      conn?.removeEventListener?.('change', handleNetworkTransition);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [clearReconnectState, scheduleTvReconnect, startChannelPlayback]);
 
   const handleTogglePlayPause = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
 
     if (playbackState === 'playing' || playbackState === 'connecting') {
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       playSeqRef.current += 1;
       video.pause();
       setPlaybackState('paused');
@@ -352,8 +697,12 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     if (
       playbackState === 'paused' &&
       !video.error &&
+      !video.ended &&
       (video.currentSrc || hlsRef.current)
     ) {
+      wantsPlaybackRef.current = true;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       onBeforePlayTv();
       setPlaybackState('connecting');
       video.play().catch(() => {
@@ -363,7 +712,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     }
 
     void startChannelPlayback(activeChannel);
-  }, [activeChannel, onBeforePlayTv, playbackState, startChannelPlayback]);
+  }, [activeChannel, clearReconnectState, onBeforePlayTv, playbackState, startChannelPlayback]);
 
   const scrollToPlayer = useCallback(() => {
     if (isFullscreen || isTheaterFullscreen) return;
@@ -528,6 +877,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     setCustomChannels(next);
     saveCustomTvChannels(next);
     if (activeChannel.id === channelId) {
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       stopVideoElement();
       setPlaybackState('idle');
       setActiveChannel(next[0] || CURATED_TV_CHANNELS[0]);
@@ -539,6 +891,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     setCustomChannels(subOnly);
     saveCustomTvChannels(subOnly);
     if (activeChannel.isCustom && !activeChannel.subscriptionId) {
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       stopVideoElement();
       setPlaybackState('idle');
       setActiveChannel(subOnly[0] || CURATED_TV_CHANNELS[0]);
@@ -725,6 +1080,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     saveCustomTvChannels(nextChannels);
 
     if (activeChannel.subscriptionId === subId) {
+      wantsPlaybackRef.current = false;
+      interruptedByNetworkRef.current = false;
+      clearReconnectState();
       stopVideoElement();
       setPlaybackState('idle');
       setActiveChannel(nextChannels[0] || CURATED_TV_CHANNELS[0]);
@@ -1098,21 +1456,75 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                 x-webkit-airplay="allow"
                 onClick={handleTogglePlayPause}
                 onWaiting={() => {
-                  if (playbackState === 'playing') setPlaybackState('connecting');
+                  if (wantsPlaybackRef.current) {
+                    if (playbackState === 'playing') {
+                      stalledEventRef.current = true;
+                    }
+                    if (playbackState === 'playing' || playbackState === 'connecting') {
+                      setPlaybackState('connecting');
+                    }
+                  }
+                }}
+                onStalled={() => {
+                  if (wantsPlaybackRef.current && playbackState === 'playing') {
+                    stalledEventRef.current = true;
+                  }
+                }}
+                onTimeUpdate={(e) => {
+                  const vid = e.currentTarget;
+                  if (Math.abs(vid.currentTime - lastVideoTimeRef.current) > 0.05) {
+                    lastVideoTimeRef.current = vid.currentTime;
+                    lastProgressTimeRef.current = Date.now();
+                    stalledEventRef.current = false;
+                  }
                 }}
                 onPlaying={() => {
+                  lastProgressTimeRef.current = Date.now();
+                  interruptedByNetworkRef.current = false;
+                  stalledEventRef.current = false;
+                  clearReconnectState();
                   setPlaybackState('playing');
                   setErrorMsg(null);
                 }}
-                onPause={() => {
+                onPause={(e) => {
+                  if (!wantsPlaybackRef.current) {
+                    setPlaybackState((prev) => (prev === 'idle' || prev === 'error' ? prev : 'paused'));
+                    return;
+                  }
+                  const vid = e.currentTarget;
+                  const networkPaused =
+                    vid.error ||
+                    vid.ended ||
+                    stalledEventRef.current ||
+                    Date.now() - lastNetworkChangeAtRef.current < 6000 ||
+                    (typeof navigator !== 'undefined' && navigator.onLine === false);
+                  if (networkPaused) {
+                    scheduleTvReconnect('网络切换或波动导致中断，正在自动重连…');
+                    return;
+                  }
                   setPlaybackState((prev) => (prev === 'idle' || prev === 'error' ? prev : 'paused'));
                 }}
                 onEnded={() => {
+                  if (wantsPlaybackRef.current) {
+                    scheduleTvReconnect('直播信号意外断开，正在自动重连…');
+                    return;
+                  }
                   setPlaybackState('paused');
                 }}
                 onError={() => {
+                  const mixed = isTvMixedHttpBlocked(activeChannel.streamUrl);
+                  if (wantsPlaybackRef.current && !mixed) {
+                    scheduleTvReconnect('视频流连接中断，正在自动重连…');
+                    return;
+                  }
+                  wantsPlaybackRef.current = false;
+                  clearReconnectState();
                   setPlaybackState('error');
-                  setErrorMsg('视频加载失败，可能是直播流暂时离线或浏览器不兼容当前格式');
+                  setErrorMsg(
+                    mixed
+                      ? 'HTTPS 页面无法直接加载 HTTP 源，请更换 HTTPS 直播地址'
+                      : '视频加载失败，可能是直播流暂时离线或浏览器不兼容当前格式'
+                  );
                 }}
                 className="h-full w-full cursor-pointer object-contain"
               />
