@@ -64,7 +64,22 @@ object WebDavAuthHolder {
         val cred = activeCredentialHeader ?: return null
         val targetOrigin = extractOrigin(url) ?: return null
         if (targetOrigin.startsWith("http://") && !activeAllowCleartextHttp) return null
-        return if (targetOrigin == origin) cred else null
+        if (targetOrigin == origin) return cred
+        // Allow seamless same-host http -> https upgrade on standard ports
+        val originUri = parseOriginUri(origin) ?: return null
+        val targetUri = parseOriginUri(targetOrigin) ?: return null
+        val isHttpToHttpsUpgrade = originUri.scheme.equals("http", ignoreCase = true) &&
+            targetUri.scheme.equals("https", ignoreCase = true) &&
+            originUri.host.equals(targetUri.host, ignoreCase = true) &&
+            (originUri.port <= 0 || originUri.port == 80) &&
+            (targetUri.port <= 0 || targetUri.port == 443)
+        return if (isHttpToHttpsUpgrade) cred else null
+    }
+
+    private fun parseOriginUri(origin: String): URI? = try {
+        URI(origin)
+    } catch (_: Exception) {
+        null
     }
 
     private fun extractOrigin(rawUrl: String): String? = try {
@@ -84,7 +99,7 @@ class WebDavClient {
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
-        .followRedirects(true)
+        .followRedirects(false)
         .followSslRedirects(false)
         .build()
 
@@ -110,10 +125,11 @@ class WebDavClient {
             val combinedPath = buildCombinedPath(normalizedBase, normalizedRel)
             val targetUrl = "$serverRoot$combinedPath"
 
-            val xml = executePropfindWithRetry(connection, targetUrl)
+            val (finalUrl, xml) = executePropfindWithRetry(connection, targetUrl)
+            val effectiveServerRoot = deriveEffectiveServerRoot(serverRoot, combinedPath, finalUrl)
             val entries = parseMultiStatusXml(
                 xml = xml,
-                serverRoot = serverRoot,
+                serverRoot = effectiveServerRoot,
                 requestFullPath = combinedPath,
                 basePath = normalizedBase,
             )
@@ -151,11 +167,37 @@ class WebDavClient {
         }
     }
 
+    private fun deriveEffectiveServerRoot(
+        originalServerRoot: String,
+        combinedPath: String,
+        finalUrl: String,
+    ): String {
+        return try {
+            val finalUri = URI(finalUrl)
+            val scheme = finalUri.scheme ?: return originalServerRoot
+            val host = finalUri.host ?: return originalServerRoot
+            val portPart = if (finalUri.port > 0) ":${finalUri.port}" else ""
+            val origin = "$scheme://$host$portPart"
+            val finalPath = normalizeSlashPath(finalUri.rawPath.orEmpty(), isDir = true)
+            val expectedSuffix = normalizeSlashPath(combinedPath, isDir = true)
+            val rootPath = if (expectedSuffix == "/") {
+                finalPath.trimEnd('/')
+            } else if (finalPath.endsWith(expectedSuffix)) {
+                finalPath.removeSuffix(expectedSuffix).trimEnd('/')
+            } else {
+                URI(originalServerRoot).rawPath.orEmpty().trimEnd('/')
+            }
+            if (rootPath.isEmpty()) origin else "$origin$rootPath"
+        } catch (_: Exception) {
+            originalServerRoot
+        }
+    }
+
     private suspend fun executePropfindWithRetry(
         connection: WebDavConnection,
         targetUrl: String,
-    ): String {
-        val propfindBody = """
+    ): Pair<String, String> {
+        val propfindXml = """
             <?xml version="1.0" encoding="utf-8" ?>
             <D:propfind xmlns:D="DAV:">
               <D:prop>
@@ -165,42 +207,71 @@ class WebDavClient {
                 <D:resourcetype/>
               </D:prop>
             </D:propfind>
-        """.trimIndent().toRequestBody("application/xml; charset=utf-8".toMediaType())
-
-        val targetScheme = try {
-            URI(targetUrl).scheme?.lowercase()
-        } catch (_: Exception) {
-            null
-        }
-        if (targetScheme == "http" && !connection.allowCleartextHttp) {
-            error("安全限制：未授权允许 HTTP 明文传输，拒绝通过 http:// 发送 WebDAV 请求与凭据")
-        }
+        """.trimIndent()
+        val xmlMediaType = "application/xml; charset=utf-8".toMediaType()
 
         var lastError: Exception? = null
         for (attempt in 0..2) {
             try {
-                val reqBuilder = Request.Builder()
-                    .url(targetUrl)
-                    .method("PROPFIND", propfindBody)
-                    .header("Depth", "1")
-                    .header("User-Agent", "XinghaiFM-Android/${BuildConfig.VERSION_NAME}")
-
-                if (connection.username.isNotBlank() || connection.password.isNotBlank()) {
-                    reqBuilder.header(
-                        "Authorization",
-                        Credentials.basic(connection.username, connection.password, StandardCharsets.UTF_8)
-                    )
-                }
-
-                httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                    if (resp.code == 401 || resp.code == 403) {
-                        error("WebDAV 认证失败 (${resp.code})，请检查账号或应用专用密码")
+                var currentUrl = targetUrl
+                for (hop in 0..3) {
+                    val currentUri = try {
+                        URI(currentUrl)
+                    } catch (_: Exception) {
+                        error("无效的 WebDAV 地址")
                     }
-                    if (!resp.isSuccessful && resp.code != 207) {
-                        error("WebDAV 服务器返回 HTTP ${resp.code}")
+                    val currentScheme = currentUri.scheme?.lowercase()
+                    if (currentScheme == "http" && !connection.allowCleartextHttp) {
+                        error("安全限制：未授权允许 HTTP 明文传输，拒绝通过 http:// 发送 WebDAV 请求与凭据")
                     }
-                    return resp.body?.string().orEmpty()
+                    if (currentScheme != "http" && currentScheme != "https") {
+                        error("不支持的 WebDAV 协议")
+                    }
+
+                    val reqBuilder = Request.Builder()
+                        .url(currentUrl)
+                        .method("PROPFIND", propfindXml.toRequestBody(xmlMediaType))
+                        .header("Depth", "1")
+                        .header("User-Agent", "XinghaiFM-Android/${BuildConfig.VERSION_NAME}")
+
+                    if (connection.username.isNotBlank() || connection.password.isNotBlank()) {
+                        reqBuilder.header(
+                            "Authorization",
+                            Credentials.basic(connection.username, connection.password, StandardCharsets.UTF_8)
+                        )
+                    }
+
+                    httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                        if (resp.code in setOf(301, 302, 303, 307, 308)) {
+                            val location = resp.header("Location")?.trim().orEmpty()
+                            if (location.isEmpty()) {
+                                error("WebDAV 服务器重定向缺少目标地址")
+                            }
+                            val nextUri = try {
+                                currentUri.resolve(location)
+                            } catch (_: Exception) {
+                                error("WebDAV 服务器重定向地址无效")
+                            }
+                            val nextScheme = nextUri.scheme?.lowercase()
+                            if (currentScheme == "https" && nextScheme == "http") {
+                                error("安全限制：拒绝从 HTTPS 降级重定向到 HTTP")
+                            }
+                            if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
+                                error("安全限制：WebDAV 目录请求不支持跨域名重定向")
+                            }
+                            currentUrl = nextUri.toString()
+                            return@use
+                        }
+                        if (resp.code == 401 || resp.code == 403) {
+                            error("WebDAV 认证失败 (${resp.code})，请检查账号或应用专用密码")
+                        }
+                        if (!resp.isSuccessful && resp.code != 207) {
+                            error("WebDAV 服务器返回 HTTP ${resp.code}")
+                        }
+                        return currentUrl to resp.body?.string().orEmpty()
+                    }
                 }
+                error("WebDAV 服务器重定向次数过多")
             } catch (e: IOException) {
                 lastError = e
                 if (attempt < 2) delay(350L * (attempt + 1))

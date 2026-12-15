@@ -395,6 +395,7 @@ export async function fetchWithPinnedSsrf(
     label?: string;
     maxRedirects?: number;
     stripAuthOnCrossOrigin?: boolean;
+    sameHostRedirectsOnly?: boolean;
   }
 ): Promise<PinnedFetchResult> {
   const label = options.label || 'WebDAV 服务器';
@@ -424,9 +425,25 @@ export async function fetchWithPinnedSsrf(
           throw new Error(`${label}重定向缺少目标地址`);
         }
         const nextUrl = new URL(location, currentUrl);
+        if (options.sameHostRedirectsOnly) {
+          if (nextUrl.hostname.toLowerCase() !== resolved.parsedUrl.hostname.toLowerCase()) {
+            throw new Error(`${label}拒绝跨域名重定向`);
+          }
+          if (resolved.parsedUrl.protocol === 'https:' && nextUrl.protocol === 'http:') {
+            throw new Error(`${label}拒绝从 HTTPS 降级重定向到 HTTP`);
+          }
+        }
         if (options.stripAuthOnCrossOrigin && nextUrl.origin !== resolved.parsedUrl.origin) {
-          const { Authorization: _dropAuth, authorization: _dropLower, ...rest } = currentHeaders;
-          currentHeaders = rest;
+          const isSameHostHttpsUpgrade =
+            resolved.parsedUrl.protocol === 'http:' &&
+            nextUrl.protocol === 'https:' &&
+            nextUrl.hostname.toLowerCase() === resolved.parsedUrl.hostname.toLowerCase() &&
+            (!resolved.parsedUrl.port || resolved.parsedUrl.port === '80') &&
+            (!nextUrl.port || nextUrl.port === '443');
+          if (!isSameHostHttpsUpgrade) {
+            const { Authorization: _dropAuth, authorization: _dropLower, ...rest } = currentHeaders;
+            currentHeaders = rest;
+          }
         }
         currentUrl = nextUrl.toString();
         continue;
@@ -734,7 +751,9 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
     const result = await fetchWithPinnedSsrf(targetUrl, {
       method: 'PROPFIND',
       signal: controller.signal,
-      maxRedirects: 0,
+      maxRedirects: 3,
+      sameHostRedirectsOnly: true,
+      stripAuthOnCrossOrigin: true,
       headers: {
         Authorization: session.authHeader,
         Depth: '1',
@@ -768,6 +787,22 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
       throw new Error(`WebDAV 服务响应异常 (HTTP ${res.status})`);
     }
 
+    if (normalizeVirtualPath(virtualPath) === '/' && result.finalUrl !== targetUrl) {
+      const finalParsed = new URL(result.finalUrl);
+      const baseSuffix = session.basePath === '/' ? '/' : `${encodePathSegments(session.basePath)}/`;
+      const finalPathname = finalParsed.pathname.endsWith('/')
+        ? finalParsed.pathname
+        : `${finalParsed.pathname}/`;
+      let rootPathname = finalPathname.replace(/\/+$/, '');
+      if (session.basePath !== '/' && finalPathname.endsWith(baseSuffix)) {
+        rootPathname = finalPathname.slice(0, -baseSuffix.length).replace(/\/+$/, '');
+      } else if (session.basePath !== '/') {
+        rootPathname = new URL(session.serverBaseUrl).pathname.replace(/\/+$/, '');
+      }
+      session.serverOrigin = finalParsed.origin;
+      session.serverBaseUrl = `${finalParsed.origin}${rootPathname}`;
+    }
+
     const xml = await readResponseTextWithLimit(
       res,
       8 * 1024 * 1024,
@@ -782,7 +817,7 @@ async function fetchPropfind(session: WebDavSession, virtualPath: string): Promi
       throw new Error('连接 WebDAV 服务器超时，请检查服务器地址是否可公网访问');
     }
     if (err instanceof Error && err.message.includes('重定向次数过多')) {
-      throw new Error('WebDAV 服务器返回重定向，请填写最终的规范 WebDAV 地址');
+      throw new Error('WebDAV 服务器重定向次数过多，请检查服务器规范地址');
     }
     throw err;
   } finally {

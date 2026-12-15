@@ -219,9 +219,9 @@ private fun XinghaiMainScaffold(
         navigateBackAction?.invoke()
     }
 
-    val backdropLayer = if (glass.supportsLiveBlur) rememberGraphicsLayer() else null
-    val liquidBackdrop = remember(backdropLayer) {
-        backdropLayer?.let { LiquidBackdropState(it) }
+    val backdropLayer = rememberGraphicsLayer()
+    val liquidBackdrop = remember(backdropLayer, glass.supportsLiveBlur) {
+        if (glass.supportsLiveBlur) LiquidBackdropState(backdropLayer) else null
     }
     val backdropNestedScroll = remember(liquidBackdrop) {
         object : NestedScrollConnection {
