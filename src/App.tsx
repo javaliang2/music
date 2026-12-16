@@ -355,6 +355,13 @@ export default function App() {
 
   const applyRegionSelection = (regionId: RegionCode) => {
     setRegionFilter(regionId);
+    if (regionId === 'custom') {
+      if (customStations.length === 0) {
+        setCustomManagerOpen(true);
+      }
+    } else if (regionFilter === 'custom') {
+      setCustomManagerOpen(false);
+    }
     if (regionId === 'news' && genreFilter !== 'all' && genreFilter !== 'news') {
       setGenreFilter('all');
     } else if (regionId !== 'all' && regionId !== 'news' && genreFilter === 'news') {
@@ -845,6 +852,7 @@ export default function App() {
     setRegionFilter('all');
     setGenreFilter('all');
     setSearchQuery('');
+    setCustomManagerOpen(false);
   };
 
   const hasActiveFilter =
@@ -961,8 +969,7 @@ export default function App() {
   };
 
   const renderCustomStationPanel = (isCompact: boolean) => {
-    const showPanel = regionFilter === 'custom' || customManagerOpen;
-    if (!showPanel) return null;
+    if (!customManagerOpen) return null;
 
     const manualCount = customStations.filter((s) => !s.subscriptionId).length;
 
@@ -998,6 +1005,15 @@ export default function App() {
                 <span>{radioRefreshingSubIds.length > 0 ? '更新中...' : '更新订阅'}</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setCustomManagerOpen(false)}
+              aria-label="收起导入面板"
+              className="ios-glass-control flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#3F4554] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#C4CCD9]"
+            >
+              <X className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+              <span>收起</span>
+            </button>
             <div className="ios-glass-inset flex items-center gap-1 overflow-x-auto rounded-full p-1">
               <button
                 type="button"
@@ -1653,17 +1669,23 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (regionFilter !== 'custom') {
-                              setRegionFilter('custom');
-                              setCustomManagerOpen(true);
+                            if (customManagerOpen) {
+                              setCustomManagerOpen(false);
                             } else {
-                              setCustomManagerOpen((prev) => !prev);
+                              if (regionFilter !== 'custom') {
+                                setRegionFilter('custom');
+                              }
+                              setCustomManagerOpen(true);
                             }
                           }}
                           className="ios-glass-control flex min-h-[36px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
                         >
-                          <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                          <span>{regionFilter === 'custom' && customManagerOpen ? '收起' : '添加源'}</span>
+                          {customManagerOpen ? (
+                            <X className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                          )}
+                          <span>{customManagerOpen ? '收起' : '添加源'}</span>
                         </button>
                       </div>
                     </div>
@@ -1700,9 +1722,21 @@ export default function App() {
                         </p>
                         <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
                           {regionFilter === 'custom'
-                            ? '请在上方输入名称与直播流地址，点击「添加并收听」即可开始。'
+                            ? customManagerOpen
+                              ? '请在上方输入订阅链接、M3U 列表或单条直播流地址即可开始。'
+                              : '点击右上角「添加源」或下方按钮，即可导入与订阅电台直播流。'
                             : '可以尝试切换地区频段或清空搜索条件。'}
                         </p>
+                        {regionFilter === 'custom' && !customManagerOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomManagerOpen(true)}
+                            className="ios-glass-btn-primary mt-4 flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>打开导入面板</span>
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
@@ -1828,17 +1862,23 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (regionFilter !== 'custom') {
-                              setRegionFilter('custom');
-                              setCustomManagerOpen(true);
+                            if (customManagerOpen) {
+                              setCustomManagerOpen(false);
                             } else {
-                              setCustomManagerOpen((prev) => !prev);
+                              if (regionFilter !== 'custom') {
+                                setRegionFilter('custom');
+                              }
+                              setCustomManagerOpen(true);
                             }
                           }}
                           className="ios-glass-control flex min-h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 dark:text-[#F5F2EB]"
                         >
-                          <Plus className="h-3 w-3 text-[#E13B2B]" aria-hidden="true" />
-                          <span>{regionFilter === 'custom' && customManagerOpen ? '收起' : '添加源'}</span>
+                          {customManagerOpen ? (
+                            <X className="h-3 w-3 text-[#E13B2B]" aria-hidden="true" />
+                          ) : (
+                            <Plus className="h-3 w-3 text-[#E13B2B]" aria-hidden="true" />
+                          )}
+                          <span>{customManagerOpen ? '收起' : '添加源'}</span>
                         </button>
                         {hasActiveFilter && (
                           <button
@@ -1864,17 +1904,31 @@ export default function App() {
                         </p>
                         {regionFilter === 'custom' && (
                           <p className="mt-1 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
-                            请在上方表单填入电台直播流地址并点击「添加并收听」
+                            {customManagerOpen
+                              ? '请在上方填入订阅链接、M3U 列表或单条直播流地址。'
+                              : '点击右上角「添加源」或下方按钮，即可导入与订阅电台。'}
                           </p>
                         )}
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="ios-glass-control mt-4 flex h-11 items-center gap-1.5 rounded-2xl px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          <span>查看全部频道</span>
-                        </button>
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                          {regionFilter === 'custom' && !customManagerOpen && (
+                            <button
+                              type="button"
+                              onClick={() => setCustomManagerOpen(true)}
+                              className="ios-glass-btn-primary flex h-11 items-center gap-1.5 rounded-2xl px-4 text-xs font-semibold text-white"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>打开导入面板</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="ios-glass-control flex h-11 items-center gap-1.5 rounded-2xl px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>查看全部频道</span>
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
@@ -2452,17 +2506,23 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (regionFilter !== 'custom') {
-                            setRegionFilter('custom');
-                            setCustomManagerOpen(true);
+                          if (customManagerOpen) {
+                            setCustomManagerOpen(false);
                           } else {
-                            setCustomManagerOpen((prev) => !prev);
+                            if (regionFilter !== 'custom') {
+                              setRegionFilter('custom');
+                            }
+                            setCustomManagerOpen(true);
                           }
                         }}
                         className="ios-glass-control flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
                       >
-                        <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
-                        <span>添加自定义源</span>
+                        {customManagerOpen ? (
+                          <X className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5 text-[#E13B2B]" aria-hidden="true" />
+                        )}
+                        <span>{customManagerOpen ? '收起导入面板' : '添加自定义源'}</span>
                       </button>
                     </div>
                   </div>
@@ -2559,17 +2619,31 @@ export default function App() {
                         {activeNav === 'favorites'
                           ? '点击任意电台右侧的心形按钮，即可将其收入您的个人收听清单。'
                           : regionFilter === 'custom'
-                            ? '请在上方表单填写自定义电台名称与直播流地址，添加后即可随时收听与删除。'
+                            ? customManagerOpen
+                              ? '请在上方导入框填写 M3U 订阅链接、批量列表或单条直播流地址，添加后即可收听。'
+                              : '点击右上角「添加自定义源」或下方按钮，即可导入与订阅电台直播流。'
                             : '可以尝试切换地区频段、放宽流派筛选，或清空搜索关键词。'}
                       </p>
-                      <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="ios-glass-control mt-5 flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>浏览全部电台</span>
-                      </button>
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                        {regionFilter === 'custom' && activeNav !== 'favorites' && !customManagerOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomManagerOpen(true)}
+                            className="ios-glass-btn-primary flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>打开导入面板</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="ios-glass-control flex h-10 items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] dark:text-[#F5F2EB]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>浏览全部电台</span>
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="divide-y divide-black/[0.11] dark:divide-white/[0.13]">

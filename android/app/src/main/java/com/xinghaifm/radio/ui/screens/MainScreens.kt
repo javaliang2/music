@@ -476,11 +476,13 @@ fun DiscoverTabScreen(
                         )
                         Surface(
                             onClick = {
-                                if (state.regionFilter != RegionCode.CUSTOM) {
-                                    onSelectRegion(RegionCode.CUSTOM)
-                                    showCustomManager = true
+                                if (showCustomManager) {
+                                    showCustomManager = false
                                 } else {
-                                    showCustomManager = !showCustomManager
+                                    if (state.regionFilter != RegionCode.CUSTOM) {
+                                        onSelectRegion(RegionCode.CUSTOM)
+                                    }
+                                    showCustomManager = true
                                 }
                             },
                             shape = RoundedCornerShape(999.dp),
@@ -492,14 +494,14 @@ fun DiscoverTabScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Add,
+                                    imageVector = if (showCustomManager) Icons.Rounded.Close else Icons.Rounded.Add,
                                     contentDescription = null,
                                     tint = AccentCrimson,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = if (state.regionFilter == RegionCode.CUSTOM && showCustomManager) "收起" else "添加源",
+                                    text = if (showCustomManager) "收起" else "添加源",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = glass.textPrimary,
@@ -515,6 +517,11 @@ fun DiscoverTabScreen(
                         Surface(
                             onClick = {
                                 onSelectRegion(region)
+                                if (region == RegionCode.CUSTOM) {
+                                    if (state.customStations.isEmpty()) showCustomManager = true
+                                } else if (state.regionFilter == RegionCode.CUSTOM) {
+                                    showCustomManager = false
+                                }
                                 scope.launch {
                                     var headerIndex = 0
                                     if (activeStation != null) headerIndex += 1
@@ -540,7 +547,7 @@ fun DiscoverTabScreen(
             }
         }
 
-        if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
+        if (showCustomManager) {
             item(key = "discover_custom_manager") {
                 CustomRadioStationManagerCard(
                     customStations = state.customStations,
@@ -554,6 +561,7 @@ fun DiscoverTabScreen(
                     onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
                     onDeleteSubscription = onDeleteSubscription,
                     onClearCustomStations = onClearCustomStations,
+                    onCollapse = { showCustomManager = false },
                 )
             }
         }
@@ -578,10 +586,24 @@ fun DiscoverTabScreen(
                         if (state.regionFilter == RegionCode.CUSTOM) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "请在上方填入直播流地址并点击「添加并收听」",
+                                text = if (showCustomManager) {
+                                    "请在上方填入 M3U 订阅、批量文本或单条流地址"
+                                } else {
+                                    "点击右上角「添加源」或下方按钮导入电台流"
+                                },
                                 fontSize = 12.sp,
                                 color = glass.textSecondary,
                             )
+                            if (!showCustomManager) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = { showCustomManager = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Text("打开导入面板", color = Color.White, fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -764,7 +786,13 @@ fun ExploreTabScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
-                                        onSelectRegion(if (selected) RegionCode.ALL else region)
+                                        val next = if (selected) RegionCode.ALL else region
+                                        onSelectRegion(next)
+                                        if (next == RegionCode.CUSTOM) {
+                                            if (state.customStations.isEmpty()) showCustomManager = true
+                                        } else if (state.regionFilter == RegionCode.CUSTOM) {
+                                            showCustomManager = false
+                                        }
                                         scope.launch {
                                             listState.animateScrollToItem(3)
                                         }
@@ -855,11 +883,13 @@ fun ExploreTabScreen(
                 ) {
                     Surface(
                         onClick = {
-                            if (state.regionFilter != RegionCode.CUSTOM) {
-                                onSelectRegion(RegionCode.CUSTOM)
-                                showCustomManager = true
+                            if (showCustomManager) {
+                                showCustomManager = false
                             } else {
-                                showCustomManager = !showCustomManager
+                                if (state.regionFilter != RegionCode.CUSTOM) {
+                                    onSelectRegion(RegionCode.CUSTOM)
+                                }
+                                showCustomManager = true
                             }
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -871,14 +901,14 @@ fun ExploreTabScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = if (showCustomManager) Icons.Rounded.Close else Icons.Rounded.Add,
                                 contentDescription = null,
                                 tint = AccentCrimson,
                                 modifier = Modifier.size(13.dp),
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = if (state.regionFilter == RegionCode.CUSTOM && showCustomManager) "收起" else "添加源",
+                                text = if (showCustomManager) "收起" else "添加源",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = glass.textPrimary,
@@ -898,7 +928,7 @@ fun ExploreTabScreen(
             }
         }
 
-        if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
+        if (showCustomManager) {
             item(key = "explore_custom_manager") {
                 CustomRadioStationManagerCard(
                     customStations = state.customStations,
@@ -912,6 +942,7 @@ fun ExploreTabScreen(
                     onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
                     onDeleteSubscription = onDeleteSubscription,
                     onClearCustomStations = onClearCustomStations,
+                    onCollapse = { showCustomManager = false },
                 )
             }
         }
@@ -935,14 +966,32 @@ fun ExploreTabScreen(
                         if (state.regionFilter == RegionCode.CUSTOM) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "请在上方填入电台直播流地址并点击「添加并收听」",
+                                text = if (showCustomManager) {
+                                    "请在上方填入 M3U 订阅、批量文本或单条流地址"
+                                } else {
+                                    "点击上方「添加源」或下方按钮导入电台流"
+                                },
                                 fontSize = 12.sp,
                                 color = glass.textSecondary,
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = onResetFilters) {
-                            Text("查看全部频道")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (state.regionFilter == RegionCode.CUSTOM && !showCustomManager) {
+                                Button(
+                                    onClick = { showCustomManager = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Text("打开导入面板", color = Color.White, fontSize = 12.sp)
+                                }
+                            }
+                            OutlinedButton(onClick = {
+                                showCustomManager = false
+                                onResetFilters()
+                            }) {
+                                Text("查看全部频道")
+                            }
                         }
                     }
                 }
@@ -1138,6 +1187,7 @@ private fun CustomRadioStationManagerCard(
     onUpdateSubscriptionInterval: (String, Int) -> Unit,
     onDeleteSubscription: (String) -> Unit,
     onClearCustomStations: () -> Unit,
+    onCollapse: () -> Unit,
 ) {
     val context = LocalContext.current
     val glass = LocalGlassPalette.current
@@ -1269,6 +1319,17 @@ private fun CustomRadioStationManagerCard(
                             Spacer(modifier = Modifier.width(3.dp))
                             Text("清空手添 ($manualCount)", color = AccentCrimson, fontSize = 11.5.sp)
                         }
+                    }
+                    IconButton(
+                        onClick = onCollapse,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "收起导入框",
+                            tint = glass.textSecondary,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                 }
             }
