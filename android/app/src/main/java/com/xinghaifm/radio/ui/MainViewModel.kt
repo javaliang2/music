@@ -42,6 +42,7 @@ import com.xinghaifm.radio.model.LocalGroupBy
 import com.xinghaifm.radio.model.LyricLine
 import com.xinghaifm.radio.model.PinnedWebDavFolder
 import com.xinghaifm.radio.model.PlaybackStatus
+import com.xinghaifm.radio.model.RadioM3uSubscription
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SavedWebDavProfile
@@ -86,6 +87,8 @@ enum class AppTab(val label: String) {
 data class RadioUiState(
     val stations: List<RadioStation> = StationCatalog.curatedStations,
     val customStations: List<RadioStation> = emptyList(),
+    val radioSubscriptions: List<RadioM3uSubscription> = emptyList(),
+    val radioRefreshingSubIds: Set<String> = emptySet(),
     val activeTab: AppTab = AppTab.DISCOVER,
     val regionFilter: RegionCode = RegionCode.ALL,
     val genreFilter: GenreCategory = GenreCategory.ALL,
@@ -349,6 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return RadioUiState(
             stations = combinedStations,
             customStations = customRadio,
+            radioSubscriptions = prefs.loadRadioSubscriptions(),
             coverCacheTotal = combinedStations.size,
             currentStation = snapshot?.stationId
                 ?.let { id -> combinedStations.find { it.id == id } }
@@ -628,6 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initLocalLibrary()
         refreshMediaCacheStats()
         autoReconnectWebDavIfConfigured()
+        refreshDueRadioSubscriptions()
 
         _uiState.value.currentTrack?.let { restored ->
             if (_uiState.value.sourceMode.isTrackMode) {
@@ -2668,9 +2673,234 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearCustomRadioStations() {
-        val ids = _uiState.value.customStations.mapTo(mutableSetOf()) { it.id }
+        val ids = _uiState.value.customStations
+            .filter { it.subscriptionId == null }
+            .mapTo(mutableSetOf()) { it.id }
         if (ids.isEmpty()) return
         removeCustomRadioStationsByIds(ids)
+    }
+
+    fun importM3uRadioStations(
+        rawText: String,
+        defaultGenre: GenreCategory = GenreCategory.POP,
+    ): Int {
+        val parsed = M3uParser.parseRadioM3uText(
+            rawText = rawText,
+            defaultGenre = defaultGenre,
+        )
+        if (parsed.isEmpty()) return 0
+        val currentCustom = _uiState.value.customStations
+        val existingUrls = currentCustom.mapTo(mutableSetOf()) { it.streamUrl.lowercase() }
+        val added = parsed.filter { it.streamUrl.lowercase() !in existingUrls }
+        if (added.isEmpty()) return 0
+
+        val nextCustom = added + currentCustom
+        val combined = StationCatalog.curatedStations + nextCustom
+        PlaybackBridge.customStations = nextCustom
+        prefs.saveCustomRadioStations(nextCustom)
+        _uiState.update {
+            it.copy(
+                customStations = nextCustom,
+                stations = combined,
+                regionFilter = RegionCode.CUSTOM,
+                genreFilter = GenreCategory.ALL,
+            )
+        }
+        return added.size
+    }
+
+    fun addRadioSubscription(
+        name: String,
+        rawUrl: String,
+        refreshIntervalHours: Int = 2,
+        onComplete: ((Boolean, String) -> Unit)? = null,
+    ) {
+        val normalizedUrl = M3uParser.normalizeHttpUrl(rawUrl)
+        if (normalizedUrl == null) {
+            onComplete?.invoke(false, "请输入有效的 http:// 或 https:// 电台 M3U 订阅地址")
+            return
+        }
+        val subId = M3uParser.radioSubscriptionIdForUrl(normalizedUrl)
+        val cleanName = name.trim().ifBlank { M3uParser.defaultRadioSubscriptionName(normalizedUrl) }.take(40)
+        val clampedInterval = refreshIntervalHours.coerceIn(0, 168)
+        val existing = _uiState.value.radioSubscriptions.firstOrNull { it.id == subId }
+        val upserted = (existing ?: RadioM3uSubscription(
+            id = subId,
+            name = cleanName,
+            url = normalizedUrl,
+        )).copy(
+            name = cleanName,
+            url = normalizedUrl,
+            refreshIntervalHours = clampedInterval,
+            lastError = null,
+        )
+        val nextSubs = listOf(upserted) + _uiState.value.radioSubscriptions.filterNot { it.id == subId }
+        prefs.saveRadioSubscriptions(nextSubs)
+        _uiState.update { it.copy(radioSubscriptions = nextSubs) }
+        refreshRadioSubscription(subId, onComplete)
+    }
+
+    fun updateRadioSubscriptionInterval(subId: String, refreshIntervalHours: Int) {
+        val clamped = refreshIntervalHours.coerceIn(0, 168)
+        val nextSubs = _uiState.value.radioSubscriptions.map { sub ->
+            if (sub.id == subId) sub.copy(refreshIntervalHours = clamped) else sub
+        }
+        prefs.saveRadioSubscriptions(nextSubs)
+        _uiState.update { it.copy(radioSubscriptions = nextSubs) }
+    }
+
+    fun deleteRadioSubscription(subId: String) {
+        val nextSubs = _uiState.value.radioSubscriptions.filterNot { it.id == subId }
+        prefs.saveRadioSubscriptions(nextSubs)
+        val removedIds = _uiState.value.customStations
+            .filter { it.subscriptionId == subId }
+            .mapTo(mutableSetOf()) { it.id }
+        _uiState.update { it.copy(radioSubscriptions = nextSubs) }
+        if (removedIds.isNotEmpty()) {
+            removeCustomRadioStationsByIds(removedIds)
+        }
+    }
+
+    fun refreshDueRadioSubscriptions() {
+        val now = System.currentTimeMillis()
+        val state = _uiState.value
+        state.radioSubscriptions.forEach { sub ->
+            if (sub.refreshIntervalHours <= 0) return@forEach
+            val intervalMs = sub.refreshIntervalHours * 3_600_000L
+            val isDue = sub.lastUpdatedAt <= 0L || (now - sub.lastUpdatedAt) >= intervalMs
+            if (isDue && sub.id !in state.radioRefreshingSubIds) {
+                refreshRadioSubscription(sub.id)
+            }
+        }
+    }
+
+    fun refreshAllRadioSubscriptions(onComplete: ((Boolean, String) -> Unit)? = null) {
+        val subs = _uiState.value.radioSubscriptions
+        if (subs.isEmpty()) {
+            onComplete?.invoke(false, "暂无已保存的电台 M3U 订阅")
+            return
+        }
+        subs.forEach { sub ->
+            refreshRadioSubscription(sub.id, if (subs.size == 1) onComplete else null)
+        }
+        if (subs.size > 1) {
+            onComplete?.invoke(true, "正在同步 ${subs.size} 个电台 M3U 订阅源...")
+        }
+    }
+
+    fun refreshRadioSubscription(
+        subId: String,
+        onComplete: ((Boolean, String) -> Unit)? = null,
+    ) {
+        val target = _uiState.value.radioSubscriptions.firstOrNull { it.id == subId } ?: return
+        if (subId in _uiState.value.radioRefreshingSubIds) return
+
+        _uiState.update { it.copy(radioRefreshingSubIds = it.radioRefreshingSubIds + subId) }
+
+        viewModelScope.launch {
+            val result = runCatching {
+                val rawText = fetchRemoteM3uText(target.url)
+                val parsed = M3uParser.parseRadioM3uText(
+                    rawText = rawText,
+                    subscriptionId = target.id,
+                    subscriptionName = target.name,
+                    sourceUrl = target.url,
+                )
+                if (parsed.isEmpty()) {
+                    throw IllegalStateException("未在订阅地址中解析到有效 http(s) 电台流")
+                }
+                parsed
+            }
+
+            result.onSuccess { parsed ->
+                val now = System.currentTimeMillis()
+                val oldSubIds = _uiState.value.customStations
+                    .filter { it.subscriptionId == subId }
+                    .map { it.id }
+                    .toSet()
+                val manual = _uiState.value.customStations.filter { it.subscriptionId == null }
+                val otherSubs = _uiState.value.customStations.filter {
+                    it.subscriptionId != null && it.subscriptionId != subId
+                }
+                val nextCustom = manual + parsed + otherSubs
+                val combined = StationCatalog.curatedStations + nextCustom
+                val parsedIds = parsed.mapTo(mutableSetOf()) { it.id }
+                val droppedIds = oldSubIds - parsedIds
+
+                PlaybackBridge.customStations = nextCustom
+                prefs.saveCustomRadioStations(nextCustom)
+
+                val stateSnapshot = _uiState.value
+                val nextFavorites = if (droppedIds.isNotEmpty()) {
+                    stateSnapshot.favorites.filterNot { it in droppedIds }
+                } else {
+                    stateSnapshot.favorites
+                }
+                val nextRecents = if (droppedIds.isNotEmpty()) {
+                    stateSnapshot.recentIds.filterNot { it in droppedIds }
+                } else {
+                    stateSnapshot.recentIds
+                }
+                if (nextFavorites.size != stateSnapshot.favorites.size) {
+                    prefs.saveFavorites(nextFavorites)
+                }
+                if (nextRecents.size != stateSnapshot.recentIds.size) {
+                    prefs.saveRecentIds(nextRecents)
+                }
+
+                _uiState.update { s ->
+                    val nextSubs = s.radioSubscriptions.map { sub ->
+                        if (sub.id == subId) {
+                            sub.copy(
+                                lastUpdatedAt = now,
+                                channelCount = parsed.size,
+                                lastError = null,
+                            )
+                        } else {
+                            sub
+                        }
+                    }
+                    prefs.saveRadioSubscriptions(nextSubs)
+                    val active = s.currentStation
+                    val nextCurrent = when {
+                        active?.subscriptionId == subId -> {
+                            parsed.firstOrNull { it.id == active.id }
+                                ?: parsed.firstOrNull { it.name == active.name }
+                                ?: parsed.firstOrNull()
+                                ?: combined.firstOrNull()
+                        }
+                        else -> active ?: combined.firstOrNull()
+                    }
+                    if (nextCurrent != null && nextCurrent.id != active?.id) {
+                        prefs.saveLastStationId(nextCurrent.id)
+                    }
+                    s.copy(
+                        customStations = nextCustom,
+                        stations = combined,
+                        radioSubscriptions = nextSubs,
+                        radioRefreshingSubIds = s.radioRefreshingSubIds - subId,
+                        favorites = nextFavorites,
+                        recentIds = nextRecents,
+                        currentStation = nextCurrent,
+                        detailStation = if (s.detailStation?.id in droppedIds) null else s.detailStation,
+                    )
+                }
+                onComplete?.invoke(true, "已更新「${target.name}」，共 ${parsed.size} 套电台")
+            }.onFailure { err ->
+                val reason = err.message?.take(80).orEmpty().ifBlank { "网络或地址异常" }
+                _uiState.update { s ->
+                    val nextSubs = s.radioSubscriptions.map { sub ->
+                        if (sub.id == subId) sub.copy(lastError = reason) else sub
+                    }
+                    prefs.saveRadioSubscriptions(nextSubs)
+                    s.copy(
+                        radioSubscriptions = nextSubs,
+                        radioRefreshingSubIds = s.radioRefreshingSubIds - subId,
+                    )
+                }
+                onComplete?.invoke(false, "更新「${target.name}」失败：$reason")
+            }
+        }
     }
 
     private fun removeCustomRadioStationsByIds(removedIds: Set<String>) {

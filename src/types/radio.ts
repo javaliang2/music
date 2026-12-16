@@ -53,7 +53,18 @@ export interface RadioStation {
   schedule: ProgramSlot[];
   featured?: boolean;
   isCustom?: boolean;
+  subscriptionId?: string;
   source: 'curated' | 'live';
+}
+
+export interface RadioM3uSubscription {
+  id: string;
+  name: string;
+  url: string;
+  refreshIntervalHours: number;
+  lastUpdatedAt: number;
+  channelCount: number;
+  lastError: string | null;
 }
 
 export type PlaybackStatus = 'idle' | 'connecting' | 'playing' | 'paused' | 'error';

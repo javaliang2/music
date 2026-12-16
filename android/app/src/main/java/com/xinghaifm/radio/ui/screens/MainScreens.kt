@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -78,6 +79,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,12 +100,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinghaifm.radio.data.M3uParser
 import com.xinghaifm.radio.data.trackCoverCacheKey
 import com.xinghaifm.radio.model.AudioTrack
 import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.LibrarySubTab
 import com.xinghaifm.radio.model.LocalGroupBy
 import com.xinghaifm.radio.model.PlaybackStatus
+import com.xinghaifm.radio.model.RadioM3uSubscription
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SavedWebDavProfile
@@ -132,6 +137,12 @@ fun DiscoverTabScreen(
     onSwitchToExplore: () -> Unit,
     onNextStation: () -> Unit,
     onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onImportM3uText: (String, GenreCategory) -> Int,
+    onAddSubscription: (String, String, Int, (Boolean, String) -> Unit) -> Unit,
+    onRefreshSubscription: (String, (Boolean, String) -> Unit) -> Unit,
+    onRefreshAllSubscriptions: ((Boolean, String) -> Unit) -> Unit,
+    onUpdateSubscriptionInterval: (String, Int) -> Unit,
+    onDeleteSubscription: (String) -> Unit,
     onDeleteCustomStation: (String) -> Unit,
     onClearCustomStations: () -> Unit,
 ) {
@@ -532,8 +543,16 @@ fun DiscoverTabScreen(
         if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
             item(key = "discover_custom_manager") {
                 CustomRadioStationManagerCard(
-                    customCount = state.customStations.size,
+                    customStations = state.customStations,
+                    subscriptions = state.radioSubscriptions,
+                    refreshingSubIds = state.radioRefreshingSubIds,
                     onAddCustomStation = onAddCustomStation,
+                    onImportM3uText = onImportM3uText,
+                    onAddSubscription = onAddSubscription,
+                    onRefreshSubscription = onRefreshSubscription,
+                    onRefreshAllSubscriptions = onRefreshAllSubscriptions,
+                    onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
+                    onDeleteSubscription = onDeleteSubscription,
                     onClearCustomStations = onClearCustomStations,
                 )
             }
@@ -617,6 +636,12 @@ fun ExploreTabScreen(
     onToggleFavorite: (String) -> Unit,
     onOpenDetail: (RadioStation) -> Unit,
     onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onImportM3uText: (String, GenreCategory) -> Int,
+    onAddSubscription: (String, String, Int, (Boolean, String) -> Unit) -> Unit,
+    onRefreshSubscription: (String, (Boolean, String) -> Unit) -> Unit,
+    onRefreshAllSubscriptions: ((Boolean, String) -> Unit) -> Unit,
+    onUpdateSubscriptionInterval: (String, Int) -> Unit,
+    onDeleteSubscription: (String) -> Unit,
     onDeleteCustomStation: (String) -> Unit,
     onClearCustomStations: () -> Unit,
 ) {
@@ -876,8 +901,16 @@ fun ExploreTabScreen(
         if (state.regionFilter == RegionCode.CUSTOM || showCustomManager) {
             item(key = "explore_custom_manager") {
                 CustomRadioStationManagerCard(
-                    customCount = state.customStations.size,
+                    customStations = state.customStations,
+                    subscriptions = state.radioSubscriptions,
+                    refreshingSubIds = state.radioRefreshingSubIds,
                     onAddCustomStation = onAddCustomStation,
+                    onImportM3uText = onImportM3uText,
+                    onAddSubscription = onAddSubscription,
+                    onRefreshSubscription = onRefreshSubscription,
+                    onRefreshAllSubscriptions = onRefreshAllSubscriptions,
+                    onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
+                    onDeleteSubscription = onDeleteSubscription,
                     onClearCustomStations = onClearCustomStations,
                 )
             }
@@ -1062,25 +1095,90 @@ fun FavoritesTabScreen(
     }
 }
 
+private val RADIO_SUBSCRIPTION_INTERVAL_OPTIONS = listOf(
+    1 to "每1小时",
+    2 to "每2小时",
+    4 to "每4小时",
+    12 to "每12小时",
+    0 to "仅手动",
+)
+
+private fun formatRadioRelativeUpdateTime(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "尚未拉取"
+    val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
+    val mins = diffMs / 60_000L
+    return when {
+        mins < 1L -> "刚刚更新"
+        mins < 60L -> "${mins}分钟前更新"
+        mins < 24L * 60L -> "${mins / 60L}小时前更新"
+        else -> "${mins / (24L * 60L)}天前更新"
+    }
+}
+
+private fun nextRadioIntervalOption(currentHours: Int): Int {
+    val idx = RADIO_SUBSCRIPTION_INTERVAL_OPTIONS.indexOfFirst { it.first == currentHours }
+    return if (idx < 0) 2 else RADIO_SUBSCRIPTION_INTERVAL_OPTIONS[(idx + 1) % RADIO_SUBSCRIPTION_INTERVAL_OPTIONS.size].first
+}
+
+private fun radioIntervalLabel(hours: Int): String =
+    RADIO_SUBSCRIPTION_INTERVAL_OPTIONS.firstOrNull { it.first == hours }?.second
+        ?: if (hours <= 0) "仅手动" else "每${hours}小时"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomRadioStationManagerCard(
-    customCount: Int,
+    customStations: List<RadioStation>,
+    subscriptions: List<RadioM3uSubscription>,
+    refreshingSubIds: Set<String>,
     onAddCustomStation: (String, String, String, String, GenreCategory, Boolean) -> Pair<Boolean, String>,
+    onImportM3uText: (String, GenreCategory) -> Int,
+    onAddSubscription: (String, String, Int, (Boolean, String) -> Unit) -> Unit,
+    onRefreshSubscription: (String, (Boolean, String) -> Unit) -> Unit,
+    onRefreshAllSubscriptions: ((Boolean, String) -> Unit) -> Unit,
+    onUpdateSubscriptionInterval: (String, Int) -> Unit,
+    onDeleteSubscription: (String) -> Unit,
     onClearCustomStations: () -> Unit,
 ) {
+    val context = LocalContext.current
     val glass = LocalGlassPalette.current
+    var importMode by rememberSaveable { mutableIntStateOf(1) } // 1 = M3U 订阅, 0 = 单条地址, 2 = 文本 / 文件
     var name by rememberSaveable { mutableStateOf("") }
     var streamUrl by rememberSaveable { mutableStateOf("") }
     var frequency by rememberSaveable { mutableStateOf("") }
     var city by rememberSaveable { mutableStateOf("") }
     var selectedGenre by rememberSaveable { mutableStateOf(GenreCategory.POP) }
+    var subName by rememberSaveable { mutableStateOf("") }
+    var subUrl by rememberSaveable { mutableStateOf("") }
+    var subIntervalHours by rememberSaveable { mutableIntStateOf(2) }
+    var m3uInput by rememberSaveable { mutableStateOf("") }
     var feedbackOk by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var feedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     val genreOptions = remember { GenreCategory.entries.filter { it != GenreCategory.ALL } }
+    val manualCount = remember(customStations) { customStations.count { it.subscriptionId == null } }
 
-    fun submit(playAfterAdd: Boolean) {
+    val m3uFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        }.onSuccess { text ->
+            val count = onImportM3uText(text, selectedGenre)
+            if (count > 0) {
+                feedbackOk = true
+                feedbackMessage = "已成功导入 $count 套自定义电台"
+            } else {
+                feedbackOk = false
+                feedbackMessage = "未在文件中识别到新的有效 http(s) 电台地址"
+            }
+        }.onFailure {
+            feedbackOk = false
+            feedbackMessage = "无法读取所选 M3U / TXT 文件"
+        }
+    }
+
+    fun submitSingle(playAfterAdd: Boolean) {
         val (ok, msg) = onAddCustomStation(name, streamUrl, frequency, city, selectedGenre, playAfterAdd)
         feedbackOk = ok
         feedbackMessage = msg
@@ -1104,120 +1202,383 @@ private fun CustomRadioStationManagerCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "添加自定义电台源",
+                        text = "自定义电台与 M3U 导入",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = glass.textPrimary,
                     )
                     Text(
-                        text = "支持 MP3 / AAC / OGG / HLS (.m3u8) 音频直播流，仅保存在本机",
+                        text = "支持 M3U 远程自动订阅、批量粘贴 / 选文件与单条音频流添加",
                         fontSize = 11.sp,
                         color = glass.textSecondary,
                     )
                 }
-                if (customCount > 0) {
-                    TextButton(
-                        onClick = {
-                            onClearCustomStations()
-                            feedbackOk = true
-                            feedbackMessage = "已清空全部自定义电台"
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = null,
-                            tint = AccentCrimson,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("清空 ($customCount)", color = AccentCrimson, fontSize = 12.sp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (subscriptions.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                onRefreshAllSubscriptions { ok, msg ->
+                                    feedbackOk = ok
+                                    feedbackMessage = msg
+                                }
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = glass.nestedControlFill,
+                            border = BorderStroke(0.85.dp, glass.nestedControlBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (refreshingSubIds.isNotEmpty()) {
+                                    CircularProgressIndicator(
+                                        color = AccentCrimson,
+                                        strokeWidth = 1.8.dp,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = AccentCrimson,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("同步订阅", fontSize = 11.sp, color = glass.textPrimary, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    if (manualCount > 0) {
+                        TextButton(
+                            onClick = {
+                                onClearCustomStations()
+                                feedbackOk = true
+                                feedbackMessage = "已清空手添自定义电台（保留订阅源）"
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("清空手添 ($manualCount)", color = AccentCrimson, fontSize = 11.5.sp)
+                        }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("电台名称（可选，如 私人音乐台）") },
-                singleLine = true,
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            )
-            OutlinedTextField(
-                value = streamUrl,
-                onValueChange = { streamUrl = it },
-                label = { Text("直播流地址（https://... 或 http://...）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = frequency,
-                    onValueChange = { frequency = it },
-                    label = { Text("频率（可选）") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                OutlinedTextField(
-                    value = city,
-                    onValueChange = { city = it },
-                    label = { Text("城市/备注（可选）") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                genreOptions.forEach { genre ->
-                    val active = selectedGenre == genre
+                items(
+                    listOf(
+                        1 to "M3U 订阅",
+                        0 to "单条地址",
+                        2 to "文本 / 文件",
+                    )
+                ) { (mode, label) ->
+                    val active = importMode == mode
                     Surface(
-                        onClick = { selectedGenre = genre },
+                        onClick = {
+                            importMode = mode
+                            feedbackMessage = null
+                        },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (active) AccentCrimson else glass.controlFill,
-                        border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
+                        color = if (active) AccentCrimson else glass.nestedControlFill,
+                        border = BorderStroke(
+                            0.85.dp,
+                            if (active) AccentCrimson else glass.nestedControlBorder,
+                        ),
                     ) {
                         Text(
-                            text = genre.label,
-                            fontSize = 11.sp,
+                            text = label,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (active) Color.White else glass.textSecondary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = if (active) Color.White else glass.textPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                         )
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { submit(false) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                ) {
-                    Text("仅添加", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            when (importMode) {
+                1 -> {
+                    Text(
+                        text = "添加会自动更新的 .m3u / .m3u8 电台列表订阅，每次刷新都会替换该订阅下的旧台站。",
+                        fontSize = 12.sp,
+                        color = glass.textSecondary,
+                    )
+                    OutlinedTextField(
+                        value = subName,
+                        onValueChange = { subName = it },
+                        label = { Text("订阅名称（可选，如 华语高清广播）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    OutlinedTextField(
+                        value = subUrl,
+                        onValueChange = { subUrl = it },
+                        label = { Text("M3U 订阅地址（http:// 或 https://）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "自动更新频率（启动应用时检查）",
+                            fontSize = 12.sp,
+                            color = glass.textSecondary,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(RADIO_SUBSCRIPTION_INTERVAL_OPTIONS) { (hours, label) ->
+                                val selected = subIntervalHours == hours
+                                Surface(
+                                    onClick = { subIntervalHours = hours },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) AccentCrimson else glass.nestedControlFill,
+                                    border = BorderStroke(
+                                        0.85.dp,
+                                        if (selected) AccentCrimson else glass.nestedControlBorder,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (selected) Color.White else glass.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (M3uParser.normalizeHttpUrl(subUrl) == null) {
+                                feedbackOk = false
+                                feedbackMessage = "请输入有效的 http:// 或 https:// M3U 订阅地址"
+                                return@Button
+                            }
+                            onAddSubscription(subName, subUrl, subIntervalHours) { ok, msg ->
+                                feedbackOk = ok
+                                feedbackMessage = msg
+                                if (ok) {
+                                    subName = ""
+                                    subUrl = ""
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                    ) {
+                        Text("保存订阅并立即拉取", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (subscriptions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "已保存订阅 (${subscriptions.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = glass.textPrimary,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            subscriptions.forEach { sub ->
+                                RadioSubscriptionRow(
+                                    subscription = sub,
+                                    isRefreshing = sub.id in refreshingSubIds,
+                                    onRefresh = {
+                                        onRefreshSubscription(sub.id) { ok, msg ->
+                                            feedbackOk = ok
+                                            feedbackMessage = msg
+                                        }
+                                    },
+                                    onCycleInterval = {
+                                        val next = nextRadioIntervalOption(sub.refreshIntervalHours)
+                                        onUpdateSubscriptionInterval(sub.id, next)
+                                        feedbackOk = true
+                                        feedbackMessage = "「${sub.name}」已设为${radioIntervalLabel(next)}"
+                                    },
+                                    onDelete = {
+                                        onDeleteSubscription(sub.id)
+                                        feedbackOk = true
+                                        feedbackMessage = "已移除订阅「${sub.name}」及其电台"
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-                Button(
-                    onClick = { submit(true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .height(44.dp),
-                ) {
-                    Text("添加并收听", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
+                0 -> {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("电台名称（可选，如 私人音乐台）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    OutlinedTextField(
+                        value = streamUrl,
+                        onValueChange = { streamUrl = it },
+                        label = { Text("直播流地址（https://... 或 http://...）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = frequency,
+                            onValueChange = { frequency = it },
+                            label = { Text("频率（可选）") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        OutlinedTextField(
+                            value = city,
+                            onValueChange = { city = it },
+                            label = { Text("城市/备注（可选）") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        genreOptions.forEach { genre ->
+                            val active = selectedGenre == genre
+                            Surface(
+                                onClick = { selectedGenre = genre },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (active) AccentCrimson else glass.controlFill,
+                                border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
+                            ) {
+                                Text(
+                                    text = genre.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (active) Color.White else glass.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { submitSingle(false) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                        ) {
+                            Text("仅添加", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = { submitSingle(true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .height(44.dp),
+                        ) {
+                            Text("添加并收听", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                else -> {
+                    OutlinedTextField(
+                        value = m3uInput,
+                        onValueChange = { m3uInput = it },
+                        label = { Text("粘贴 #EXTM3U 文本、名称,URL 或每行一个地址") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        genreOptions.forEach { genre ->
+                            val active = selectedGenre == genre
+                            Surface(
+                                onClick = { selectedGenre = genre },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (active) AccentCrimson else glass.controlFill,
+                                border = BorderStroke(1.dp, if (active) AccentCrimson else glass.controlBorder),
+                            ) {
+                                Text(
+                                    text = genre.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (active) Color.White else glass.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                val count = onImportM3uText(m3uInput, selectedGenre)
+                                if (count > 0) {
+                                    m3uInput = ""
+                                    feedbackOk = true
+                                    feedbackMessage = "成功导入 $count 套电台"
+                                } else {
+                                    feedbackOk = false
+                                    feedbackMessage = "未识别到新的有效 http(s) 电台地址"
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCrimson),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                        ) {
+                            Text("解析导入", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                m3uFilePicker.launch(arrayOf("*/*"))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                        ) {
+                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("选 M3U 文件", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
 
@@ -1228,6 +1589,106 @@ private fun CustomRadioStationManagerCard(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (feedbackOk == true) okColor else AccentCrimson,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioSubscriptionRow(
+    subscription: RadioM3uSubscription,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onCycleInterval: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val glass = LocalGlassPalette.current
+    GlassInsetPanel(cornerRadius = 16.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = subscription.name,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = glass.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${subscription.channelCount} 套电台 · ${formatRadioRelativeUpdateTime(subscription.lastUpdatedAt)}",
+                        fontSize = 11.sp,
+                        color = glass.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = onCycleInterval,
+                        shape = RoundedCornerShape(999.dp),
+                        color = glass.nestedControlFill,
+                        border = BorderStroke(0.8.dp, glass.nestedControlBorder),
+                    ) {
+                        Text(
+                            text = radioIntervalLabel(subscription.refreshIntervalHours),
+                            fontSize = 11.sp,
+                            color = glass.textPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { if (!isRefreshing) onRefresh() },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                color = AccentCrimson,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "立即刷新订阅",
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "删除订阅",
+                            tint = glass.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            if (!subscription.lastError.isNullOrBlank()) {
+                Text(
+                    text = "上次刷新失败：${subscription.lastError}",
+                    fontSize = 11.sp,
+                    color = AccentCrimson,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

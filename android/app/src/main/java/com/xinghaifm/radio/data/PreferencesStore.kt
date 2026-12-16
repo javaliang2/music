@@ -7,6 +7,7 @@ import com.xinghaifm.radio.model.EqPreset
 import com.xinghaifm.radio.model.GenreCategory
 import com.xinghaifm.radio.model.LibrarySubTab
 import com.xinghaifm.radio.model.LocalGroupBy
+import com.xinghaifm.radio.model.RadioM3uSubscription
 import com.xinghaifm.radio.model.RadioStation
 import com.xinghaifm.radio.model.RegionCode
 import com.xinghaifm.radio.model.SourceMode
@@ -468,6 +469,7 @@ class PreferencesStore(context: Context) {
                             featured = false,
                             schedule = emptyList(),
                             isCustom = true,
+                            subscriptionId = obj.optString("subscriptionId").takeIf { it.isNotBlank() },
                         )
                     )
                 }
@@ -494,10 +496,56 @@ class PreferencesStore(context: Context) {
                     put("bitrate", st.bitrate)
                     put("description", st.description)
                     put("currentProgram", st.currentProgram)
+                    st.subscriptionId?.let { put("subscriptionId", it) }
                 }
             )
         }
         prefs.edit().putString(KEY_CUSTOM_RADIO_STATIONS, arr.toString()).apply()
+    }
+
+    fun loadRadioSubscriptions(): List<RadioM3uSubscription> {
+        val raw = prefs.getString(KEY_RADIO_SUBSCRIPTIONS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    val url = M3uParser.normalizeHttpUrl(obj.optString("url")) ?: continue
+                    if (id.isEmpty() || name.isEmpty()) continue
+                    add(
+                        RadioM3uSubscription(
+                            id = id,
+                            name = name,
+                            url = url,
+                            refreshIntervalHours = obj.optInt("refreshIntervalHours", 2).coerceIn(0, 168),
+                            lastUpdatedAt = obj.optLong("lastUpdatedAt", 0L).coerceAtLeast(0L),
+                            channelCount = obj.optInt("channelCount", 0).coerceAtLeast(0),
+                            lastError = obj.optString("lastError").takeIf { it.isNotBlank() },
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveRadioSubscriptions(subscriptions: List<RadioM3uSubscription>) {
+        val arr = JSONArray()
+        subscriptions.forEach { sub ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", sub.id)
+                    put("name", sub.name)
+                    put("url", sub.url)
+                    put("refreshIntervalHours", sub.refreshIntervalHours)
+                    put("lastUpdatedAt", sub.lastUpdatedAt)
+                    put("channelCount", sub.channelCount)
+                    sub.lastError?.let { put("lastError", it) }
+                }
+            )
+        }
+        prefs.edit().putString(KEY_RADIO_SUBSCRIPTIONS, arr.toString()).apply()
     }
 
     companion object {
@@ -531,6 +579,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_CUSTOM_TV_CHANNELS = "custom_tv_channels"
         private const val KEY_TV_SUBSCRIPTIONS = "tv_m3u_subscriptions"
         private const val KEY_CUSTOM_RADIO_STATIONS = "custom_radio_stations"
+        private const val KEY_RADIO_SUBSCRIPTIONS = "radio_m3u_subscriptions"
         private const val KEY_PAUSE_AUTO_EXIT_MINUTES = "pause_auto_exit_minutes"
         const val DEFAULT_PAUSE_AUTO_EXIT_MINUTES = 10
     }

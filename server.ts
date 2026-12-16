@@ -708,7 +708,7 @@ async function createServer() {
     '当前 M3U 订阅拉取并发已达上限，请稍后再试'
   );
 
-  app.post('/api/tv/fetch-m3u', m3uFetchLimiter, m3uConcurrencyGuard, async (req, res) => {
+  const handleFetchM3u: express.RequestHandler = async (req, res) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!rawUrl || !isSafePublicUrl(rawUrl)) {
       res.status(400).json({ error: '请输入有效的公开 http:// 或 https:// 订阅地址' });
@@ -767,6 +767,7 @@ async function createServer() {
       const looksLikeM3uOrLinks =
         /#EXTM3U/i.test(text) ||
         /#EXTINF/i.test(text) ||
+        /^[^\s#,]+,https?:\/\/\S+/im.test(text) ||
         /^https?:\/\/\S+/im.test(text);
       if (!looksLikeM3uOrLinks) {
         res.status(422).json({ error: '未在响应中识别到有效的 M3U 频道内容' });
@@ -789,7 +790,10 @@ async function createServer() {
       clearTimeout(timer);
       closeAgent?.();
     }
-  });
+  };
+
+  app.post('/api/tv/fetch-m3u', m3uFetchLimiter, m3uConcurrencyGuard, handleFetchM3u);
+  app.post('/api/radio/fetch-m3u', m3uFetchLimiter, m3uConcurrencyGuard, handleFetchM3u);
 
   const httpServer = http.createServer(app);
   // Node 18+ defaults requestTimeout to 300s (5 minutes), which would abort long-lived

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CalendarClock,
   ChevronRight,
+  FileUp,
   HardDrive,
   Heart,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   RotateCcw,
   Search,
   Shuffle,
@@ -38,6 +40,7 @@ import { useRadioPlayer } from './hooks/useRadioPlayer.ts';
 import { useTheme } from './hooks/useTheme.ts';
 import type {
   GenreCategory,
+  RadioM3uSubscription,
   RadioStation,
   RegionCode,
   ServerRoutingConfig,
@@ -45,9 +48,14 @@ import type {
 import type { WebDavConnectionInfo, WebDavEntry, WebDavTrack } from './types/webdav.ts';
 import {
   buildCustomRadioStation,
+  defaultRadioSubscriptionName,
   loadCustomRadioStations,
+  loadRadioSubscriptions,
   normalizeRadioStreamUrl,
+  parseRadioM3uText,
   saveCustomRadioStations,
+  saveRadioSubscriptions,
+  subscriptionIdForRadioUrl,
 } from './utils/customStations.ts';
 
 const REGION_FILTERS: { id: RegionCode; label: string }[] = [
@@ -84,6 +92,38 @@ const CUSTOM_GENRE_OPTIONS: { id: Exclude<GenreCategory, 'all'>; label: string }
   { id: 'news', label: '新闻资讯' },
 ];
 
+const RADIO_SUB_INTERVAL_OPTIONS = [
+  { hours: 1, label: '每1小时' },
+  { hours: 2, label: '每2小时' },
+  { hours: 4, label: '每4小时' },
+  { hours: 12, label: '每12小时' },
+  { hours: 0, label: '仅手动' },
+];
+
+function formatRelativeRadioSubTime(timestampMs: number): string {
+  if (!timestampMs) return '尚未拉取';
+  const diffMs = Math.max(0, Date.now() - timestampMs);
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return '刚刚更新';
+  if (mins < 60) return `${mins} 分钟前更新`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} 小时前更新`;
+  return `${Math.floor(hours / 24)} 天前更新`;
+}
+
+function getRadioSubIntervalLabel(hours: number): string {
+  return (
+    RADIO_SUB_INTERVAL_OPTIONS.find((opt) => opt.hours === hours)?.label ||
+    (hours <= 0 ? '仅手动' : `每${hours}小时`)
+  );
+}
+
+function getNextRadioSubIntervalHours(currentHours: number): number {
+  const idx = RADIO_SUB_INTERVAL_OPTIONS.findIndex((opt) => opt.hours === currentHours);
+  if (idx < 0) return 2;
+  return RADIO_SUB_INTERVAL_OPTIONS[(idx + 1) % RADIO_SUB_INTERVAL_OPTIONS.length].hours;
+}
+
 const MOBILE_REGION_CARDS: { id: Exclude<RegionCode, 'all'>; label: string; desc: string }[] = [
   { id: 'mainland', label: '中国大陆', desc: '京沪穗深与国风民乐' },
   { id: 'hongkong', label: '港澳', desc: '港台 RTHK · 澳广与粤语经典' },
@@ -116,11 +156,23 @@ export default function App() {
   const [serverRoutingConfig, setServerRoutingConfig] = useState<ServerRoutingConfig | null>(null);
 
   const [customManagerOpen, setCustomManagerOpen] = useState(false);
+  const [customImportMode, setCustomImportMode] = useState<'sub' | 'single' | 'm3u'>('sub');
   const [customName, setCustomName] = useState('');
   const [customUrl, setCustomUrl] = useState('');
   const [customFrequency, setCustomFrequency] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [customGenre, setCustomGenre] = useState<Exclude<GenreCategory, 'all'>>('pop');
+  const [customM3uText, setCustomM3uText] = useState('');
+  const [radioSubscriptions, setRadioSubscriptions] = useState<RadioM3uSubscription[]>(() =>
+    loadRadioSubscriptions()
+  );
+  const [radioRefreshingSubIds, setRadioRefreshingSubIds] = useState<string[]>([]);
+  const radioSubscriptionsRef = useRef<RadioM3uSubscription[]>(radioSubscriptions);
+  const refreshingRadioSubIdsRef = useRef<Set<string>>(new Set());
+  radioSubscriptionsRef.current = radioSubscriptions;
+  const [radioSubName, setRadioSubName] = useState('');
+  const [radioSubUrl, setRadioSubUrl] = useState('');
+  const [radioSubIntervalHours, setRadioSubIntervalHours] = useState(2);
   const [customNotice, setCustomNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -480,16 +532,291 @@ export default function App() {
   );
 
   const handleClearCustomStations = useCallback(() => {
-    if (customStations.length === 0) return;
-    const removedIds = customStations.map((s) => s.id);
-    setCustomStations([]);
-    saveCustomRadioStations([]);
-    player.handleStationsRemoved(removedIds, curatedStations[0] || null);
+    const manualStations = customStations.filter((s) => !s.subscriptionId);
+    if (manualStations.length === 0) return;
+    const removedIds = manualStations.map((s) => s.id);
+    const subOnly = customStations.filter((s) => Boolean(s.subscriptionId));
+    setCustomStations(subOnly);
+    saveCustomRadioStations(subOnly);
+    player.handleStationsRemoved(removedIds, curatedStations[0] || subOnly[0] || null);
     if (detailStation && removedIds.includes(detailStation.id)) {
       setDetailStation(null);
     }
-    setCustomNotice({ type: 'ok', text: `已清空 ${removedIds.length} 个自定义电台源` });
+    setCustomNotice({
+      type: 'ok',
+      text:
+        subOnly.length > 0
+          ? `已清空 ${removedIds.length} 个手添自定义电台（保留订阅源）`
+          : `已清空 ${removedIds.length} 个自定义电台源`,
+    });
   }, [curatedStations, customStations, detailStation, player]);
+
+  const handleImportRadioM3uText = useCallback(() => {
+    const parsed = parseRadioM3uText(customM3uText, { defaultGenre: customGenre });
+    if (parsed.length === 0) {
+      setCustomNotice({
+        type: 'err',
+        text: '未识别到有效音频流，请确认包含 http(s):// 地址、#EXTM3U 文本或「名称,地址」行',
+      });
+      return;
+    }
+    const existingUrls = new Set(customStations.map((s) => s.streamUrl));
+    const added = parsed.filter((s) => !existingUrls.has(s.streamUrl));
+    const next = [...added, ...customStations];
+    setCustomStations(next);
+    saveCustomRadioStations(next);
+    setCustomM3uText('');
+    setRegionFilter('custom');
+    setGenreFilter('all');
+    setCustomNotice({
+      type: 'ok',
+      text:
+        added.length > 0
+          ? `成功导入 ${added.length} 个自定义电台`
+          : `列表中 ${parsed.length} 个电台地址已存在，未重复导入`,
+    });
+  }, [customGenre, customM3uText, customStations]);
+
+  const handleUploadRadioM3uFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const content = await file.text();
+        const parsed = parseRadioM3uText(content, { defaultGenre: customGenre });
+        if (parsed.length === 0) {
+          setCustomNotice({
+            type: 'err',
+            text: '所选文件中未找到有效 http(s):// 电台地址',
+          });
+          return;
+        }
+        const existingUrls = new Set(customStations.map((s) => s.streamUrl));
+        const added = parsed.filter((s) => !existingUrls.has(s.streamUrl));
+        const next = [...added, ...customStations];
+        setCustomStations(next);
+        saveCustomRadioStations(next);
+        setRegionFilter('custom');
+        setGenreFilter('all');
+        setCustomNotice({
+          type: 'ok',
+          text:
+            added.length > 0
+              ? `已从「${file.name}」导入 ${added.length} 个电台`
+              : `「${file.name}」中 ${parsed.length} 个地址已存在，未重复导入`,
+        });
+      } catch {
+        setCustomNotice({ type: 'err', text: '读取列表文件失败，请检查文件格式' });
+      }
+    },
+    [customGenre, customStations]
+  );
+
+  const refreshRadioSubscription = useCallback(
+    async (sub: RadioM3uSubscription, quiet = false): Promise<boolean> => {
+      if (refreshingRadioSubIdsRef.current.has(sub.id)) return false;
+      refreshingRadioSubIdsRef.current.add(sub.id);
+      setRadioRefreshingSubIds(Array.from(refreshingRadioSubIdsRef.current));
+
+      try {
+        const res = await fetch('/api/radio/fetch-m3u', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: sub.url }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || typeof data.text !== 'string') {
+          throw new Error(data?.error || `服务器返回 HTTP ${res.status}`);
+        }
+
+        const parsed = parseRadioM3uText(data.text, {
+          subscriptionId: sub.id,
+          subscriptionName: sub.name,
+          sourceUrl: sub.url,
+        });
+        if (parsed.length === 0) {
+          throw new Error('未在订阅地址中解析到有效 http(s) 电台流');
+        }
+
+        const now = Date.now();
+        setCustomStations((prev) => {
+          const manual = prev.filter((s) => !s.subscriptionId);
+          const others = prev.filter((s) => s.subscriptionId && s.subscriptionId !== sub.id);
+          const next = [...manual, ...parsed, ...others];
+          saveCustomRadioStations(next);
+          return next;
+        });
+
+        setRadioSubscriptions((prev) => {
+          const next = prev.map((item) =>
+            item.id === sub.id
+              ? { ...item, lastUpdatedAt: now, channelCount: parsed.length, lastError: null }
+              : item
+          );
+          radioSubscriptionsRef.current = next;
+          saveRadioSubscriptions(next);
+          return next;
+        });
+
+        if (!quiet) {
+          const httpCount = parsed.filter((s) => s.streamUrl.startsWith('http://')).length;
+          const isHttpsPage =
+            typeof window !== 'undefined' && window.location.protocol === 'https:';
+          const mixedHint =
+            isHttpsPage && httpCount > 0
+              ? `（其中 ${httpCount} 路为 http:// 流，建议在安卓端收听）`
+              : '';
+          setCustomNotice({
+            type: 'ok',
+            text: `已更新「${sub.name}」，共 ${parsed.length} 个电台${mixedHint}`,
+          });
+        }
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '拉取订阅失败';
+        setRadioSubscriptions((prev) => {
+          const next = prev.map((item) =>
+            item.id === sub.id ? { ...item, lastError: msg } : item
+          );
+          radioSubscriptionsRef.current = next;
+          saveRadioSubscriptions(next);
+          return next;
+        });
+        if (!quiet) {
+          setCustomNotice({ type: 'err', text: `更新「${sub.name}」失败：${msg}` });
+        }
+        return false;
+      } finally {
+        refreshingRadioSubIdsRef.current.delete(sub.id);
+        setRadioRefreshingSubIds(Array.from(refreshingRadioSubIdsRef.current));
+      }
+    },
+    []
+  );
+
+  // Auto-refresh due Radio M3U subscriptions on app load
+  useEffect(() => {
+    const now = Date.now();
+    const due = radioSubscriptionsRef.current.filter((sub) => {
+      if (sub.refreshIntervalHours <= 0) return false;
+      const intervalMs = sub.refreshIntervalHours * 3_600_000;
+      return !sub.lastUpdatedAt || now - sub.lastUpdatedAt >= intervalMs;
+    });
+    due.forEach((sub) => {
+      void refreshRadioSubscription(sub, true);
+    });
+  }, [refreshRadioSubscription]);
+
+  const handleAddRadioSubscription = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      const normalizedUrl = normalizeRadioStreamUrl(radioSubUrl);
+      if (!normalizedUrl) {
+        setCustomNotice({
+          type: 'err',
+          text: '请输入有效的 http:// 或 https:// 订阅地址',
+        });
+        return;
+      }
+      const id = subscriptionIdForRadioUrl(normalizedUrl);
+      const cleanName = (
+        radioSubName.trim() || defaultRadioSubscriptionName(normalizedUrl)
+      ).slice(0, 40);
+      const existing = radioSubscriptionsRef.current.find((s) => s.id === id);
+      const upserted: RadioM3uSubscription = {
+        id,
+        name: cleanName,
+        url: normalizedUrl,
+        refreshIntervalHours: radioSubIntervalHours,
+        lastUpdatedAt: existing?.lastUpdatedAt || 0,
+        channelCount: existing?.channelCount || 0,
+        lastError: null,
+      };
+      const nextSubs = [
+        upserted,
+        ...radioSubscriptionsRef.current.filter((s) => s.id !== id),
+      ];
+      radioSubscriptionsRef.current = nextSubs;
+      setRadioSubscriptions(nextSubs);
+      saveRadioSubscriptions(nextSubs);
+
+      const ok = await refreshRadioSubscription(upserted, false);
+      if (ok) {
+        setRadioSubName('');
+        setRadioSubUrl('');
+        setRegionFilter('custom');
+        setGenreFilter('all');
+      }
+    },
+    [radioSubIntervalHours, radioSubName, radioSubUrl, refreshRadioSubscription]
+  );
+
+  const handleRefreshAllRadioSubscriptions = useCallback(async () => {
+    const list = radioSubscriptionsRef.current;
+    if (list.length === 0) return;
+    if (list.length === 1) {
+      const ok = await refreshRadioSubscription(list[0], false);
+      if (ok) {
+        setRegionFilter('custom');
+        setGenreFilter('all');
+      }
+      return;
+    }
+    const results = await Promise.all(list.map((sub) => refreshRadioSubscription(sub, true)));
+    const okCount = results.filter(Boolean).length;
+    setCustomNotice({
+      type: okCount > 0 ? 'ok' : 'err',
+      text: `已同步 ${okCount}/${list.length} 个电台 M3U 订阅源`,
+    });
+    if (okCount > 0) {
+      setRegionFilter('custom');
+      setGenreFilter('all');
+    }
+  }, [refreshRadioSubscription]);
+
+  const handleCycleRadioSubInterval = useCallback((subId: string) => {
+    setRadioSubscriptions((prev) => {
+      const next = prev.map((s) =>
+        s.id === subId
+          ? { ...s, refreshIntervalHours: getNextRadioSubIntervalHours(s.refreshIntervalHours) }
+          : s
+      );
+      radioSubscriptionsRef.current = next;
+      saveRadioSubscriptions(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteRadioSubscription = useCallback(
+    (subId: string) => {
+      const target = radioSubscriptionsRef.current.find((s) => s.id === subId);
+      const nextSubs = radioSubscriptionsRef.current.filter((s) => s.id !== subId);
+      radioSubscriptionsRef.current = nextSubs;
+      setRadioSubscriptions(nextSubs);
+      saveRadioSubscriptions(nextSubs);
+
+      const removedIds = customStations
+        .filter((s) => s.subscriptionId === subId)
+        .map((s) => s.id);
+      const nextStations = customStations.filter((s) => s.subscriptionId !== subId);
+      setCustomStations(nextStations);
+      saveCustomRadioStations(nextStations);
+      if (removedIds.length > 0) {
+        player.handleStationsRemoved(removedIds, curatedStations[0] || nextStations[0] || null);
+        if (detailStation && removedIds.includes(detailStation.id)) {
+          setDetailStation(null);
+        }
+      }
+      if (target) {
+        setCustomNotice({
+          type: 'ok',
+          text: `已移除订阅「${target.name}」及其电台`,
+        });
+      }
+    },
+    [curatedStations, customStations, detailStation, player]
+  );
 
   const regionCounts = useMemo(() => {
     const map: Record<string, number> = {
@@ -637,110 +964,320 @@ export default function App() {
     const showPanel = regionFilter === 'custom' || customManagerOpen;
     if (!showPanel) return null;
 
+    const manualCount = customStations.filter((s) => !s.subscriptionId).length;
+
     return (
       <div
         className={`ios-glass-card ${
-          isCompact ? 'mb-3 rounded-3xl p-4' : 'mt-5 rounded-3xl p-5'
+          isCompact ? 'mb-3 rounded-3xl p-4' : 'mt-5 rounded-[28px] p-5'
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/[0.08]">
           <div>
             <h3 className="text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
-              添加自定义电台源
+              导入自定义电台与 M3U 订阅
             </h3>
             <p className="mt-0.5 text-xs text-[#3F4554] dark:text-[#C4CCD9]">
-              支持 MP3 / AAC / OGG / HLS (.m3u8) 音频直播流，仅保存在当前设备
+              支持 M3U 远程订阅、单条添加或批量文本/文件导入，支持 MP3 / AAC / OGG / HLS (.m3u8)
             </p>
           </div>
-          {customStations.length > 0 && (
-            <button
-              type="button"
-              onClick={handleClearCustomStations}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#DC2626] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 dark:text-[#F87171]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>清空全部 ({customStations.length})</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {radioSubscriptions.length > 0 && (
+              <button
+                type="button"
+                disabled={radioRefreshingSubIds.length > 0}
+                onClick={() => void handleRefreshAllRadioSubscriptions()}
+                className="ios-glass-control flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 disabled:opacity-60 dark:text-[#F5F2EB]"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[#E13B2B] ${
+                    radioRefreshingSubIds.length > 0 ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{radioRefreshingSubIds.length > 0 ? '更新中...' : '更新订阅'}</span>
+              </button>
+            )}
+            <div className="ios-glass-inset flex items-center gap-1 overflow-x-auto rounded-full p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomImportMode('sub');
+                  setCustomNotice(null);
+                }}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  customImportMode === 'sub'
+                    ? 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
+                    : 'text-[#3F4554] dark:text-[#9CA3AF]'
+                }`}
+              >
+                M3U 订阅
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomImportMode('single');
+                  setCustomNotice(null);
+                }}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  customImportMode === 'single'
+                    ? 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
+                    : 'text-[#3F4554] dark:text-[#9CA3AF]'
+                }`}
+              >
+                单条地址
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomImportMode('m3u');
+                  setCustomNotice(null);
+                }}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  customImportMode === 'm3u'
+                    ? 'ios-glass-control text-[#18191C] dark:text-[#F5F2EB]'
+                    : 'text-[#3F4554] dark:text-[#9CA3AF]'
+                }`}
+              >
+                M3U 文本 / 文件
+              </button>
+            </div>
+          </div>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleAddCustomStation(true);
-          }}
-          className="mt-3.5 space-y-2.5"
-        >
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.6fr]">
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="电台名称（可选，如 私人音乐台）"
-              aria-label="自定义电台名称"
-              className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
-            />
-            <input
-              type="url"
-              value={customUrl}
-              onChange={(e) => setCustomUrl(e.target.value)}
-              placeholder="电台直播流地址（https://... 或 http://...）"
-              aria-label="自定义电台直播流地址"
-              required
-              className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
-            />
-          </div>
+        {customImportMode === 'sub' ? (
+          <div className="mt-4 space-y-3.5">
+            <form
+              onSubmit={(e) => void handleAddRadioSubscription(e)}
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.6fr_auto]"
+            >
+              <input
+                type="text"
+                value={radioSubName}
+                onChange={(e) => setRadioSubName(e.target.value)}
+                placeholder="订阅名称（可选，如 华语广播合集）"
+                aria-label="电台订阅名称"
+                className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+              <input
+                type="url"
+                value={radioSubUrl}
+                onChange={(e) => setRadioSubUrl(e.target.value)}
+                placeholder="自动更新的 M3U 电台订阅链接（http(s)://...）"
+                aria-label="电台 M3U 订阅链接"
+                required
+                className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+              <button
+                type="submit"
+                className="ios-glass-btn-primary min-h-[44px] rounded-2xl px-5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              >
+                保存并拉取
+              </button>
+            </form>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[0.8fr_0.9fr_1fr_auto_auto]">
-            <input
-              type="text"
-              value={customFrequency}
-              onChange={(e) => setCustomFrequency(e.target.value)}
-              placeholder="频率（可选，如 98.8）"
-              aria-label="自定义电台频率"
-              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
-            />
-            <input
-              type="text"
-              value={customCity}
-              onChange={(e) => setCustomCity(e.target.value)}
-              placeholder="城市/备注（可选）"
-              aria-label="自定义电台城市或备注"
-              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
-            />
-            <select
-              value={customGenre}
-              onChange={(e) =>
-                setCustomGenre(e.target.value as Exclude<GenreCategory, 'all'>)
-              }
-              aria-label="自定义电台流派"
-              className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3 text-xs font-medium text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-[#1E2430] dark:text-[#F5F2EB]"
-            >
-              {CUSTOM_GENRE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  流派：{opt.label}
-                </option>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-[#3F4554] dark:text-[#9CA3AF]">自动更新频率：</span>
+              {RADIO_SUB_INTERVAL_OPTIONS.map((opt) => (
+                <button
+                  key={opt.hours}
+                  type="button"
+                  onClick={() => setRadioSubIntervalHours(opt.hours)}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                    radioSubIntervalHours === opt.hours
+                      ? 'ios-glass-btn-primary text-white'
+                      : 'ios-glass-control text-[#3F4554] dark:text-[#C4CCD9]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
               ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleAddCustomStation(false)}
-              className="ios-glass-control min-h-[44px] rounded-2xl px-4 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
-            >
-              仅添加
-            </button>
-            <button
-              type="submit"
-              className="ios-glass-btn-primary min-h-[44px] rounded-2xl px-5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-95"
-            >
-              添加并收听
-            </button>
+            </div>
+
+            {radioSubscriptions.length > 0 && (
+              <div className="space-y-2 border-t border-black/[0.06] pt-3.5 dark:border-white/[0.08]">
+                <div className="text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                  已保存电台订阅 ({radioSubscriptions.length})
+                </div>
+                {radioSubscriptions.map((sub) => {
+                  const isBusy = radioRefreshingSubIds.includes(sub.id);
+                  return (
+                    <div
+                      key={sub.id}
+                      className="ios-glass-inset flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                          {sub.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-[#3F4554] dark:text-[#9CA3AF]">
+                          {sub.channelCount} 个电台 · {formatRelativeRadioSubTime(sub.lastUpdatedAt)}
+                        </div>
+                        {sub.lastError && (
+                          <div className="mt-0.5 truncate text-[11px] text-[#DC2626] dark:text-[#F87171]">
+                            上次失败：{sub.lastError}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCycleRadioSubInterval(sub.id)}
+                          className="ios-glass-control min-h-[36px] rounded-full px-3 text-[11px] font-medium text-[#18191C] whitespace-nowrap shrink-0 dark:text-[#F5F2EB]"
+                        >
+                          {getRadioSubIntervalLabel(sub.refreshIntervalHours)}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void refreshRadioSubscription(sub, false)}
+                          aria-label={`刷新 ${sub.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-[#E13B2B] hover:bg-[#E13B2B]/10 disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-4 w-4 ${isBusy ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRadioSubscription(sub.id)}
+                          aria-label={`删除 ${sub.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-[#3F4554] hover:bg-[#DC2626]/10 hover:text-[#DC2626] dark:text-[#9CA3AF] dark:hover:text-[#F87171]"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </form>
+        ) : customImportMode === 'single' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddCustomStation(true);
+            }}
+            className="mt-3.5 space-y-2.5"
+          >
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.6fr]">
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="电台名称（可选，如 私人音乐台）"
+                aria-label="自定义电台名称"
+                className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+              <input
+                type="url"
+                value={customUrl}
+                onChange={(e) => setCustomUrl(e.target.value)}
+                placeholder="电台直播流地址（https://... 或 http://...）"
+                aria-label="自定义电台直播流地址"
+                required
+                className="min-h-[44px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-sm text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[0.8fr_0.9fr_1fr_auto_auto]">
+              <input
+                type="text"
+                value={customFrequency}
+                onChange={(e) => setCustomFrequency(e.target.value)}
+                placeholder="频率（可选，如 98.8）"
+                aria-label="自定义电台频率"
+                className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+              <input
+                type="text"
+                value={customCity}
+                onChange={(e) => setCustomCity(e.target.value)}
+                placeholder="城市/备注（可选）"
+                aria-label="自定义电台城市或备注"
+                className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3.5 text-xs text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+              />
+              <select
+                value={customGenre}
+                onChange={(e) =>
+                  setCustomGenre(e.target.value as Exclude<GenreCategory, 'all'>)
+                }
+                aria-label="自定义电台流派"
+                className="min-h-[42px] w-full min-w-0 rounded-2xl border border-black/10 bg-white/75 px-3 text-xs font-medium text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-[#1E2430] dark:text-[#F5F2EB]"
+              >
+                {CUSTOM_GENRE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    流派：{opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => handleAddCustomStation(false)}
+                className="ios-glass-control min-h-[44px] rounded-2xl px-4 text-xs font-semibold text-[#18191C] whitespace-nowrap shrink-0 transition-transform active:scale-95 dark:text-[#F5F2EB]"
+              >
+                仅添加
+              </button>
+              <button
+                type="submit"
+                className="ios-glass-btn-primary min-h-[44px] rounded-2xl px-5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              >
+                添加并收听
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <textarea
+              rows={4}
+              value={customM3uText}
+              onChange={(e) => setCustomM3uText(e.target.value)}
+              placeholder={
+                '粘贴 #EXTM3U 文本、每行「名称,地址」或纯直播流 URL，例如：\n#EXTINF:-1,私人爵士台\nhttps://example.com/jazz.m3u8\n怀旧金曲,https://example.com/classic.mp3'
+              }
+              aria-label="粘贴自定义电台 M3U 播放列表内容"
+              className="w-full rounded-2xl border border-black/10 bg-white/75 p-3.5 font-mono text-xs leading-relaxed text-[#18191C] outline-none focus:border-[#E13B2B] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F2EB]"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleImportRadioM3uText}
+                  className="ios-glass-btn-primary min-h-[44px] rounded-full px-5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform active:scale-95"
+                >
+                  解析并导入列表
+                </button>
+                <label className="ios-glass-control flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-medium text-[#18191C] whitespace-nowrap shrink-0 dark:text-[#F5F2EB]">
+                  <FileUp className="h-4 w-4 text-[#E13B2B]" aria-hidden="true" />
+                  <span>选择 .m3u / .m3u8 / .txt 文件</span>
+                  <input
+                    type="file"
+                    accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl"
+                    onChange={(e) => void handleUploadRadioM3uFile(e)}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {manualCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCustomStations}
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#DC2626] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 dark:text-[#F87171]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>清空手添源 ({manualCount})</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {customNotice && (
           <p
-            className={`mt-2.5 text-xs font-medium ${
+            className={`mt-3 text-xs font-medium ${
               customNotice.type === 'ok'
                 ? 'text-[#0F766E] dark:text-[#5EEAD4]'
                 : 'text-[#DC2626] dark:text-[#F87171]'

@@ -39,21 +39,21 @@ export function TopBar({
         : '当前为夜间深色模式（点击切换为跟随系统）';
 
   return (
-    <header className="ios-glass-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-auto md:gap-6 md:py-3.5">
+    <header className="ios-glass-bar sticky top-0 z-40 antialiased pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-auto md:gap-6 md:py-3">
         {/* Zone 1: Single-line wordmark */}
         <button
           type="button"
           onClick={() => onSelectNav('discover')}
-          className="font-serif-editorial text-lg font-bold tracking-tight text-[#18191C] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] md:text-xl"
+          className="font-serif-editorial text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E13B2B] dark:text-white md:text-xl"
         >
           星海调频
         </button>
 
-        {/* Zone 2: iOS Liquid Glass segmented nav links (desktop) */}
+        {/* Zone 2: Crisp segmented nav links (desktop) */}
         <nav
           aria-label="主导航"
-          className="ios-glass-inset hidden md:flex items-center gap-1 rounded-full p-1 text-sm font-medium text-[#3F4554] dark:text-[#C4CCD9]"
+          className="hidden md:flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.04] p-1 text-sm font-medium dark:border-white/[0.11] dark:bg-white/[0.06]"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeNav === item.id;
@@ -62,10 +62,10 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectNav(item.id)}
-                className={`relative rounded-full px-3 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] lg:px-3.5 ${
+                className={`relative rounded-full px-3.5 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] lg:px-4 ${
                   isActive
-                    ? 'ios-glass-lens-pill font-semibold text-[#18191C] dark:text-[#F5F2EB]'
-                    : 'text-[#3F4554] hover:text-[#18191C] dark:text-[#C4CCD9] dark:hover:text-[#F5F2EB]'
+                    ? 'bg-white font-semibold text-[#C8281B] shadow-[0_1px_4px_rgba(15,23,42,0.10)] ring-1 ring-black/[0.07] dark:bg-[#273147] dark:text-[#FF7A6B] dark:ring-white/[0.14]'
+                    : 'text-[#2C3340] hover:bg-white/70 hover:text-[#0F172A] dark:text-[#CBD5E1] dark:hover:bg-white/[0.08] dark:hover:text-white'
                 }`}
               >
                 {item.label}
@@ -81,7 +81,7 @@ export function TopBar({
             onClick={onOpenSettings}
             aria-label="播放与音效设置"
             title="播放与音效设置"
-            className="ios-glass-control flex h-10 w-10 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:h-9 md:w-9"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/[0.10] bg-white/95 text-[#2C3340] shadow-xs transition-all active:scale-90 hover:border-black/[0.18] hover:bg-white hover:text-[#0F172A] dark:border-white/[0.14] dark:bg-[#222B3E] dark:text-[#E2E8F0] dark:hover:bg-[#2B354C] dark:hover:text-white md:h-9 md:w-9"
           >
             <SlidersHorizontal className="h-[18px] w-[18px] md:h-4 md:w-4" aria-hidden="true" />
           </button>
@@ -91,7 +91,7 @@ export function TopBar({
             onClick={onToggleTheme}
             aria-label={themeLabel}
             title={themeLabel}
-            className="ios-glass-control flex h-10 w-10 items-center justify-center rounded-full text-[#3F4554] transition-transform active:scale-90 hover:text-[#18191C] dark:text-[#CBD5E1] dark:hover:text-[#F5F2EB] md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/[0.10] bg-white/95 text-[#2C3340] shadow-xs transition-all active:scale-90 hover:bg-white dark:border-white/[0.14] dark:bg-[#222B3E] dark:text-[#E2E8F0] dark:hover:bg-[#2B354C] md:hidden"
           >
             {themePreference === 'system' ? (
               <Monitor className="h-[18px] w-[18px] text-[#E13B2B]" aria-hidden="true" />
@@ -109,7 +109,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onRandomTune}
-            className="ios-glass-btn-primary hidden md:inline-flex rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-[#F5F2EB] dark:focus-visible:outline-[#F5F2EB]"
+            className="ios-glass-btn-primary hidden md:inline-flex rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] dark:text-white dark:focus-visible:outline-[#F5F2EB]"
           >
             调频漫游
           </button>
