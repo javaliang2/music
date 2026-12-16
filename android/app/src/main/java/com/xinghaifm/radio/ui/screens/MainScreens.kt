@@ -725,17 +725,17 @@ fun ExploreTabScreen(
                     }
                 }
 
-                val rows = RegionCode.mobileCards.chunked(2)
-                rows.forEach { pair ->
+                val rows = RegionCode.mobileCards.chunked(3)
+                rows.forEach { rowRegions ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        pair.forEach { region ->
+                        rowRegions.forEach { region ->
                             val selected = state.regionFilter == region
                             GlassCard(
                                 active = selected,
-                                cornerRadius = 18.dp,
+                                cornerRadius = 16.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
@@ -745,7 +745,7 @@ fun ExploreTabScreen(
                                         }
                                     },
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -753,28 +753,35 @@ fun ExploreTabScreen(
                                     ) {
                                         Text(
                                             text = region.label,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = glass.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        Spacer(modifier = Modifier.width(3.dp))
                                         Text(
                                             text = "${state.regionCounts[region] ?: 0}",
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = AccentCrimson,
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = region.desc,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.sp,
                                         color = glass.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
+                        }
+                        repeat((3 - rowRegions.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

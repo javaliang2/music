@@ -279,16 +279,18 @@ export function NowPlayingSheet({
   const [controlsDrawerOpen, setControlsDrawerOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
   const [customMinutes, setCustomMinutes] = useState('25');
-  const [dragOffsetY, setDragOffsetY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const dragOffsetYRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
-      setDragOffsetY(0);
-      setIsDragging(false);
+      dragOffsetYRef.current = 0;
+      if (sheetScrollRef.current) {
+        sheetScrollRef.current.style.transform = '';
+        sheetScrollRef.current.style.transition = '';
+      }
       return;
     }
     const prevOverflow = document.body.style.overflow;
@@ -362,17 +364,25 @@ export function NowPlayingSheet({
     }
   };
 
+  const applyDragTransform = (offsetY: number, dragging: boolean) => {
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    el.style.transition = dragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)';
+    el.style.transform = offsetY > 0 ? `translate3d(0, ${offsetY}px, 0)` : '';
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0].clientY;
     touchStartXRef.current = e.touches[0].clientX;
-    setIsDragging(true);
+    dragOffsetYRef.current = 0;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (touchStartYRef.current === null) return;
     const delta = e.touches[0].clientY - touchStartYRef.current;
     if (delta > 0) {
-      setDragOffsetY(delta);
+      dragOffsetYRef.current = delta;
+      applyDragTransform(delta, true);
     }
   };
 
@@ -386,6 +396,7 @@ export function NowPlayingSheet({
     }
     touchStartYRef.current = e.touches[0].clientY;
     touchStartXRef.current = e.touches[0].clientX;
+    dragOffsetYRef.current = 0;
   };
 
   const handleHeroTouchMove = (e: React.TouchEvent) => {
@@ -393,18 +404,17 @@ export function NowPlayingSheet({
     const dy = e.touches[0].clientY - touchStartYRef.current;
     const dx = Math.abs(e.touches[0].clientX - touchStartXRef.current);
     if (dy > 14 && dy > dx * 1.4 && (!sheetScrollRef.current || sheetScrollRef.current.scrollTop <= 4)) {
-      setIsDragging(true);
-      setDragOffsetY(dy);
+      dragOffsetYRef.current = dy;
+      applyDragTransform(dy, true);
     }
   };
 
   const handleTouchEnd = () => {
-    setIsDragging(false);
-    if (dragOffsetY > 96) {
-      setDragOffsetY(0);
+    const offset = dragOffsetYRef.current;
+    dragOffsetYRef.current = 0;
+    applyDragTransform(0, false);
+    if (offset > 96) {
       onClose();
-    } else {
-      setDragOffsetY(0);
     }
     touchStartYRef.current = null;
     touchStartXRef.current = null;
@@ -415,32 +425,29 @@ export function NowPlayingSheet({
       role="dialog"
       aria-modal="true"
       aria-label="正在播放控制面板"
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-md dark:bg-black/70 md:items-center md:justify-center md:p-6"
+      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/55 dark:bg-black/75 md:items-center md:justify-center md:p-6"
       onClick={onClose}
     >
       <div
         ref={sheetScrollRef}
-        style={{
-          transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
-          transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
-        className="ios-glass-sheet animate-sheet-up no-scrollbar relative flex h-[100dvh] w-full flex-col justify-between overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
+        className="ios-glass-sheet animate-sheet-up no-scrollbar relative isolate flex h-[100dvh] w-full flex-col justify-between overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#18191C] dark:text-[#F5F2EB] md:h-auto md:max-h-[90dvh] md:max-w-xl md:rounded-[34px] md:border md:px-7 md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Apple Liquid Glass diffused ambient refraction layer behind frosted glass */}
         <div
           aria-hidden="true"
-          className="eco-ambient-hide pointer-events-none absolute inset-x-0 -top-24 -z-10 h-96 overflow-hidden opacity-45 dark:opacity-40"
+          className="eco-ambient-hide pointer-events-none absolute inset-x-0 -top-24 -z-10 h-96 overflow-hidden opacity-40 dark:opacity-35"
         >
           {ambientImg ? (
             <img
               src={ambientImg}
               alt=""
+              decoding="async"
               referrerPolicy="no-referrer"
-              className="h-full w-full scale-125 object-cover blur-3xl saturate-200"
+              className="h-full w-full scale-115 object-cover blur-2xl"
             />
           ) : (
-            <div className="mx-auto h-72 w-72 rounded-full bg-[#E13B2B]/38 blur-3xl" />
+            <div className="mx-auto h-72 w-72 rounded-full bg-[#E13B2B]/35 blur-2xl" />
           )}
         </div>
 

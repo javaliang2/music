@@ -708,10 +708,18 @@ private fun FloatingBottomNavBar(
     onSelectTab: (AppTab) -> Unit,
 ) {
     val glass = LocalGlassPalette.current
+    val dockOutlineBrush = Brush.linearGradient(
+        listOf(
+            if (glass.isDark) Color(0xFFF45C4C).copy(alpha = 0.80f) else AccentCrimson.copy(alpha = 0.72f),
+            if (glass.isDark) AccentCrimson.copy(alpha = 0.68f) else Color(0xFFD62E1E).copy(alpha = 0.68f),
+        )
+    )
     GlassDockSurface(
         shape = RoundedCornerShape(26.dp),
         cornerRadius = 26.dp,
         shadowElevation = 10.dp,
+        borderWidth = 1.5.dp,
+        borderBrush = dockOutlineBrush,
         refraction = 7.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -735,13 +743,13 @@ private fun FloatingBottomNavBar(
                     Brush.verticalGradient(
                         colors = if (glass.isDark) {
                             listOf(
-                                AccentCrimson.copy(alpha = 0.28f),
-                                AccentCrimson.copy(alpha = 0.14f),
+                                AccentCrimson.copy(alpha = 0.32f),
+                                AccentCrimson.copy(alpha = 0.16f),
                             )
                         } else {
                             listOf(
-                                Color.White.copy(alpha = 0.72f),
-                                AccentCrimson.copy(alpha = 0.16f),
+                                Color.White.copy(alpha = 0.84f),
+                                AccentCrimson.copy(alpha = 0.18f),
                             )
                         }
                     )
@@ -751,13 +759,14 @@ private fun FloatingBottomNavBar(
                 val lensBorder = if (selected) {
                     Brush.linearGradient(
                         colors = listOf(
-                            if (glass.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.90f),
-                            AccentCrimson.copy(alpha = if (glass.isDark) 0.42f else 0.30f),
+                            if (glass.isDark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.94f),
+                            AccentCrimson.copy(alpha = if (glass.isDark) 0.52f else 0.42f),
                         )
                     )
                 } else {
                     null
                 }
+                val inactiveTint = glass.textPrimary.copy(alpha = 0.86f)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -768,7 +777,7 @@ private fun FloatingBottomNavBar(
                             if (lensBrush != null && lensBorder != null) {
                                 Modifier
                                     .background(lensBrush)
-                                    .border(0.85.dp, lensBorder, lensShape)
+                                    .border(0.95.dp, lensBorder, lensShape)
                             } else {
                                 Modifier
                             }
@@ -779,16 +788,16 @@ private fun FloatingBottomNavBar(
                     Icon(
                         imageVector = icon,
                         contentDescription = tab.label,
-                        tint = if (selected) AccentCrimson else glass.textSecondary,
-                        modifier = Modifier.size(20.dp),
+                        tint = if (selected) AccentCrimson else inactiveTint,
+                        modifier = Modifier.size(21.dp),
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) AccentCrimson else glass.textSecondary,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) AccentCrimson else inactiveTint,
                     )
                 }
             }

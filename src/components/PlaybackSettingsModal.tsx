@@ -235,7 +235,7 @@ export function PlaybackSettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label="播放与音效设置"
-      className="animate-sheet-up fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#DCE4F3]/90 text-[#18191C] backdrop-blur-3xl dark:bg-[#141A26]/90 dark:text-[#F5F2EB]"
+      className="animate-sheet-up fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#DCE4F3] text-[#18191C] dark:bg-[#141A26] dark:text-[#F5F2EB]"
     >
       {/* Chromatic studio refraction orbs matching main studio canvas */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
@@ -381,7 +381,7 @@ export function PlaybackSettingsModal({
                   省电简洁玻璃
                 </div>
                 <div className="mt-0.5 text-[11px] leading-snug text-[#3F4554] dark:text-[#CBD5E1]">
-                  关闭实时毛玻璃模糊与背景流光动画，降低滑动 GPU 耗电
+                  关闭悬浮栏与弹窗实时毛玻璃模糊特效，进一步降低 GPU 耗电
                 </div>
               </div>
               <button

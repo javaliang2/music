@@ -60,11 +60,11 @@ export function useTheme() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.style.backgroundColor = isDark ? '#1C222E' : '#E4E9F2';
+    document.documentElement.style.backgroundColor = isDark ? '#141A26' : '#DCE4F3';
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#1C222E' : '#E4E9F2');
+      metaTheme.setAttribute('content', isDark ? '#141A26' : '#DCE4F3');
     }
 
     try {

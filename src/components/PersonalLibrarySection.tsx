@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -88,6 +88,7 @@ export function PersonalLibrarySection({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
 
   const folders = useMemo(
     () => entries.filter((e): e is Extract<WebDavEntry, { type: 'folder' }> => e.type === 'folder'),
@@ -100,18 +101,18 @@ export function PersonalLibrarySection({
   );
 
   const filteredFolders = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     if (!q) return folders;
     return folders.filter((f) => f.name.toLowerCase().includes(q));
-  }, [folders, searchQuery]);
+  }, [folders, deferredSearch]);
 
   const filteredTracks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     if (!q) return tracks;
     return tracks.filter((t) =>
       `${t.title} ${t.artist} ${t.name} ${t.extension}`.toLowerCase().includes(q)
     );
-  }, [tracks, searchQuery]);
+  }, [tracks, deferredSearch]);
 
   const breadcrumbs = useMemo(() => {
     if (currentPath === '/' || !currentPath) return [];
@@ -461,7 +462,7 @@ export function PersonalLibrarySection({
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-center gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-3 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
+          className="mt-4 flex items-center gap-2.5 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/12 px-4 py-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
           <span>{error}</span>
@@ -536,7 +537,7 @@ export function PersonalLibrarySection({
                   setSearchQuery('');
                   onNavigateFolder(folder.path);
                 }}
-                className="flex min-h-[54px] w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] sm:px-6"
+                className="station-row-cv flex min-h-[54px] w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] sm:px-6"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="ios-glass-control flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#374151] dark:text-[#D1D5DB]">
@@ -563,7 +564,7 @@ export function PersonalLibrarySection({
               return (
                 <div
                   key={track.id}
-                  className={`flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
+                  className={`station-row-cv flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 transition-colors active:bg-black/[0.04] dark:active:bg-white/[0.04] sm:gap-4 sm:px-6 ${
                     isCurrent
                       ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
                       : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'

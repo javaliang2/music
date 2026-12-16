@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarClock,
@@ -107,6 +107,7 @@ export default function App() {
   const [regionFilter, setRegionFilter] = useState<RegionCode>('all');
   const [genreFilter, setGenreFilter] = useState<GenreCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [showAllMobileList, setShowAllMobileList] = useState(false);
   const [detailStation, setDetailStation] = useState<RadioStation | null>(null);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
@@ -344,7 +345,7 @@ export default function App() {
   };
 
   const filteredStations = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     return stations.filter((station) => {
       if (activeNav === 'favorites' && !player.favorites.includes(station.id)) {
         return false;
@@ -362,7 +363,7 @@ export default function App() {
       }
       return true;
     });
-  }, [stations, activeNav, player.favorites, regionFilter, genreFilter, searchQuery]);
+  }, [stations, activeNav, player.favorites, regionFilter, genreFilter, deferredSearchQuery]);
 
   const featuredStations = useMemo(
     () => stations.filter((s) => s.featured && s.artworkKey).slice(0, 5),
@@ -535,7 +536,7 @@ export default function App() {
     return (
       <div
         key={station.id}
-        className={`flex min-h-[66px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
+        className={`station-row-cv flex min-h-[66px] items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors ${
           isCurrent
             ? 'bg-[#E13B2B]/[0.08] dark:bg-[#E13B2B]/[0.13]'
             : 'active:bg-black/[0.04] dark:active:bg-white/[0.05]'
@@ -555,7 +556,7 @@ export default function App() {
           >
             <StationArtwork station={station} compact className="h-full w-full" />
             {isCurrent ? (
-              <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[#E13B2B] backdrop-blur-xs">
+              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[#E13B2B]">
                 {isBuffering ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : isLive ? (
@@ -567,7 +568,7 @@ export default function App() {
             ) : (
               <span
                 aria-hidden="true"
-                className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-xs"
+                className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white"
               >
                 <Play className="h-2.5 w-2.5 translate-x-[0.5px]" />
               </span>
@@ -753,7 +754,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#DCE4F3] pb-[calc(env(safe-area-inset-bottom)+9rem)] text-[#101319] dark:bg-[#141A26] dark:text-[#F5F2EB] md:pb-32">
+    <div className="relative isolate min-h-screen overflow-x-clip bg-[#DCE4F3] pb-[calc(env(safe-area-inset-bottom)+9.5rem)] text-[#101319] dark:bg-[#141A26] dark:text-[#F5F2EB] md:pb-32">
       {/* Chromatic studio refraction orbs so Liquid Glass panes catch live depth and light */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="liquid-orb-a absolute -top-32 -right-28 h-[560px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(225,59,43,0.16)_0%,rgba(225,59,43,0)_66%)] dark:bg-[radial-gradient(circle,rgba(225,59,43,0.24)_0%,rgba(225,59,43,0)_66%)]" />
@@ -887,7 +888,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/80 px-3 py-2 text-xs text-[#92400E] backdrop-blur-md dark:bg-[#D97706]/15 dark:text-[#FCD34D]"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/90 px-3 py-2 text-xs text-[#92400E] dark:bg-[#D97706]/18 dark:text-[#FCD34D]"
                           >
                             <span className="flex items-center gap-1.5 truncate">
                               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -911,7 +912,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
+                            className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/12 px-3 py-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
                           >
                             <span className="truncate">{player.errorMessage}</span>
                             <button
@@ -1031,7 +1032,7 @@ export default function App() {
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
                               />
-                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/45 text-[#F5F2EB] shadow-sm backdrop-blur-md">
+                              <span className="absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/55 text-[#F5F2EB] shadow-sm">
                                 {isLive ? (
                                   <Pause className="h-4 w-4 text-[#E13B2B]" />
                                 ) : (
@@ -1214,7 +1215,7 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* 2-Column Legible Region Cards Grid */}
+                  {/* 3-Column Compact Region Cards Grid */}
                   <div>
                     <div className="mb-2.5 flex items-center justify-between">
                       <span className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
@@ -1230,7 +1231,7 @@ export default function App() {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-3 gap-2">
                       {MOBILE_REGION_CARDS.map((card) => {
                         const active = regionFilter === card.id;
                         return (
@@ -1238,21 +1239,19 @@ export default function App() {
                             key={card.id}
                             type="button"
                             onClick={() => handleMobileRegionCardSelect(card.id)}
-                            className={`min-h-[64px] rounded-2xl p-3 text-left transition-transform active:scale-[0.98] ${
-                              card.id === 'custom' ? 'col-span-2 ' : ''
-                            }${
+                            className={`min-h-[58px] rounded-2xl px-2.5 py-2 text-left transition-transform active:scale-[0.98] ${
                               active ? 'ios-glass-card-active' : 'ios-glass-card'
                             }`}
                           >
-                            <div className="flex items-baseline justify-between gap-1.5">
-                              <span className="truncate text-sm font-semibold text-[#18191C] dark:text-[#F5F2EB]">
+                            <div className="flex items-baseline justify-between gap-1">
+                              <span className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                                 {card.label}
                               </span>
-                              <span className="font-mono-tuner shrink-0 text-xs font-semibold text-[#E13B2B]">
+                              <span className="font-mono-tuner shrink-0 text-[11px] font-semibold text-[#E13B2B]">
                                 {regionCounts[card.id] ?? 0}
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-[11px] text-[#3F4554] dark:text-[#C4CCD9]">
+                            <p className="mt-0.5 truncate text-[10px] leading-tight text-[#3F4554] dark:text-[#C4CCD9]">
                               {card.desc}
                             </p>
                           </button>
@@ -1549,7 +1548,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/80 px-3.5 py-2.5 text-xs text-[#92400E] backdrop-blur-md dark:bg-[#D97706]/15 dark:text-[#FCD34D]"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#D97706]/40 bg-[#FEF3C7]/90 px-3.5 py-2.5 text-xs text-[#92400E] dark:bg-[#D97706]/18 dark:text-[#FCD34D]"
                           >
                             <div className="flex items-center gap-2">
                               <Loader2
@@ -1577,7 +1576,7 @@ export default function App() {
                         player.errorMessage && (
                           <div
                             role="status"
-                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-[#B91C1C] backdrop-blur-md dark:text-[#FCA5A5]"
+                            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DC2626]/40 bg-[#DC2626]/12 px-3.5 py-2.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5]"
                           >
                             <div className="flex items-center gap-2">
                               <AlertCircle
@@ -1641,6 +1640,7 @@ export default function App() {
                               ? `${activeStation.city}广播印象 — ${activeStation.name}`
                               : '全球华语深夜音乐广播演播室'
                           }
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImgFailed(true)}
                           className="h-full w-full object-cover transition-opacity duration-300"
@@ -1676,7 +1676,7 @@ export default function App() {
                           type="button"
                           onClick={player.playRandom}
                           aria-label="随机切换全球华语电台"
-                          className="flex h-10 items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-4 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 backdrop-blur-xl transition-colors hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
+                          className="flex h-10 items-center gap-1.5 rounded-full border border-white/30 bg-black/45 px-4 text-xs font-medium text-[#F5F2EB] whitespace-nowrap shrink-0 transition-colors hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
                         >
                           <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>换个城市听</span>
@@ -1804,7 +1804,7 @@ export default function App() {
                             className="relative aspect-[4/3] w-full overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-[#E13B2B]"
                           >
                             <StationArtwork station={station} className="h-full w-full" />
-                            <div className="absolute right-3 bottom-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/50 text-[#F5F2EB] backdrop-blur-md transition-transform duration-150 group-hover:scale-105 group-hover:bg-[#E13B2B]">
+                            <div className="absolute right-3 bottom-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/55 text-[#F5F2EB] transition-transform duration-150 group-hover:scale-105 group-hover:bg-[#E13B2B]">
                               {isLive ? (
                                 <Pause className="h-4 w-4" aria-hidden="true" />
                               ) : (
@@ -2046,7 +2046,7 @@ export default function App() {
                         return (
                           <div
                             key={station.id}
-                            className={`flex items-center justify-between gap-4 px-6 py-3.5 transition-colors ${
+                            className={`station-row-cv flex items-center justify-between gap-4 px-6 py-3.5 transition-colors ${
                               isCurrent
                                 ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
                                 : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'

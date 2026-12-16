@@ -187,9 +187,9 @@ fun MiniPlayerBar(
     val isActive = state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING
     val outlineBrush = Brush.linearGradient(
         listOf(
-            if (glass.isDark) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.92f),
+            if (glass.isDark) Color(0xFFF45C4C).copy(alpha = 0.82f) else AccentCrimson.copy(alpha = 0.72f),
             if (glass.isDark) Color(0xFFF05243) else AccentCrimson,
-            AccentCrimson.copy(alpha = if (isActive) 0.88f else 0.62f),
+            AccentCrimson.copy(alpha = if (isActive) 0.92f else 0.72f),
         )
     )
 
@@ -255,8 +255,8 @@ fun MiniPlayerBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
                         color = glass.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -271,8 +271,9 @@ fun MiniPlayerBar(
                             state.status == PlaybackStatus.CONNECTING -> "正在缓冲连接…"
                             else -> subtitle
                         },
-                        fontSize = 11.sp,
-                        color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textPrimary.copy(alpha = 0.82f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

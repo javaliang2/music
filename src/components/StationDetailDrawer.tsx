@@ -26,14 +26,17 @@ export function StationDetailDrawer({
   onToggleFavorite,
   onDeleteCustom,
 }: StationDetailDrawerProps) {
-  const [dragOffsetY, setDragOffsetY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const dragOffsetYRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
-      setDragOffsetY(0);
-      setIsDragging(false);
+      dragOffsetYRef.current = 0;
+      if (asideRef.current) {
+        asideRef.current.style.transform = '';
+        asideRef.current.style.transition = '';
+      }
       return;
     }
     const prevOverflow = document.body.style.overflow;
@@ -52,43 +55,47 @@ export function StationDetailDrawer({
 
   const isPlayingCurrent = isCurrent && (status === 'playing' || status === 'connecting');
 
+  const applyDragTransform = (offsetY: number, dragging: boolean) => {
+    const el = asideRef.current;
+    if (!el) return;
+    el.style.transition = dragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)';
+    el.style.transform = offsetY > 0 ? `translate3d(0, ${offsetY}px, 0)` : '';
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0].clientY;
-    setIsDragging(true);
+    dragOffsetYRef.current = 0;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (touchStartYRef.current === null) return;
     const delta = e.touches[0].clientY - touchStartYRef.current;
     if (delta > 0) {
-      setDragOffsetY(delta);
+      dragOffsetYRef.current = delta;
+      applyDragTransform(delta, true);
     }
   };
 
   const handleTouchEnd = () => {
-    setIsDragging(false);
-    if (dragOffsetY > 90) {
-      setDragOffsetY(0);
+    const offset = dragOffsetYRef.current;
+    dragOffsetYRef.current = 0;
+    applyDragTransform(0, false);
+    if (offset > 90) {
       onClose();
-    } else {
-      setDragOffsetY(0);
     }
     touchStartYRef.current = null;
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md dark:bg-black/70 sm:items-stretch sm:justify-end"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 dark:bg-black/75 sm:items-stretch sm:justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={`${station.name} 节目详情`}
       onClick={onClose}
     >
       <aside
-        style={{
-          transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
-          transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
+        ref={asideRef}
         className="ios-glass-sheet animate-sheet-up flex max-h-[88dvh] w-full flex-col rounded-t-[34px] border-t pb-[env(safe-area-inset-bottom)] text-[#18191C] dark:text-[#F5F2EB] sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-l-[32px] sm:rounded-tr-none sm:border-t-0 sm:border-l"
         onClick={(e) => e.stopPropagation()}
       >
