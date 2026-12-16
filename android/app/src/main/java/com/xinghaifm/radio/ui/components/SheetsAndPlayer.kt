@@ -3,6 +3,7 @@ package com.xinghaifm.radio.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
@@ -113,6 +114,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -184,6 +187,7 @@ fun MiniPlayerBar(
     val isActive = state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.CONNECTING
     val outlineBrush = Brush.linearGradient(
         listOf(
+            if (glass.isDark) Color(0xFFF45C4C).copy(alpha = 0.82f) else AccentCrimson.copy(alpha = 0.72f),
             if (glass.isDark) Color(0xFFF05243) else AccentCrimson,
             AccentCrimson.copy(alpha = if (isActive) 0.92f else 0.72f),
         )
@@ -193,16 +197,18 @@ fun MiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 12.dp,
-                shape = RoundedCornerShape(22.dp),
-                ambientColor = AccentCrimson.copy(alpha = 0.35f),
-                spotColor = AccentCrimson.copy(alpha = 0.35f),
+                elevation = 14.dp,
+                shape = RoundedCornerShape(24.dp),
+                ambientColor = AccentCrimson.copy(alpha = 0.28f),
+                spotColor = AccentCrimson.copy(alpha = 0.28f),
             )
             .clickable(onClick = onOpenNowPlaying),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
+        cornerRadius = 24.dp,
         shadowElevation = 10.dp,
-        borderWidth = 1.6.dp,
+        borderWidth = 1.4.dp,
         borderBrush = outlineBrush,
+        refraction = 6.5.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -249,8 +255,8 @@ fun MiniPlayerBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
                         color = glass.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -265,8 +271,9 @@ fun MiniPlayerBar(
                             state.status == PlaybackStatus.CONNECTING -> "正在缓冲连接…"
                             else -> subtitle
                         },
-                        fontSize = 11.sp,
-                        color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (state.status == PlaybackStatus.PLAYING) AccentCrimson else glass.textPrimary.copy(alpha = 0.82f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -393,18 +400,63 @@ fun NowPlayingModalSheet(
                     Brush.verticalGradient(
                         colors = listOf(glass.background, glass.backgroundBottom)
                     )
-                )
-                .background(glass.sheetFill),
+                ),
         ) {
-            // Subtle ambient top refraction glow
+            // Live diffused album art / chromatic ambient glow behind the Liquid Glass sheet
+            if (glass.supportsLiveBlur) {
+                val trackArt = activeTrack?.let {
+                    state.currentTrackArt ?: state.trackCovers[trackCoverCacheKey(it)]
+                }
+                if (trackArt != null) {
+                    Image(
+                        bitmap = trackArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                            .align(Alignment.TopCenter)
+                            .blur(60.dp)
+                            .alpha(if (glass.isDark) 0.36f else 0.28f),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
-                    .size(340.dp)
+                    .size(380.dp)
                     .align(Alignment.TopCenter)
-                    .offset(y = (-60).dp)
+                    .offset(y = (-65).dp)
+                    .then(
+                        if (glass.supportsLiveBlur) {
+                            Modifier.blur(46.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .background(
                         Brush.radialGradient(listOf(glass.ambientGlowTop, Color.Transparent))
                     ),
+            )
+            Box(
+                modifier = Modifier
+                    .size(300.dp)
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 80.dp, y = 40.dp)
+                    .then(
+                        if (glass.supportsLiveBlur) {
+                            Modifier.blur(48.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .background(
+                        Brush.radialGradient(listOf(glass.ambientGlowSide, Color.Transparent))
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(glass.sheetFill),
             )
 
             BoxWithConstraints(
@@ -1938,13 +1990,24 @@ fun StationDetailModalSheet(
         containerColor = glass.sheetFill,
         contentColor = glass.textPrimary,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(glass.dockSheenTop, Color.Transparent)
+                        )
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp),
+            ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StationArtworkTile(
                     station = station,
@@ -2079,6 +2142,7 @@ fun StationDetailModalSheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -2097,6 +2161,7 @@ fun PlaybackSettingsModalSheet(
     onSetSleepTimer: (Int?) -> Unit,
     onThemePreferenceChange: (ThemePreference) -> Unit,
     onGlassOpacityChange: (Float) -> Unit,
+    onEcoGlassChange: (Boolean) -> Unit,
     onRefreshCovers: () -> Unit,
     onClearCoverCache: () -> Unit,
     onAutoTrackCoversChange: (Boolean) -> Unit,
@@ -2116,14 +2181,25 @@ fun PlaybackSettingsModalSheet(
         containerColor = glass.sheetFill,
         contentColor = glass.textPrimary,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(glass.dockSheenTop, Color.Transparent)
+                        )
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2330,6 +2406,44 @@ fun PlaybackSettingsModalSheet(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassInsetPanel(cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("省电简洁玻璃", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        "关闭实时高斯模糊与 AGSL 折射着色器，显著降低滑动时 GPU 耗电"
+                                    } else {
+                                        "保持静态简洁半透明玻璃，减少绘制开销"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = glass.textSecondary,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Switch(
+                                checked = state.ecoGlassEnabled,
+                                onCheckedChange = onEcoGlassChange,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = AccentCrimson,
+                                    uncheckedThumbColor = glass.textSecondary,
+                                    uncheckedTrackColor = glass.nestedControlFill,
+                                    uncheckedBorderColor = glass.nestedControlBorder,
+                                ),
+                            )
                         }
                     }
                 }
@@ -2627,6 +2741,7 @@ fun PlaybackSettingsModalSheet(
                     }
                 }
             }
+        }
         }
     }
 }

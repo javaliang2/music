@@ -120,6 +120,7 @@ data class RadioUiState(
     val boostDb: Int = 0,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val glassOpacity: Float = 0.72f,
+    val ecoGlassEnabled: Boolean = false,
     // Music library sub-tab & local library state
     val librarySubTab: LibrarySubTab = LibrarySubTab.LOCAL,
     val localTracks: List<AudioTrack> = emptyList(),
@@ -367,6 +368,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             boostDb = prefs.loadBoostDb(),
             themePreference = prefs.loadThemePreference(),
             glassOpacity = prefs.loadGlassOpacity(),
+            ecoGlassEnabled = prefs.loadEcoGlassEnabled(),
             pauseAutoExitMinutes = prefs.loadPauseAutoExitMinutes(),
             librarySubTab = prefs.loadLibrarySubTab(),
             localGroupBy = prefs.loadLocalGroupBy(),
@@ -1971,6 +1973,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = opacity.coerceIn(0.35f, 0.95f)
         prefs.saveGlassOpacity(clamped)
         _uiState.update { it.copy(glassOpacity = clamped) }
+    }
+
+    fun setEcoGlassEnabled(enabled: Boolean) {
+        prefs.saveEcoGlassEnabled(enabled)
+        _uiState.update { it.copy(ecoGlassEnabled = enabled) }
     }
 
     fun selectTab(tab: AppTab) {

@@ -88,7 +88,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
             role="dialog"
             aria-modal="true"
             aria-label="将星海调频安装到手机桌面"
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-md dark:bg-black/70 sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 dark:bg-black/75 sm:items-center sm:p-4"
             onClick={() => setShowGuide(false)}
           >
             <div

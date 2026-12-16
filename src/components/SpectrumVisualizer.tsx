@@ -43,12 +43,6 @@ export function SpectrumVisualizer({ status, bars = 12 }: SpectrumVisualizerProp
           />
         );
       })}
-      <style>{`
-        @keyframes spectrumPulse {
-          0% { transform: scaleY(0.24); }
-          100% { transform: scaleY(0.95); }
-        }
-      `}</style>
     </div>
   );
 }

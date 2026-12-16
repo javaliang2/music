@@ -36,6 +36,8 @@ export const StationArtwork = memo(function StationArtwork({ station, className 
           key={imgPath}
           src={imgPath}
           alt={`${station.name} 城市广播印象`}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"

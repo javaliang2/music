@@ -280,6 +280,43 @@ class RadioPlaybackService : MediaSessionService() {
         initPowerAndWifiLocks()
         registerConnectivityWatcher()
 
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(R.drawable.ic_radio_note)
+            }
+        )
+
+        ensurePlayerAndSessionInitialized()
+    }
+
+    private fun ensurePlayerAndSessionInitialized(): MediaSession {
+        mediaSession?.takeIf { exoPlayer != null }?.let { return it }
+
+        mediaSession?.let { oldSession ->
+            runCatching { oldSession.release() }
+            mediaSession = null
+        }
+        exoPlayer?.let { oldPlayer ->
+            runCatching { oldPlayer.release() }
+            exoPlayer = null
+        }
+        releaseAudioEffects()
+
+        hasEverStartedPlayback = false
+        serviceWantsPlayback = false
+        internalPlayerTransition = false
+        activeAttemptIndex = 0
+        reconnectCount = 0
+        trackReconnectCount = 0
+        behindLiveWindowRetries = 0
+        waitingForNetworkRestore = false
+        waitingForTrackNetworkRestore = false
+        networkLostDuringPlayback = false
+        PlaybackBridge.serviceWantsRadioPlayback = false
+        PlaybackBridge.serviceWantsTrackRecovery = false
+        PlaybackBridge.clearRadioRecoveryState()
+        PlaybackBridge.clearTrackRecoveryState()
+
         val userAgent = "XinghaiFM/${BuildConfig.VERSION_NAME} (Android; Media3 ExoPlayer)"
 
         val radioHttpDataSourceFactory = DefaultHttpDataSource.Factory()
@@ -732,19 +769,15 @@ class RadioPlaybackService : MediaSessionService() {
             }
         }
 
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this).build().apply {
-                setSmallIcon(R.drawable.ic_radio_note)
-            }
-        )
-
-        mediaSession = MediaSession.Builder(this, forwardingPlayer)
+        val session = MediaSession.Builder(this, forwardingPlayer)
             .setSessionActivity(sessionActivity)
             .setCallback(callback)
             .build()
+        mediaSession = session
 
         applyEffectiveVolume(player)
         exoPlayer = player
+        return session
     }
 
     private fun initPowerAndWifiLocks() {
@@ -1446,6 +1479,7 @@ class RadioPlaybackService : MediaSessionService() {
         }
         runCatching { player.release() }
         exoPlayer = null
+        okHttpClient = null
         stopSelf()
     }
 
@@ -1601,8 +1635,13 @@ class RadioPlaybackService : MediaSessionService() {
         }.getOrDefault(false)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
-        mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        val isSelf = controllerInfo.packageName == packageName
+        if (!isSelf && !isTrustedSystemMediaController(controllerInfo)) {
+            return null
+        }
+        return ensurePlayerAndSessionInitialized()
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = exoPlayer

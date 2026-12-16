@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import {
   Airplay,
@@ -142,6 +142,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
 
   const [categoryFilter, setCategoryFilter] = useState<TvFilterCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
   const [playbackState, setPlaybackState] = useState<TvPlaybackState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -184,14 +185,14 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   } | null>(null);
 
   const filteredChannels = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return allChannels.filter((ch) => {
       if (categoryFilter !== 'all' && ch.category !== categoryFilter) return false;
       if (!q) return true;
       const haystack = `${ch.name} ${ch.subtitle} ${ch.category} ${ch.region} ${ch.language}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [allChannels, categoryFilter, searchQuery]);
+  }, [allChannels, categoryFilter, deferredSearch]);
 
   const clearReconnectState = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -1751,7 +1752,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                 return (
                   <div
                     key={ch.id}
-                    className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 transition-colors ${
+                    className={`station-row-cv flex items-center justify-between gap-2 rounded-2xl px-3 py-2 transition-colors ${
                       isSelected
                         ? 'bg-[#E13B2B]/12 dark:bg-[#E13B2B]/18'
                         : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'

@@ -145,6 +145,12 @@ class PreferencesStore(context: Context) {
         prefs.edit().putFloat(KEY_GLASS_OPACITY, opacity.coerceIn(0.35f, 0.95f)).apply()
     }
 
+    fun loadEcoGlassEnabled(): Boolean = prefs.getBoolean(KEY_ECO_GLASS, false)
+
+    fun saveEcoGlassEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ECO_GLASS, enabled).apply()
+    }
+
     fun loadLibrarySubTab(): LibrarySubTab {
         val id = prefs.getString(KEY_LIBRARY_SUB_TAB, LibrarySubTab.LOCAL.id)
         return LibrarySubTab.entries.firstOrNull { it.id == id } ?: LibrarySubTab.LOCAL
@@ -509,6 +515,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_FILTER_SHORT_LOCAL = "filter_short_local_audio"
         private const val KEY_THEME = "theme_pref"
         private const val KEY_GLASS_OPACITY = "glass_opacity"
+        private const val KEY_ECO_GLASS = "eco_glass_enabled"
         private const val KEY_LIBRARY_SUB_TAB = "library_sub_tab"
         private const val KEY_LOCAL_FOLDERS = "local_folder_uris"
         private const val KEY_LOCAL_FILES = "local_file_uris"

@@ -165,8 +165,8 @@ function PlayerBarStatusLine({
           : isReconnecting
             ? 'text-[#B45309] dark:text-[#FCD34D]'
             : isPlaying
-              ? 'text-[#E13B2B]'
-              : 'text-[#5A606D] dark:text-[#9CA3AF]'
+              ? 'text-[#D62E1E] dark:text-[#FF6B5B]'
+              : 'text-[#242936] dark:text-[#CBD5E1]'
       }`}
       title={errorMessage || statusText}
     >
@@ -304,11 +304,11 @@ export function PlayerBar({
               )}
 
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold text-[#18191C] dark:text-[#F5F2EB] md:text-sm">
+                <div className="truncate text-[14px] font-bold text-[#101319] dark:text-white md:text-[15px]">
                   {isWebDav ? track.title : station?.name}
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#5A606D] dark:text-[#9CA3AF] md:mt-0.5 md:text-xs">
-                  <span className="font-mono-tuner shrink-0 text-[#374151] dark:text-[#D1D5DB]">
+                <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#242936] dark:text-[#CBD5E1] md:mt-0.5 md:text-[13px]">
+                  <span className="font-mono-tuner shrink-0 font-semibold text-[#101319] dark:text-[#F1F5F9]">
                     {isWebDav ? track.extension : station?.frequency}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -568,10 +568,10 @@ export function PlayerBar({
         </div>
       )}
 
-      {/* Separated Mobile Native 5-Tab Bottom Navigation Bar */}
+      {/* Separated Mobile Native 5-Tab Floating Liquid Glass Pill Dock */}
       <nav
         aria-label="底部主导航"
-        className="pointer-events-auto ios-glass-dock grid h-[54px] grid-cols-5 items-center rounded-[22px] border border-black/10 px-1.5 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.2)] dark:border-white/20 dark:shadow-[0_14px_34px_-10px_rgba(0,0,0,0.55)] md:hidden"
+        className="pointer-events-auto ios-glass-dock grid h-[60px] grid-cols-5 items-center rounded-[26px] px-2 md:hidden"
       >
         {mobileTabs.map(({ id, label, isActive, Icon }) => (
           <button
@@ -579,20 +579,24 @@ export function PlayerBar({
             type="button"
             onClick={() => onSelectNav(id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`relative isolate flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[18px] transition-all active:scale-95 ${
+            className={`relative isolate flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[20px] transition-all duration-200 active:scale-95 ${
               isActive
-                ? 'text-[#E13B2B]'
-                : 'text-[#5A606D] hover:text-[#18191C] dark:text-[#9CA3AF] dark:hover:text-[#F5F2EB]'
+                ? 'text-[#D62E1E] dark:text-[#FF6B5B]'
+                : 'text-[#1C202B] hover:text-[#0B0E14] dark:text-[#E2E8F0] dark:hover:text-white'
             }`}
           >
             {isActive && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-1.5 inset-y-1 -z-10 rounded-2xl bg-[#E13B2B]/12 dark:bg-[#E13B2B]/18"
+                className="ios-glass-lens-pill absolute inset-x-1 inset-y-1 -z-10 rounded-[18px]"
               />
             )}
-            <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
-            <span className={`text-[10px] tracking-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
+            <Icon className="h-5 w-5" strokeWidth={isActive ? 2.35 : 1.9} aria-hidden="true" />
+            <span
+              className={`text-[12px] leading-tight tracking-tight ${
+                isActive ? 'font-bold' : 'font-semibold'
+              }`}
+            >
               {label}
             </span>
           </button>
