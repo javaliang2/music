@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -53,12 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -336,6 +341,142 @@ fun GlassCard(
 }
 
 /**
+ * Lazy-friendly grouped card slice so large station lists inside a LazyColumn
+ * render on demand while preserving a continuous Layer 1 GlassCard container.
+ */
+@Composable
+fun GlassGroupedRowSurface(
+    isFirst: Boolean,
+    isLast: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 24.dp,
+    content: @Composable () -> Unit,
+) {
+    if (isFirst && isLast) {
+        GlassCard(cornerRadius = cornerRadius, modifier = modifier) {
+            content()
+        }
+        return
+    }
+
+    val glass = LocalGlassPalette.current
+    val density = LocalDensity.current
+    val cornerPx = with(density) { cornerRadius.toPx() }
+    val strokePx = with(density) { 0.95.dp.toPx() }
+    val shape = when {
+        isFirst -> RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+        isLast -> RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius)
+        else -> RectangleShape
+    }
+    val topColor = glass.cardBorderTop
+    val midColor = glass.dockRimRefraction.copy(alpha = if (glass.isDark) 0.20f else 0.34f)
+    val bottomColor = glass.cardBorderBottom
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(glass.cardFill)
+            .then(
+                when {
+                    isFirst -> Modifier.background(
+                        Brush.verticalGradient(listOf(glass.cardSheenTop, Color.Transparent))
+                    )
+                    isLast -> Modifier.background(
+                        Brush.verticalGradient(listOf(Color.Transparent, glass.cardSheenBottom))
+                    )
+                    else -> Modifier
+                }
+            )
+            .drawBehind {
+                val half = strokePx / 2f
+                val w = size.width
+                val h = size.height
+                if (w <= strokePx || h <= strokePx) return@drawBehind
+                val r = minOf(cornerPx, w / 2f, h - half).coerceAtLeast(0f)
+                when {
+                    isFirst -> {
+                        val path = Path().apply {
+                            moveTo(half, h)
+                            lineTo(half, half + r)
+                            if (r > 0f) {
+                                arcTo(
+                                    rect = Rect(half, half, half + 2f * r, half + 2f * r),
+                                    startAngleDegrees = 180f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false,
+                                )
+                            }
+                            lineTo(w - half - r, half)
+                            if (r > 0f) {
+                                arcTo(
+                                    rect = Rect(w - half - 2f * r, half, w - half, half + 2f * r),
+                                    startAngleDegrees = 270f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false,
+                                )
+                            }
+                            lineTo(w - half, h)
+                        }
+                        drawPath(
+                            path = path,
+                            brush = Brush.verticalGradient(listOf(topColor, midColor)),
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                    isLast -> {
+                        val path = Path().apply {
+                            moveTo(half, 0f)
+                            lineTo(half, h - half - r)
+                            if (r > 0f) {
+                                arcTo(
+                                    rect = Rect(half, h - half - 2f * r, half + 2f * r, h - half),
+                                    startAngleDegrees = 180f,
+                                    sweepAngleDegrees = -90f,
+                                    forceMoveTo = false,
+                                )
+                            }
+                            lineTo(w - half - r, h - half)
+                            if (r > 0f) {
+                                arcTo(
+                                    rect = Rect(w - half - 2f * r, h - half - 2f * r, w - half, h - half),
+                                    startAngleDegrees = 90f,
+                                    sweepAngleDegrees = -90f,
+                                    forceMoveTo = false,
+                                )
+                            }
+                            lineTo(w - half, 0f)
+                        }
+                        drawPath(
+                            path = path,
+                            brush = Brush.verticalGradient(listOf(midColor, bottomColor)),
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                    else -> {
+                        drawLine(
+                            color = midColor,
+                            start = Offset(half, 0f),
+                            end = Offset(half, h),
+                            strokeWidth = strokePx,
+                        )
+                        drawLine(
+                            color = midColor,
+                            start = Offset(w - half, 0f),
+                            end = Offset(w - half, h),
+                            strokeWidth = strokePx,
+                        )
+                    }
+                }
+            },
+    ) {
+        content()
+        if (!isLast) {
+            HorizontalDivider(color = glass.divider)
+        }
+    }
+}
+
+/**
  * Layer 2 translucent glass container:
  * - nested (default): cool recessed mist inside Layer 1 GlassCard / Sheet
  * - standalone: frosted glass surface sitting directly on the screen backdrop
@@ -422,7 +563,9 @@ fun StationArtworkTile(
     compact: Boolean = false,
 ) {
     val covers = LocalCachedCovers.current
-    val location = resolveCoverLocation(station)
+    val location = remember(station.id, station.artworkKey, station.city, station.genre, station.region) {
+        resolveCoverLocation(station)
+    }
     val cachedBitmap = covers[stationCoverKey(station.id)] ?: covers[location.key]
 
     Box(

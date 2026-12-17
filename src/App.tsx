@@ -425,7 +425,7 @@ export default function App() {
   }, [stations, activeNav, player.favorites, regionFilter, genreFilter, deferredSearchQuery]);
 
   const featuredStations = useMemo(
-    () => stations.filter((s) => s.featured && s.artworkKey).slice(0, 5),
+    () => stations.filter((s) => s.featured && s.artworkKey).slice(0, 6),
     [stations]
   );
 
@@ -509,7 +509,7 @@ export default function App() {
         typeof window !== 'undefined' && window.location.protocol === 'https:';
       const httpHint =
         isHttpsPage && normalized.startsWith('http://')
-          ? '（当前为 HTTPS 页面，http:// 流可能被浏览器拦截，建议在安卓端收听）'
+          ? '（http:// 公网流将自动通过服务端中转播放；局域网内网 IP 请用安卓端）'
           : '';
       setCustomNotice({
         type: 'ok',
@@ -672,7 +672,7 @@ export default function App() {
             typeof window !== 'undefined' && window.location.protocol === 'https:';
           const mixedHint =
             isHttpsPage && httpCount > 0
-              ? `（其中 ${httpCount} 路为 http:// 流，建议在安卓端收听）`
+              ? `（其中 ${httpCount} 路为 http:// 流，公网流将自动中转播放；内网 IP 请用安卓端）`
               : '';
           setCustomNotice({
             type: 'ok',
@@ -1329,7 +1329,7 @@ export default function App() {
       />
       <OfflineIndicator />
 
-      <main className="mx-auto max-w-[1280px] px-4 sm:px-6">
+      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
         {activeNav === 'tv' ? (
           <TvSection
             externalAudioPlaying={
@@ -1739,7 +1739,7 @@ export default function App() {
                         )}
                       </div>
                     ) : (
-                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
+                      <div className="ios-glass-card grid grid-cols-1 overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13] sm:grid-cols-2 sm:divide-y-0 sm:[&>*:nth-child(odd)]:border-r sm:[&>*]:border-b sm:[&>*]:border-black/[0.08] dark:sm:[&>*]:border-white/[0.08]">
                         {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
@@ -1802,7 +1802,7 @@ export default function App() {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
                       {MOBILE_REGION_CARDS.map((card) => {
                         const active = regionFilter === card.id;
                         return (
@@ -1931,7 +1931,7 @@ export default function App() {
                         </div>
                       </div>
                     ) : (
-                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
+                      <div className="ios-glass-card grid grid-cols-1 overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13] sm:grid-cols-2 sm:divide-y-0 sm:[&>*:nth-child(odd)]:border-r sm:[&>*]:border-b sm:[&>*]:border-black/[0.08] dark:sm:[&>*]:border-white/[0.08]">
                         {mobileVisibleStations.map(renderMobileStationRow)}
                       </div>
                     )}
@@ -1995,7 +1995,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
+                    <div className="ios-glass-card grid grid-cols-1 overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13] sm:grid-cols-2 sm:divide-y-0 sm:[&>*:nth-child(odd)]:border-r sm:[&>*]:border-b sm:[&>*]:border-black/[0.08] dark:sm:[&>*]:border-white/[0.08]">
                       {filteredStations.map(renderMobileStationRow)}
                     </div>
                   )}
@@ -2005,7 +2005,7 @@ export default function App() {
                       <h2 className="mb-2.5 text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         最近收听记录
                       </h2>
-                      <div className="ios-glass-card overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13]">
+                      <div className="ios-glass-card grid grid-cols-1 overflow-hidden rounded-3xl divide-y divide-black/[0.11] dark:divide-white/[0.13] sm:grid-cols-2 sm:divide-y-0 sm:[&>*:nth-child(odd)]:border-r sm:[&>*]:border-b sm:[&>*]:border-black/[0.08] dark:sm:[&>*]:border-white/[0.08]">
                         {recentStations.map(renderMobileStationRow)}
                       </div>
                     </section>
@@ -2036,7 +2036,7 @@ export default function App() {
                         <span>{activeStation?.genreLabel || '华语流行'}</span>
                       </div>
 
-                      <h1 className="font-serif-editorial mt-3 max-w-2xl text-3xl font-bold tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB] sm:text-4xl lg:text-[42px] lg:leading-[1.18]">
+                      <h1 className="font-serif-editorial mt-3 max-w-2xl text-[clamp(1.65rem,2.5vw,2.625rem)] font-bold leading-[1.18] tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB]">
                         {activeStation?.name || '星海调频 · 全球华语音乐电台'}
                       </h1>
 
@@ -2277,9 +2277,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Full-width 4-Column Broadcast Index Strip */}
-                <div className="ios-glass-card mt-10 grid grid-cols-4 divide-x divide-black/[0.08] rounded-2xl dark:divide-white/[0.1]">
-                  <div className="px-5 py-4">
+                {/* Full-width 4-Column Broadcast Index Strip (2x2 on tablet, 4-col on desktop) */}
+                <div className="ios-glass-card mt-10 grid grid-cols-2 overflow-hidden rounded-2xl lg:grid-cols-4">
+                  <div className="border-r border-b border-black/[0.08] px-4 py-4 dark:border-white/[0.1] sm:px-5 lg:border-b-0">
                     <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">收录可用频段</div>
                     <div className="font-mono-tuner mt-1 text-xl font-semibold text-[#18191C] dark:text-[#F5F2EB]">
                       {stations.length}{' '}
@@ -2288,19 +2288,19 @@ export default function App() {
                       </span>
                     </div>
                   </div>
-                  <div className="px-5 py-4">
+                  <div className="border-b border-black/[0.08] px-4 py-4 dark:border-white/[0.1] sm:px-5 lg:border-r lg:border-b-0">
                     <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">覆盖全球声景</div>
                     <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                       中港澳台 · 新马 · 欧美 · 北美
                     </div>
                   </div>
-                  <div className="px-5 py-4">
+                  <div className="border-r border-black/[0.08] px-4 py-4 dark:border-white/[0.1] sm:px-5">
                     <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">主推音乐与资讯</div>
                     <div className="mt-1 text-sm font-medium text-[#18191C] dark:text-[#F5F2EB]">
                       流行 · 粤语 · 民谣 · 国风 · 新闻
                     </div>
                   </div>
-                  <div className="px-5 py-4">
+                  <div className="px-4 py-4 sm:px-5">
                     <div className="text-xs text-[#3F4554] dark:text-[#C4CCD9]">私人云端曲库</div>
                     <button
                       type="button"
@@ -2376,7 +2376,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-5 lg:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-5 xl:grid-cols-6">
                     {featuredStations.map((station) => {
                       const isCurrent =
                         player.sourceMode === 'radio' && activeStation?.id === station.id;
@@ -2657,13 +2657,13 @@ export default function App() {
                         return (
                           <div
                             key={station.id}
-                            className={`station-row-cv flex items-center justify-between gap-4 px-6 py-3.5 transition-colors ${
+                            className={`station-row-cv flex items-center justify-between gap-3 px-4 py-3.5 transition-colors lg:gap-4 lg:px-6 ${
                               isCurrent
                                 ? 'bg-[#E13B2B]/[0.07] dark:bg-[#E13B2B]/[0.12]'
                                 : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                             }`}
                           >
-                            <div className="flex min-w-0 flex-1 items-center gap-5">
+                            <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-5">
                               <button
                                 type="button"
                                 onClick={() => player.playStation(station)}
@@ -2685,7 +2685,7 @@ export default function App() {
                                 )}
                               </button>
 
-                              <div className="w-24 shrink-0">
+                              <div className="w-20 shrink-0 lg:w-24">
                                 <span
                                   className={`font-mono-tuner text-xs font-medium ${
                                     isCurrent
@@ -2773,7 +2773,7 @@ export default function App() {
 
         {/* Quiet Editorial Footer (Desktop) */}
         <footer className="hidden border-t border-black/[0.08] py-8 text-xs text-[#4B5262] dark:border-white/[0.08] dark:text-[#9CA3AF] md:block">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
             <p>星海调频 · 全球华语音乐广播与个人 WebDAV 曲库收听平台</p>
             <div className="flex flex-wrap items-center gap-5">
               <button

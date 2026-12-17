@@ -127,6 +127,40 @@ function inferImageMimeType(url: string): string {
   return 'image/jpeg';
 }
 
+function isPrivateOrLocalStreamUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return true;
+    }
+    if (
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^0\./.test(host)
+    ) {
+      return true;
+    }
+    const m172 = host.match(/^172\.(\d+)\./);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+    const m100 = host.match(/^100\.(\d+)\./);
+    if (m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127) return true;
+    if (host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function isAudioStreamPlayable(audio: HTMLAudioElement, url: string, codec?: string): boolean {
   const upperCodec = (codec || '').toUpperCase();
   const lowerUrl = url.toLowerCase();
@@ -691,17 +725,36 @@ export function useRadioPlayer(
       const requiresMseCorsProxy =
         hlsViaMse && /ngcdn\d*\.cnr\.cn/i.test(selectedUrl);
 
+      const isPageHttps =
+        typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const isCustomHttpMixed = Boolean(
+        station.isCustom && isPageHttps && selectedUrl.startsWith('http://')
+      );
+      const isCustomPrivateHost = Boolean(
+        station.isCustom && isPrivateOrLocalStreamUrl(selectedUrl)
+      );
+
+      if (isCustomHttpMixed && isCustomPrivateHost) {
+        wantsPlaybackRef.current = false;
+        clearReconnectState();
+        setStatus('error');
+        setErrorMessage('局域网内网 HTTP 电台源无法在 HTTPS 页面或公网中转播放，请使用 Android 端或在局域网 HTTP 下访问');
+        return;
+      }
+
       const allowServerProxy = !station.isCustom;
+      const allowCustomRelay = Boolean(station.isCustom && !isCustomPrivateHost);
 
       const useHlsProxy =
-        allowServerProxy &&
         selectedIsHls &&
-        (forceHlsProxy ||
-          attempt === 1 ||
-          station.requiresProxy ||
-          requiresMseCorsProxy ||
-          selectedUrl.startsWith('http://') ||
-          preferCnRelay);
+        ((allowServerProxy &&
+          (forceHlsProxy ||
+            attempt === 1 ||
+            station.requiresProxy ||
+            requiresMseCorsProxy ||
+            selectedUrl.startsWith('http://') ||
+            preferCnRelay)) ||
+          (allowCustomRelay && (forceHlsProxy || isCustomHttpMixed)));
 
       let streamHost = '';
       try {
@@ -715,31 +768,46 @@ export function useRadioPlayer(
         /(\.|^)streamtheworld\.com$/i.test(streamHost);
 
       const useStreamProxy =
-        allowServerProxy &&
         !selectedIsHls &&
-        (attempt === 1 ||
-          station.requiresProxy ||
-          selectedUrl.startsWith('http://') ||
-          preferCnRelay ||
-          (resolvedChannel === 'enhanced' && !isCorsFriendlyHttpsStream));
+        ((allowServerProxy &&
+          (attempt === 1 ||
+            station.requiresProxy ||
+            selectedUrl.startsWith('http://') ||
+            preferCnRelay ||
+            (resolvedChannel === 'enhanced' && !isCorsFriendlyHttpsStream))) ||
+          (allowCustomRelay && (forceHlsProxy || isCustomHttpMixed || resolvedChannel === 'enhanced')));
 
       hlsProxyUsedRef.current = useHlsProxy;
 
       let rawTarget: string;
       if (useHlsProxy) {
-        usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
-        const params = new URLSearchParams({ id: station.id });
-        if (useFallbackVariant) params.set('fallback', '1');
-        if (cacheBust) params.set('t', String(Date.now()));
-        const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
-        rawTarget = `${basePrefix}/api/hls?${params.toString()}`;
+        if (allowCustomRelay) {
+          usedCnRelayRef.current = false;
+          const params = new URLSearchParams({ u: selectedUrl });
+          if (cacheBust) params.set('t', String(Date.now()));
+          rawTarget = `/api/custom/hls?${params.toString()}`;
+        } else {
+          usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
+          const params = new URLSearchParams({ id: station.id });
+          if (useFallbackVariant) params.set('fallback', '1');
+          if (cacheBust) params.set('t', String(Date.now()));
+          const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
+          rawTarget = `${basePrefix}/api/hls?${params.toString()}`;
+        }
       } else if (useStreamProxy) {
-        usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
-        const params = new URLSearchParams({ id: station.id });
-        if (useFallbackVariant) params.set('fallback', '1');
-        if (cacheBust) params.set('t', String(Date.now()));
-        const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
-        rawTarget = `${basePrefix}/api/stream?${params.toString()}`;
+        if (allowCustomRelay) {
+          usedCnRelayRef.current = false;
+          const params = new URLSearchParams({ u: selectedUrl });
+          if (cacheBust) params.set('t', String(Date.now()));
+          rawTarget = `/api/custom/stream?${params.toString()}`;
+        } else {
+          usedCnRelayRef.current = preferCnRelay && Boolean(effectiveCnOrigin);
+          const params = new URLSearchParams({ id: station.id });
+          if (useFallbackVariant) params.set('fallback', '1');
+          if (cacheBust) params.set('t', String(Date.now()));
+          const basePrefix = usedCnRelayRef.current && effectiveCnOrigin ? effectiveCnOrigin : '';
+          rawTarget = `${basePrefix}/api/stream?${params.toString()}`;
+        }
       } else {
         usedCnRelayRef.current = false;
         rawTarget = selectedUrl;
@@ -913,7 +981,7 @@ export function useRadioPlayer(
                 return;
               }
 
-              if (!hlsProxyUsedRef.current && !station.isCustom) {
+              if (!hlsProxyUsedRef.current && (!station.isCustom || !isPrivateOrLocalStreamUrl(selectedUrl))) {
                 destroyHls();
                 startRadioPlayback(
                   station,
@@ -1514,7 +1582,11 @@ export function useRadioPlayer(
           return;
         }
 
-        if (reconnectAttemptRef.current === 0 && step === 0 && !station.isCustom) {
+        if (
+          reconnectAttemptRef.current === 0 &&
+          step === 0 &&
+          (!station.isCustom || !isPrivateOrLocalStreamUrl(station.streamUrl))
+        ) {
           startRadioPlayback(
             station,
             1,
@@ -1522,7 +1594,7 @@ export function useRadioPlayer(
             channel === 'direct',
             null,
             proxyNodeModeRef.current,
-            Boolean(station.isHls || station.streamUrl.includes('.m3u8'))
+            true
           );
           return;
         }

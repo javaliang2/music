@@ -265,7 +265,7 @@ export function PlayerBar({
     <div
       role="region"
       aria-label="电台与曲库播放控制栏"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:inset-x-auto md:bottom-4 md:left-1/2 md:block md:w-[calc(100%-3rem)] md:max-w-[1232px] md:-translate-x-1/2 md:px-0 md:pb-0"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:inset-x-auto md:bottom-4 md:left-1/2 md:block md:w-[calc(100%-3rem)] md:max-w-[1376px] md:-translate-x-1/2 md:px-0 md:pb-0 lg:w-[calc(100%-4rem)]"
     >
       {/* Separated Floating Mini-Player Card (Mobile floating card + Desktop floating dock) */}
       {showMiniPlayerRow && (

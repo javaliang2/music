@@ -117,6 +117,7 @@ import com.xinghaifm.radio.model.WebDavEntry
 import com.xinghaifm.radio.ui.RadioUiState
 import com.xinghaifm.radio.ui.components.FmDialScaleRow
 import com.xinghaifm.radio.ui.components.GlassCard
+import com.xinghaifm.radio.ui.components.GlassGroupedRowSurface
 import com.xinghaifm.radio.ui.components.GlassInsetPanel
 import com.xinghaifm.radio.ui.components.LiveSpectrumBars
 import com.xinghaifm.radio.ui.components.StationArtworkTile
@@ -148,10 +149,19 @@ fun DiscoverTabScreen(
 ) {
     val glass = LocalGlassPalette.current
     val activeStation = state.currentStation
-    val filtered = state.filteredStations
+    val filtered = remember(
+        state.stations,
+        state.favorites,
+        state.activeTab,
+        state.regionFilter,
+        state.genreFilter,
+        state.searchQuery,
+    ) { state.filteredStations }
     var showAll by remember { mutableStateOf(false) }
     var showCustomManager by rememberSaveable { mutableStateOf(false) }
-    val visibleStations = if (showAll || state.regionFilter != RegionCode.ALL) filtered else filtered.take(20)
+    val visibleStations = remember(filtered, showAll, state.regionFilter) {
+        if (showAll || state.regionFilter != RegionCode.ALL) filtered else filtered.take(20)
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -164,7 +174,7 @@ fun DiscoverTabScreen(
             top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
         // Active Tuner Hero Glass Card
         if (activeStation != null) {
@@ -173,7 +183,12 @@ fun DiscoverTabScreen(
                 val isConnecting = state.sourceMode == SourceMode.RADIO && state.status == PlaybackStatus.CONNECTING
                 val isFav = activeStation.id in state.favorites
 
-                GlassCard(cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth()) {
+                GlassCard(
+                    cornerRadius = 28.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 18.dp),
+                ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -338,7 +353,9 @@ fun DiscoverTabScreen(
         // Featured Cities Horizontal Carousel
         item(key = "featured_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -353,7 +370,10 @@ fun DiscoverTabScreen(
         }
 
         item(key = "featured_row") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(
+                modifier = Modifier.padding(bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 items(state.featuredStations, key = { it.id }) { station ->
                     val isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id
                     GlassCard(
@@ -397,7 +417,10 @@ fun DiscoverTabScreen(
         // Recent Stations Row
         if (state.recentStations.isNotEmpty()) {
             item(key = "recent_row") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.padding(bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text("最近收听", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = glass.textPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.recentStations, key = { it.id }) { station ->
@@ -448,7 +471,10 @@ fun DiscoverTabScreen(
 
         // Quick Region Strip + Station Directory
         item(key = "directory_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -549,25 +575,27 @@ fun DiscoverTabScreen(
 
         if (showCustomManager) {
             item(key = "discover_custom_manager") {
-                CustomRadioStationManagerCard(
-                    customStations = state.customStations,
-                    subscriptions = state.radioSubscriptions,
-                    refreshingSubIds = state.radioRefreshingSubIds,
-                    onAddCustomStation = onAddCustomStation,
-                    onImportM3uText = onImportM3uText,
-                    onAddSubscription = onAddSubscription,
-                    onRefreshSubscription = onRefreshSubscription,
-                    onRefreshAllSubscriptions = onRefreshAllSubscriptions,
-                    onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
-                    onDeleteSubscription = onDeleteSubscription,
-                    onClearCustomStations = onClearCustomStations,
-                    onCollapse = { showCustomManager = false },
-                )
+                Box(modifier = Modifier.padding(bottom = 18.dp)) {
+                    CustomRadioStationManagerCard(
+                        customStations = state.customStations,
+                        subscriptions = state.radioSubscriptions,
+                        refreshingSubIds = state.radioRefreshingSubIds,
+                        onAddCustomStation = onAddCustomStation,
+                        onImportM3uText = onImportM3uText,
+                        onAddSubscription = onAddSubscription,
+                        onRefreshSubscription = onRefreshSubscription,
+                        onRefreshAllSubscriptions = onRefreshAllSubscriptions,
+                        onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
+                        onDeleteSubscription = onDeleteSubscription,
+                        onClearCustomStations = onClearCustomStations,
+                        onCollapse = { showCustomManager = false },
+                    )
+                }
             }
         }
 
-        item(key = "directory_card") {
-            if (visibleStations.isEmpty()) {
+        if (visibleStations.isEmpty()) {
+            item(key = "directory_card") {
                 GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -607,25 +635,29 @@ fun DiscoverTabScreen(
                         }
                     }
                 }
-            } else {
-                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        visibleStations.forEachIndexed { idx, station ->
-                            StationRowItem(
-                                station = station,
-                                isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
-                                status = state.status,
-                                isFavorite = station.id in state.favorites,
-                                onPlayClick = { onPlayStation(station) },
-                                onFavoriteClick = { onToggleFavorite(station.id) },
-                                onDetailClick = { onOpenDetail(station) },
-                                onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
-                            )
-                            if (idx < visibleStations.lastIndex) {
-                                HorizontalDivider(color = glass.divider)
-                            }
-                        }
-                    }
+            }
+        } else {
+            itemsIndexed(
+                items = visibleStations,
+                key = { _, station -> "disc_${station.id}" },
+                contentType = { _, _ -> "station_row" },
+            ) { idx, station ->
+                GlassGroupedRowSurface(
+                    isFirst = idx == 0,
+                    isLast = idx == visibleStations.lastIndex,
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StationRowItem(
+                        station = station,
+                        isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                        status = state.status,
+                        isFavorite = station.id in state.favorites,
+                        onPlayClick = { onPlayStation(station) },
+                        onFavoriteClick = { onToggleFavorite(station.id) },
+                        onDetailClick = { onOpenDetail(station) },
+                        onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
+                    )
                 }
             }
         }
@@ -637,6 +669,7 @@ fun DiscoverTabScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(top = 18.dp)
                         .height(44.dp),
                 ) {
                     Text("展开全部 ${filtered.size} 个全球电台", fontSize = 13.sp)
@@ -668,7 +701,16 @@ fun ExploreTabScreen(
     onClearCustomStations: () -> Unit,
 ) {
     val glass = LocalGlassPalette.current
-    val filtered = state.filteredStations
+    val filtered = remember(
+        state.stations,
+        state.favorites,
+        state.activeTab,
+        state.regionFilter,
+        state.genreFilter,
+        state.searchQuery,
+    ) { state.filteredStations }
+    val regionCounts = remember(state.stations) { state.regionCounts }
+    val regionRows = remember { RegionCode.mobileCards.chunked(3) }
     val activeStation = state.currentStation
     var showCustomManager by rememberSaveable { mutableStateOf(false) }
     val hasFilter = state.regionFilter != RegionCode.ALL ||
@@ -686,7 +728,7 @@ fun ExploreTabScreen(
             top = bottomInsetPadding.calculateTopPadding() + 12.dp,
             bottom = bottomInsetPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
         item(key = "search_bar") {
             GlassInsetPanel(
@@ -694,6 +736,7 @@ fun ExploreTabScreen(
                 standalone = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 14.dp)
                     .height(40.dp),
             ) {
                 Row(
@@ -755,7 +798,10 @@ fun ExploreTabScreen(
         }
 
         item(key = "region_grid") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -772,8 +818,7 @@ fun ExploreTabScreen(
                     }
                 }
 
-                val rows = RegionCode.mobileCards.chunked(3)
-                rows.forEach { rowRegions ->
+                regionRows.forEach { rowRegions ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -815,7 +860,7 @@ fun ExploreTabScreen(
                                         )
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = "${state.regionCounts[region] ?: 0}",
+                                            text = "${regionCounts[region] ?: 0}",
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -842,7 +887,10 @@ fun ExploreTabScreen(
         }
 
         item(key = "genre_chips") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+                modifier = Modifier.padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(GenreCategory.entries, key = { it.id }) { genre ->
                     val active = state.genreFilter == genre
                     Surface(
@@ -865,7 +913,9 @@ fun ExploreTabScreen(
 
         item(key = "results_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -930,25 +980,27 @@ fun ExploreTabScreen(
 
         if (showCustomManager) {
             item(key = "explore_custom_manager") {
-                CustomRadioStationManagerCard(
-                    customStations = state.customStations,
-                    subscriptions = state.radioSubscriptions,
-                    refreshingSubIds = state.radioRefreshingSubIds,
-                    onAddCustomStation = onAddCustomStation,
-                    onImportM3uText = onImportM3uText,
-                    onAddSubscription = onAddSubscription,
-                    onRefreshSubscription = onRefreshSubscription,
-                    onRefreshAllSubscriptions = onRefreshAllSubscriptions,
-                    onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
-                    onDeleteSubscription = onDeleteSubscription,
-                    onClearCustomStations = onClearCustomStations,
-                    onCollapse = { showCustomManager = false },
-                )
+                Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                    CustomRadioStationManagerCard(
+                        customStations = state.customStations,
+                        subscriptions = state.radioSubscriptions,
+                        refreshingSubIds = state.radioRefreshingSubIds,
+                        onAddCustomStation = onAddCustomStation,
+                        onImportM3uText = onImportM3uText,
+                        onAddSubscription = onAddSubscription,
+                        onRefreshSubscription = onRefreshSubscription,
+                        onRefreshAllSubscriptions = onRefreshAllSubscriptions,
+                        onUpdateSubscriptionInterval = onUpdateSubscriptionInterval,
+                        onDeleteSubscription = onDeleteSubscription,
+                        onClearCustomStations = onClearCustomStations,
+                        onCollapse = { showCustomManager = false },
+                    )
+                }
             }
         }
 
-        item(key = "results_card") {
-            if (filtered.isEmpty()) {
+        if (filtered.isEmpty()) {
+            item(key = "results_card") {
                 GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -995,25 +1047,29 @@ fun ExploreTabScreen(
                         }
                     }
                 }
-            } else {
-                GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        filtered.forEachIndexed { idx, station ->
-                            StationRowItem(
-                                station = station,
-                                isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
-                                status = state.status,
-                                isFavorite = station.id in state.favorites,
-                                onPlayClick = { onPlayStation(station) },
-                                onFavoriteClick = { onToggleFavorite(station.id) },
-                                onDetailClick = { onOpenDetail(station) },
-                                onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
-                            )
-                            if (idx < filtered.lastIndex) {
-                                HorizontalDivider(color = glass.divider)
-                            }
-                        }
-                    }
+            }
+        } else {
+            itemsIndexed(
+                items = filtered,
+                key = { _, station -> station.id },
+                contentType = { _, _ -> "station_row" },
+            ) { idx, station ->
+                GlassGroupedRowSurface(
+                    isFirst = idx == 0,
+                    isLast = idx == filtered.lastIndex,
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StationRowItem(
+                        station = station,
+                        isCurrent = state.sourceMode == SourceMode.RADIO && activeStation?.id == station.id,
+                        status = state.status,
+                        isFavorite = station.id in state.favorites,
+                        onPlayClick = { onPlayStation(station) },
+                        onFavoriteClick = { onToggleFavorite(station.id) },
+                        onDetailClick = { onOpenDetail(station) },
+                        onDeleteClick = if (station.isCustom) ({ onDeleteCustomStation(station.id) }) else null,
+                    )
                 }
             }
         }

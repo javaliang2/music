@@ -109,6 +109,40 @@ function isTvMixedHttpBlocked(url: string): boolean {
   );
 }
 
+function isPrivateOrLocalTvHost(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return true;
+    }
+    if (
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^0\./.test(host)
+    ) {
+      return true;
+    }
+    const m172 = host.match(/^172\.(\d+)\./);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+    const m100 = host.match(/^100\.(\d+)\./);
+    if (m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127) return true;
+    if (host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -148,6 +182,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.85);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isNativeVideoFullscreen, setIsNativeVideoFullscreen] = useState(false);
   const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
   const [airplaySupported, setAirplaySupported] = useState(false);
 
@@ -157,18 +192,29 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
   playbackStateRef.current = playbackState;
   const activeChannelRef = useRef<TvChannel>(activeChannel);
   activeChannelRef.current = activeChannel;
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const reconnectWindowStartRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
   const networkDebounceTimerRef = useRef<number | null>(null);
   const networkProbeTimerRef = useRef<number | null>(null);
+  const fullscreenResumeTimersRef = useRef<number[]>([]);
+  const isFullscreenRef = useRef(false);
+  const isNativeVideoFullscreenRef = useRef(false);
+  const wasTheaterFullscreenRef = useRef(false);
+  const fullscreenExitGraceUntilRef = useRef(0);
+  const fullscreenGraceRetriesRef = useRef(0);
   const lastNetworkChangeAtRef = useRef(0);
   const lastProgressTimeRef = useRef(0);
   const lastVideoTimeRef = useRef(0);
   const stalledEventRef = useRef(false);
   const hlsRecoverCountRef = useRef(0);
+  const tvProxyUsedRef = useRef(false);
 
-  const fullscreenActive = isFullscreen || isTheaterFullscreen;
+  const fullscreenActive = isFullscreen || isNativeVideoFullscreen || isTheaterFullscreen;
 
   // Custom source importer UI state
   const [importOpen, setImportOpen] = useState(false);
@@ -194,6 +240,13 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     });
   }, [allChannels, categoryFilter, deferredSearch]);
 
+  const clearFullscreenResumeTimers = useCallback(() => {
+    if (fullscreenResumeTimersRef.current.length > 0) {
+      fullscreenResumeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      fullscreenResumeTimersRef.current = [];
+    }
+  }, []);
+
   const clearReconnectState = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
@@ -207,9 +260,10 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       window.clearTimeout(networkProbeTimerRef.current);
       networkProbeTimerRef.current = null;
     }
+    clearFullscreenResumeTimers();
     reconnectWindowStartRef.current = null;
     reconnectAttemptRef.current = 0;
-  }, []);
+  }, [clearFullscreenResumeTimers]);
 
   const destroyHls = useCallback(() => {
     if (hlsRef.current) {
@@ -269,19 +323,133 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     }
   }, [clearReconnectState, externalAudioPlaying, playbackState]);
 
-  // Track browser fullscreen state (standard + WebKit) and Escape key for theater fullscreen
+  const startChannelPlaybackRef = useRef<
+    (channel: TvChannel, preserveReconnectWindow?: boolean, forceProxy?: boolean) => Promise<void>
+  >(async () => {});
+  const scheduleTvReconnectRef = useRef<(reason?: string) => void>(() => {});
+
+  const resumeTvAfterFullscreenExit = useCallback((resetGrace = true) => {
+    if (!wantsPlaybackRef.current) return;
+    if (resetGrace) {
+      fullscreenExitGraceUntilRef.current = Date.now() + 2000;
+      fullscreenGraceRetriesRef.current = 0;
+    }
+    clearFullscreenResumeTimers();
+
+    const tryResume = (isFinalAttempt: boolean) => {
+      const video = videoRef.current;
+      if (!video || !wantsPlaybackRef.current) return;
+
+      if (video.error || video.ended) {
+        clearFullscreenResumeTimers();
+        void startChannelPlaybackRef.current(
+          activeChannelRef.current,
+          true,
+          tvProxyUsedRef.current
+        );
+        return;
+      }
+
+      video.muted = isMutedRef.current;
+      video.volume = isMutedRef.current ? 0 : volumeRef.current;
+
+      if (hlsRef.current) {
+        try {
+          hlsRef.current.startLoad();
+        } catch {
+          // Ignore HLS reload errors during fullscreen transition
+        }
+      }
+
+      if (!video.paused) {
+        setPlaybackState((prev) =>
+          prev === 'error' || prev === 'idle'
+            ? prev
+            : video.readyState >= 2
+              ? 'playing'
+              : 'connecting'
+        );
+        return;
+      }
+
+      setPlaybackState('connecting');
+      video
+        .play()
+        .then(() => {
+          lastProgressTimeRef.current = Date.now();
+          stalledEventRef.current = false;
+          setPlaybackState('playing');
+          setErrorMsg(null);
+        })
+        .catch((err) => {
+          const name = (err as { name?: string })?.name;
+          if (name === 'AbortError') return;
+          if (isFinalAttempt) {
+            if (name === 'NotAllowedError') {
+              wantsPlaybackRef.current = false;
+              clearReconnectState();
+              setPlaybackState('paused');
+              return;
+            }
+            scheduleTvReconnectRef.current('退出全屏后正在重新连接直播流…');
+          }
+        });
+    };
+
+    tryResume(false);
+    fullscreenResumeTimersRef.current.push(
+      window.setTimeout(() => tryResume(false), 140),
+      window.setTimeout(() => tryResume(true), 460)
+    );
+  }, [clearFullscreenResumeTimers, clearReconnectState]);
+
+  // Track browser + iOS native video fullscreen state and resume automatically on exit
   useEffect(() => {
     const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    const video = videoRef.current;
+
     const onFsChange = () => {
-      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+      const nextFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+      const exitedFs = isFullscreenRef.current && !nextFs;
+      isFullscreenRef.current = nextFs;
+      setIsFullscreen(nextFs);
+      if (exitedFs && wantsPlaybackRef.current) {
+        resumeTvAfterFullscreenExit();
+      }
     };
+
+    const onNativeBeginFullscreen = () => {
+      isNativeVideoFullscreenRef.current = true;
+      setIsNativeVideoFullscreen(true);
+    };
+
+    const onNativeEndFullscreen = () => {
+      isNativeVideoFullscreenRef.current = false;
+      setIsNativeVideoFullscreen(false);
+      if (wantsPlaybackRef.current) {
+        resumeTvAfterFullscreenExit();
+      }
+    };
+
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
+    video?.addEventListener('webkitbeginfullscreen', onNativeBeginFullscreen);
+    video?.addEventListener('webkitendfullscreen', onNativeEndFullscreen);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
+      video?.removeEventListener('webkitbeginfullscreen', onNativeBeginFullscreen);
+      video?.removeEventListener('webkitendfullscreen', onNativeEndFullscreen);
     };
-  }, []);
+  }, [resumeTvAfterFullscreenExit]);
+
+  useEffect(() => {
+    const exitedTheater = wasTheaterFullscreenRef.current && !isTheaterFullscreen;
+    wasTheaterFullscreenRef.current = isTheaterFullscreen;
+    if (exitedTheater && wantsPlaybackRef.current) {
+      resumeTvAfterFullscreenExit();
+    }
+  }, [isTheaterFullscreen, resumeTvAfterFullscreenExit]);
 
   useEffect(() => {
     if (!isTheaterFullscreen) return;
@@ -308,10 +476,8 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     setAirplaySupported(typeof video.webkitShowPlaybackTargetPicker === 'function');
   }, []);
 
-  const scheduleTvReconnectRef = useRef<(reason?: string) => void>(() => {});
-
   const startChannelPlayback = useCallback(
-    async (channel: TvChannel, preserveReconnectWindow = false) => {
+    async (channel: TvChannel, preserveReconnectWindow = false, forceProxy = false) => {
       const seq = ++playSeqRef.current;
       wantsPlaybackRef.current = true;
       interruptedByNetworkRef.current = false;
@@ -339,6 +505,16 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
 
       const streamUrl = channel.streamUrl;
       const isMixedHttp = isTvMixedHttpBlocked(streamUrl);
+      const isPrivateHost = isPrivateOrLocalTvHost(streamUrl);
+
+      if (isMixedHttp && isPrivateHost) {
+        tvProxyUsedRef.current = false;
+        wantsPlaybackRef.current = false;
+        clearReconnectState();
+        setPlaybackState('error');
+        setErrorMsg('局域网内网 HTTP 源无法在 HTTPS 页面或公网中转，请使用 Android 端或在局域网以 HTTP 访问');
+        return;
+      }
 
       const looksLikeHls =
         streamUrl.toLowerCase().includes('.m3u8') ||
@@ -346,6 +522,13 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       const nativeHlsPlayable =
         video.canPlayType('application/vnd.apple.mpegurl') !== '' ||
         video.canPlayType('application/x-mpegURL') !== '';
+
+      const canRelayPublic = !isPrivateHost;
+      const shouldUseProxy = canRelayPublic && (isMixedHttp || forceProxy);
+      tvProxyUsedRef.current = shouldUseProxy;
+      const playbackTarget = shouldUseProxy
+        ? `${looksLikeHls ? '/api/custom/hls' : '/api/custom/stream'}?u=${encodeURIComponent(streamUrl)}`
+        : streamUrl;
 
       try {
         if (looksLikeHls && !nativeHlsPlayable) {
@@ -381,25 +564,27 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
               return;
             }
             if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
-              if (!isMixedHttp && hlsRecoverCountRef.current < 1) {
+              if (!tvProxyUsedRef.current && canRelayPublic) {
+                hls.destroy();
+                hlsRef.current = null;
+                void startChannelPlayback(channel, preserveReconnectWindow, true);
+                return;
+              }
+              if (hlsRecoverCountRef.current < 1) {
                 hlsRecoverCountRef.current += 1;
                 hls.startLoad();
                 return;
               }
               hls.destroy();
               hlsRef.current = null;
-              if (!isMixedHttp && wantsPlaybackRef.current) {
+              if (wantsPlaybackRef.current) {
                 scheduleTvReconnectRef.current('视频流网络中断，正在自动重连...');
                 return;
               }
               wantsPlaybackRef.current = false;
               clearReconnectState();
               setPlaybackState('error');
-              setErrorMsg(
-                isMixedHttp
-                  ? 'HTTPS 页面拦截了纯 HTTP 直播流，请改用 HTTPS 源或使用 Android 客户端观看'
-                  : '视频流网络中断、存在地区访问限制或不支持跨域直连'
-              );
+              setErrorMsg('视频流网络中断、存在地区访问限制或源站暂不可达');
               return;
             }
             wantsPlaybackRef.current = false;
@@ -428,13 +613,13 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
             });
           });
 
-          hls.loadSource(streamUrl);
+          hls.loadSource(playbackTarget);
           hls.attachMedia(video);
           return;
         }
 
-        // Native HLS (Safari / iOS) or direct MP4/media URL
-        video.src = streamUrl;
+        // Native HLS (Safari / iOS) or direct MP4/media URL (relayed when HTTP/proxy)
+        video.src = playbackTarget;
         video.load();
         await video.play();
       } catch (err) {
@@ -447,22 +632,23 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
           setPlaybackState('paused');
           return;
         }
-        if (!isMixedHttp && wantsPlaybackRef.current) {
+        if (!tvProxyUsedRef.current && canRelayPublic) {
+          void startChannelPlayback(channel, preserveReconnectWindow, true);
+          return;
+        }
+        if (wantsPlaybackRef.current) {
           scheduleTvReconnectRef.current('视频连接波动，正在自动重连...');
           return;
         }
         wantsPlaybackRef.current = false;
         clearReconnectState();
         setPlaybackState('error');
-        setErrorMsg(
-          isMixedHttp
-            ? 'HTTPS 页面无法直接加载 HTTP 源，请更换 HTTPS 直播地址'
-            : '当前频道暂不可播，请切换其他频道或重试'
-        );
+        setErrorMsg('当前频道暂不可播，请切换其他频道或重试');
       }
     },
     [clearReconnectState, isMuted, onBeforePlayTv, stopVideoElement, volume]
   );
+  startChannelPlaybackRef.current = startChannelPlayback;
 
   const scheduleTvReconnect = useCallback(
     (reason?: string) => {
@@ -470,7 +656,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       if (reconnectTimerRef.current !== null) return;
 
       const channel = activeChannelRef.current;
-      if (!channel || isTvMixedHttpBlocked(channel.streamUrl)) {
+      if (!channel || (isTvMixedHttpBlocked(channel.streamUrl) && isPrivateOrLocalTvHost(channel.streamUrl))) {
         wantsPlaybackRef.current = false;
         clearReconnectState();
         setPlaybackState('error');
@@ -508,7 +694,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
           clearReconnectState();
           return;
         }
-        void startChannelPlayback(activeChannelRef.current, true);
+        void startChannelPlayback(activeChannelRef.current, true, tvProxyUsedRef.current);
       }, delay);
     },
     [clearReconnectState, startChannelPlayback]
@@ -746,6 +932,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
 
     if (isTheaterFullscreen) {
       setIsTheaterFullscreen(false);
+      if (wantsPlaybackRef.current) {
+        resumeTvAfterFullscreenExit();
+      }
       return;
     }
 
@@ -754,6 +943,9 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
         await doc.exitFullscreen().catch(() => {});
       } else if (typeof doc.webkitExitFullscreen === 'function') {
         await Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
+      }
+      if (wantsPlaybackRef.current) {
+        resumeTvAfterFullscreenExit();
       }
       return;
     }
@@ -788,7 +980,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
     }
 
     setIsTheaterFullscreen(true);
-  }, [isTheaterFullscreen]);
+  }, [isTheaterFullscreen, resumeTvAfterFullscreenExit]);
 
   const handleOpenAirPlay = useCallback(() => {
     const video = videoRef.current as
@@ -964,7 +1156,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
             typeof window !== 'undefined' && window.location.protocol === 'https:';
           const mixedHint =
             isHttpsPage && httpCount > 0
-              ? `（其中 ${httpCount} 路为 http:// 流，建议在安卓端观看）`
+              ? `（其中 ${httpCount} 路为 http:// 流，公网流将自动中转播放；内网 IP 请用安卓端）`
               : '';
           setImportNotice({
             type: 'ok',
@@ -1116,7 +1308,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
             <span aria-hidden="true" className="mx-1.5">·</span>
             <span>客户端直连省流</span>
           </div>
-          <h1 className="font-serif-editorial mt-1.5 text-2xl font-bold tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB] sm:text-3xl">
+          <h1 className="font-serif-editorial mt-1.5 text-[clamp(1.35rem,2.1vw,1.95rem)] font-bold tracking-tight text-[#18191C] text-balance dark:text-[#F5F2EB]">
             公共电视与自定义 M3U 剧场
           </h1>
         </div>
@@ -1431,8 +1623,8 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
       )}
 
       {/* Main Split Theater + Channel Directory */}
-      <div className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)] lg:items-start">
-        {/* Left: 16:9 Video Theater + Channel Details */}
+      <div className="grid w-full min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] xl:grid-cols-[minmax(0,1.65fr)_minmax(380px,1fr)] lg:items-start">
+        {/* Left: Adaptive 16:9 Video Theater + Channel Details */}
         <div className="w-full min-w-0 space-y-4">
           <div
             ref={stageRef}
@@ -1448,7 +1640,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
               className={
                 fullscreenActive
                   ? 'relative flex min-h-0 w-full flex-1 items-center justify-center bg-black'
-                  : 'relative aspect-video w-full bg-black'
+                  : 'relative aspect-video max-h-[min(66dvh,560px)] w-full bg-black'
               }
             >
               <video
@@ -1493,6 +1685,17 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                     return;
                   }
                   const vid = e.currentTarget;
+                  if (isNativeVideoFullscreenRef.current) {
+                    return;
+                  }
+                  if (
+                    Date.now() < fullscreenExitGraceUntilRef.current &&
+                    fullscreenGraceRetriesRef.current < 2
+                  ) {
+                    fullscreenGraceRetriesRef.current += 1;
+                    resumeTvAfterFullscreenExit(false);
+                    return;
+                  }
                   const networkPaused =
                     vid.error ||
                     vid.ended ||
@@ -1513,8 +1716,14 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                   setPlaybackState('paused');
                 }}
                 onError={() => {
-                  const mixed = isTvMixedHttpBlocked(activeChannel.streamUrl);
-                  if (wantsPlaybackRef.current && !mixed) {
+                  const mixedPrivate =
+                    isTvMixedHttpBlocked(activeChannel.streamUrl) &&
+                    isPrivateOrLocalTvHost(activeChannel.streamUrl);
+                  if (!tvProxyUsedRef.current && !isPrivateOrLocalTvHost(activeChannel.streamUrl) && wantsPlaybackRef.current) {
+                    void startChannelPlayback(activeChannel, true, true);
+                    return;
+                  }
+                  if (wantsPlaybackRef.current && !mixedPrivate) {
                     scheduleTvReconnect('视频流连接中断，正在自动重连…');
                     return;
                   }
@@ -1522,8 +1731,8 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
                   clearReconnectState();
                   setPlaybackState('error');
                   setErrorMsg(
-                    mixed
-                      ? 'HTTPS 页面无法直接加载 HTTP 源，请更换 HTTPS 直播地址'
+                    mixedPrivate
+                      ? '局域网内网 HTTP 源无法在 HTTPS 页面或公网中转，请使用 Android 端或在局域网以 HTTP 访问'
                       : '视频加载失败，可能是直播流暂时离线或浏览器不兼容当前格式'
                   );
                 }}
@@ -1738,7 +1947,7 @@ export function TvSection({ externalAudioPlaying, onBeforePlayTv }: TvSectionPro
           </div>
 
           {/* Channel Rows */}
-          <div className="mt-3 max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
+          <div className="mt-3 grid max-h-[clamp(320px,56dvh,640px)] grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1">
             {filteredChannels.length === 0 ? (
               <div className="py-10 text-center text-sm text-[#5A606D] dark:text-[#9CA3AF]">
                 {categoryFilter === '自定义源'

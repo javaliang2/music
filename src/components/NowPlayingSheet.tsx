@@ -505,7 +505,7 @@ export function NowPlayingSheet({
           className="my-auto flex w-full flex-col justify-center py-4"
         >
           {/* Cover Artwork Stage */}
-          <div className="mx-auto w-full max-w-[250px] sm:max-w-[300px]">
+          <div className="mx-auto w-full max-w-[min(62vw,34dvh,260px)] sm:max-w-[min(50vw,36dvh,300px)]">
             {isWebDav ? (
               <div className="ios-glass-card flex aspect-square w-full flex-col items-center justify-center rounded-[28px] p-5 sm:p-6">
                 <div className="ios-glass-control flex h-24 w-24 items-center justify-center rounded-full sm:h-32 sm:w-32">

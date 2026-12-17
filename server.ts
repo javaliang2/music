@@ -167,7 +167,12 @@ function isSafePublicUrl(rawUrl: string): boolean {
   }
 }
 
-function buildProxiedHlsPath(stationId: string, rawRef: string, baseUrl: string): string | null {
+function buildProxiedHlsPath(
+  stationId: string,
+  rawRef: string,
+  baseUrl: string,
+  endpointPath: '/api/hls' | '/api/custom/hls' = '/api/hls'
+): string | null {
   const trimmedRef = rawRef.trim();
   if (!trimmedRef) return null;
   try {
@@ -180,13 +185,21 @@ function buildProxiedHlsPath(stationId: string, rawRef: string, baseUrl: string)
       return null;
     }
     const sig = signHlsTarget(stationId, targetUrl);
+    if (endpointPath === '/api/custom/hls') {
+      return `/api/custom/hls?u=${encodeURIComponent(targetUrl)}&sig=${sig}`;
+    }
     return `/api/hls?id=${encodeURIComponent(stationId)}&u=${encodeURIComponent(targetUrl)}&sig=${sig}`;
   } catch {
     return null;
   }
 }
 
-function rewriteHlsPlaylist(manifestText: string, stationId: string, baseUrl: string): string {
+function rewriteHlsPlaylist(
+  manifestText: string,
+  stationId: string,
+  baseUrl: string,
+  endpointPath: '/api/hls' | '/api/custom/hls' = '/api/hls'
+): string {
   const lines = manifestText.split(/\r?\n/);
   const output: string[] = [];
   let skipNextUriLine = false;
@@ -201,7 +214,7 @@ function rewriteHlsPlaylist(manifestText: string, stationId: string, baseUrl: st
       skipNextUriLine = false;
       let blockedTagUri = false;
       const rewrittenTag = line.replace(/URI="([^"]+)"/gi, (_fullMatch, ref: string) => {
-        const proxied = buildProxiedHlsPath(stationId, ref, baseUrl);
+        const proxied = buildProxiedHlsPath(stationId, ref, baseUrl, endpointPath);
         if (!proxied) {
           blockedTagUri = true;
           return '';
@@ -223,7 +236,7 @@ function rewriteHlsPlaylist(manifestText: string, stationId: string, baseUrl: st
       continue;
     }
 
-    const proxied = buildProxiedHlsPath(stationId, trimmed, baseUrl);
+    const proxied = buildProxiedHlsPath(stationId, trimmed, baseUrl, endpointPath);
     if (!proxied) {
       if (output.length > 0 && /^#EXTINF/i.test(output[output.length - 1].trim())) {
         output.pop();
@@ -295,6 +308,7 @@ async function createServer() {
       filter: (req, res) => {
         if (
           req.path.startsWith('/api/stream') ||
+          req.path.startsWith('/api/custom/stream') ||
           req.path.startsWith('/api/webdav/stream')
         ) {
           return false;
@@ -697,6 +711,353 @@ async function createServer() {
 
   app.head('/api/hls', hlsLimiter, hlsConcurrencyGuard, handleHlsProxy);
   app.get('/api/hls', hlsLimiter, hlsConcurrencyGuard, handleHlsProxy);
+
+  const isDisallowedRelayMime = (contentType: string): boolean => {
+    const lower = contentType.toLowerCase();
+    return (
+      lower.includes('text/html') ||
+      lower.includes('application/xhtml') ||
+      lower.includes('image/svg') ||
+      lower.includes('javascript') ||
+      lower.includes('text/xml') ||
+      lower.includes('application/xml')
+    );
+  };
+
+  const isAllowedMediaStreamMime = (contentType: string): boolean => {
+    if (!contentType) return true;
+    const lower = contentType.toLowerCase();
+    if (isDisallowedRelayMime(lower)) return false;
+    return (
+      lower.startsWith('audio/') ||
+      lower.startsWith('video/') ||
+      lower.includes('application/octet-stream') ||
+      lower.includes('binary/octet-stream') ||
+      lower.includes('application/ogg') ||
+      lower.includes('application/mp4') ||
+      lower.includes('flv-application/')
+    );
+  };
+
+  app.options('/api/custom/stream', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  const handleCustomStreamProxy = async (req: express.Request, res: express.Response) => {
+    applyPublicRelayCors(req, res);
+    const targetUrl = typeof req.query.u === 'string' ? req.query.u.trim() : '';
+    if (!targetUrl || !isSafePublicUrl(targetUrl)) {
+      res.status(400).json({
+        error: '仅支持通过服务端中转公开 http(s) 音视频流，局域网内网地址请使用 Android 客户端或本地 HTTP 访问',
+      });
+      return;
+    }
+
+    const isHead = req.method === 'HEAD';
+    req.setTimeout(0);
+    res.setTimeout(0);
+    const controller = new AbortController();
+    const connectTimer = setTimeout(() => controller.abort(), 18000);
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    let nodeStream: Readable | null = null;
+    let closeAgent: (() => void) | null = null;
+
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+
+    const resetIdleTimer = () => {
+      clearIdleTimer();
+      idleTimer = setTimeout(() => {
+        controller.abort();
+        nodeStream?.destroy(new Error('Custom upstream idle timeout'));
+      }, 35000);
+    };
+
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clearTimeout(connectTimer);
+        clearIdleTimer();
+        controller.abort();
+        nodeStream?.destroy();
+      } else {
+        clearIdleTimer();
+      }
+      closeAgent?.();
+    });
+
+    try {
+      const result = await fetchWithPinnedSsrf(targetUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'XinghaiFM/1.0',
+          Accept: '*/*',
+          'Accept-Encoding': 'identity',
+          Connection: 'keep-alive',
+        },
+        label: '自定义音视频流',
+        maxRedirects: 5,
+        stripAuthOnCrossOrigin: true,
+      });
+      closeAgent = result.closeAgent;
+      const upstream = result.response;
+      clearTimeout(connectTimer);
+
+      if (!upstream.ok || (!isHead && !upstream.body)) {
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.status(502).json({ error: `Upstream returned ${upstream.status}` });
+        return;
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      if (!isAllowedMediaStreamMime(contentType)) {
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.status(415).json({ error: '目标地址返回的不是受支持的音视频媒体流' });
+        return;
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      res.setHeader('Accept-Ranges', 'none');
+      res.setHeader('Cache-Control', 'no-cache, no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      if (isHead) {
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.status(200).end();
+        return;
+      }
+
+      res.socket?.setKeepAlive(true, 15000);
+      nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
+      resetIdleTimer();
+      nodeStream.on('data', resetIdleTimer);
+      nodeStream.on('end', () => {
+        clearIdleTimer();
+        closeAgent?.();
+      });
+      nodeStream.on('close', () => {
+        clearIdleTimer();
+        closeAgent?.();
+      });
+      nodeStream.on('error', () => {
+        clearIdleTimer();
+        closeAgent?.();
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      clearTimeout(connectTimer);
+      clearIdleTimer();
+      closeAgent?.();
+      if (!res.headersSent) {
+        res.status(504).json({ error: 'Custom stream connection timed out or unavailable' });
+      }
+    }
+  };
+
+  app.head('/api/custom/stream', streamLimiter, streamConcurrencyGuard, handleCustomStreamProxy);
+  app.get('/api/custom/stream', streamLimiter, streamConcurrencyGuard, handleCustomStreamProxy);
+
+  app.options('/api/custom/hls', (req, res) => {
+    applyPublicRelayCors(req, res);
+    res.status(204).end();
+  });
+
+  const handleCustomHlsProxy = async (req: express.Request, res: express.Response) => {
+    applyPublicRelayCors(req, res);
+    const targetUrl = typeof req.query.u === 'string' ? req.query.u.trim() : '';
+    const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
+
+    if (!targetUrl || !isSafePublicUrl(targetUrl)) {
+      res.status(400).json({
+        error: '仅支持通过服务端中转公开 http(s) HLS 直播流，局域网内网地址请使用 Android 客户端或本地 HTTP 访问',
+      });
+      return;
+    }
+    if (sig && !verifyHlsSignature('__custom__', targetUrl, sig)) {
+      res.status(403).json({ error: 'Invalid custom HLS proxy signature' });
+      return;
+    }
+
+    const isHead = req.method === 'HEAD';
+    req.setTimeout(0);
+    res.setTimeout(0);
+    const controller = new AbortController();
+    const connectTimer = setTimeout(() => controller.abort(), 15000);
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    let nodeStream: Readable | null = null;
+    let closeAgent: (() => void) | null = null;
+
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+
+    const resetIdleTimer = () => {
+      clearIdleTimer();
+      idleTimer = setTimeout(() => {
+        controller.abort();
+        nodeStream?.destroy(new Error('Custom HLS upstream idle timeout'));
+      }, 30000);
+    };
+
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clearTimeout(connectTimer);
+        clearIdleTimer();
+        controller.abort();
+        nodeStream?.destroy();
+      } else {
+        clearIdleTimer();
+      }
+      closeAgent?.();
+    });
+
+    try {
+      const result = await fetchWithPinnedSsrf(targetUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+          Accept: '*/*',
+          Connection: 'keep-alive',
+        },
+        label: '自定义 HLS 直播流',
+        maxRedirects: 5,
+        stripAuthOnCrossOrigin: true,
+      });
+      closeAgent = result.closeAgent;
+      const upstream = result.response;
+      const finalUrl = result.finalUrl;
+
+      if (!upstream.ok || (!isHead && !upstream.body)) {
+        clearTimeout(connectTimer);
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.status(502).json({ error: `Upstream returned ${upstream.status}` });
+        return;
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+      if (isDisallowedRelayMime(contentType)) {
+        clearTimeout(connectTimer);
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.status(415).json({ error: '目标地址返回的不是有效的 HLS 列表或媒体分片' });
+        return;
+      }
+
+      const lowerCt = contentType.toLowerCase();
+      let pathname = '';
+      try {
+        pathname = new URL(finalUrl).pathname.toLowerCase();
+      } catch {
+        pathname = '';
+      }
+      const isPlaylist =
+        lowerCt.includes('mpegurl') ||
+        lowerCt.includes('m3u') ||
+        lowerCt.includes('text/plain') ||
+        pathname.endsWith('.m3u8') ||
+        pathname.endsWith('.m3u') ||
+        (!sig && targetUrl.toLowerCase().includes('.m3u8'));
+
+      if (isHead) {
+        clearTimeout(connectTimer);
+        await upstream.body?.cancel().catch(() => {});
+        controller.abort();
+        closeAgent();
+        res.setHeader(
+          'Content-Type',
+          isPlaylist ? 'application/vnd.apple.mpegurl; charset=utf-8' : contentType
+        );
+        res.setHeader('Content-Security-Policy', 'sandbox');
+        res.setHeader('Cache-Control', 'no-cache, no-store');
+        res.status(200).end();
+        return;
+      }
+
+      if (isPlaylist) {
+        const text = await readResponseTextWithLimit(
+          upstream,
+          2 * 1024 * 1024,
+          'Playlist too large'
+        );
+        clearTimeout(connectTimer);
+        closeAgent();
+        const rewritten = rewriteHlsPlaylist(text, '__custom__', finalUrl, '/api/custom/hls');
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Content-Security-Policy', 'sandbox');
+        res.setHeader('Cache-Control', 'no-cache, no-store');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.status(200).send(rewritten);
+        return;
+      }
+
+      clearTimeout(connectTimer);
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) {
+        res.setHeader('Content-Length', contentLength);
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      res.setHeader('Accept-Ranges', 'none');
+      res.setHeader('Cache-Control', 'no-cache, no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      res.socket?.setKeepAlive(true, 15000);
+      nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
+      resetIdleTimer();
+      nodeStream.on('data', resetIdleTimer);
+      nodeStream.on('error', () => {
+        clearIdleTimer();
+        closeAgent?.();
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      nodeStream.on('close', () => {
+        clearIdleTimer();
+        closeAgent?.();
+      });
+      nodeStream.on('end', () => {
+        clearIdleTimer();
+        closeAgent?.();
+      });
+      nodeStream.pipe(res);
+    } catch (err) {
+      clearTimeout(connectTimer);
+      clearIdleTimer();
+      closeAgent?.();
+      if (!res.headersSent) {
+        if (err instanceof PayloadTooLargeError) {
+          res.status(502).json({ error: err.message });
+        } else {
+          res.status(504).json({ error: 'Custom HLS stream connection timed out or unavailable' });
+        }
+      }
+    }
+  };
+
+  app.head('/api/custom/hls', hlsLimiter, hlsConcurrencyGuard, handleCustomHlsProxy);
+  app.get('/api/custom/hls', hlsLimiter, hlsConcurrencyGuard, handleCustomHlsProxy);
 
   const m3uFetchLimiter = createRateLimiter({
     windowMs: 60_000,

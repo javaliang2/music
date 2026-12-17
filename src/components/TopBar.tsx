@@ -40,20 +40,20 @@ export function TopBar({
 
   return (
     <header className="ios-glass-bar sticky top-0 z-40 antialiased pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-auto md:gap-6 md:py-3">
+      <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-6 md:h-auto md:gap-3 md:py-3 lg:gap-6 lg:px-8">
         {/* Zone 1: Single-line wordmark */}
         <button
           type="button"
           onClick={() => onSelectNav('discover')}
-          className="font-serif-editorial text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E13B2B] dark:text-white md:text-xl"
+          className="font-serif-editorial text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E13B2B] dark:text-white lg:text-xl"
         >
           星海调频
         </button>
 
-        {/* Zone 2: Crisp segmented nav links (desktop) */}
+        {/* Zone 2: Crisp segmented nav links (desktop & tablet) */}
         <nav
           aria-label="主导航"
-          className="hidden md:flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.04] p-1 text-sm font-medium dark:border-white/[0.11] dark:bg-white/[0.06]"
+          className="no-scrollbar hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-black/[0.08] bg-black/[0.04] p-1 text-sm font-medium dark:border-white/[0.11] dark:bg-white/[0.06] md:flex lg:gap-1"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeNav === item.id;
@@ -62,7 +62,7 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectNav(item.id)}
-                className={`relative rounded-full px-3.5 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] lg:px-4 ${
+                className={`relative rounded-full px-2.5 py-1.5 text-xs whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E13B2B] lg:px-3.5 lg:text-[13px] xl:px-4 ${
                   isActive
                     ? 'bg-white font-semibold text-[#C8281B] shadow-[0_1px_4px_rgba(15,23,42,0.10)] ring-1 ring-black/[0.07] dark:bg-[#273147] dark:text-[#FF7A6B] dark:ring-white/[0.14]'
                     : 'text-[#2C3340] hover:bg-white/70 hover:text-[#0F172A] dark:text-[#CBD5E1] dark:hover:bg-white/[0.08] dark:hover:text-white'
